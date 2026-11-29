@@ -135,7 +135,11 @@ class CustomerController extends Controller
             'billing_address' => ['nullable', 'string', 'max:2000'],
             'shipping_address' => ['nullable', 'string', 'max:2000'],
             'customer_type' => ['nullable', Rule::in(['retail', 'wholesale', 'dealer', 'distributor', 'corporate', 'government', 'export', 'other'])],
+            'gst_type' => ['nullable', Rule::in(\App\Support\GstType::ALL)],
         ]);
+        if (($data['gst_type'] ?? null) === \App\Support\GstType::UNREGISTERED && !empty($data['gstin'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['gst_type' => 'This party has a GSTIN. Choose a Registered GST type, or remove the GSTIN.']);
+        }
 
         $customer = $this->customers->create(array_merge([
             'customer_type' => 'retail',

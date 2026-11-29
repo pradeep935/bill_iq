@@ -1,4 +1,5 @@
 <script setup>
+import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Layout from './Layout.vue';
@@ -61,6 +62,7 @@ const quickCustomer = reactive({
     whatsapp_number: '',
     whatsapp_same_as_mobile: true,
     gstin: '',
+    gst_type: 'unregistered',
     email: '',
     billing_address: '',
     shipping_address: '',
@@ -364,6 +366,7 @@ const resetQuickCustomer = (mobile = customerMobileLookup.value) => {
         whatsapp_number: mobile,
         whatsapp_same_as_mobile: true,
         gstin: '',
+        gst_type: 'unregistered',
         email: '',
         billing_address: '',
         shipping_address: '',
@@ -861,6 +864,7 @@ watch(() => form.invoice_type, (type) => {
         form.tax_type = 'intrastate';
     }
 });
+watch(() => quickCustomer.gstin, (gstin) => { quickCustomer.gst_type = gstTypeForGstin(quickCustomer.gst_type, gstin); });
 watch(() => quickCustomer.whatsapp_same_as_mobile, (checked) => {
     if (checked) quickCustomer.whatsapp_number = quickCustomer.mobile;
 });
@@ -994,6 +998,7 @@ onUnmounted(() => {
                             <label><span>Mobile</span><input v-model="quickCustomer.mobile" placeholder="9876543210" /></label>
                             <label class="check"><input v-model="quickCustomer.whatsapp_same_as_mobile" type="checkbox" /> WhatsApp same as mobile</label>
                             <label v-if="!quickCustomer.whatsapp_same_as_mobile"><span>WhatsApp</span><input v-model="quickCustomer.whatsapp_number" placeholder="WhatsApp number" /></label>
+                            <label><span>GST Type</span><select v-model="quickCustomer.gst_type"><option v-for="type in gstTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></label>
                             <label><span>GSTIN</span><input v-model="quickCustomer.gstin" maxlength="15" placeholder="Optional GSTIN" /></label>
                             <label><span>Email</span><input v-model="quickCustomer.email" placeholder="Optional email" /></label>
                             <label class="wide"><span>Address</span><input v-model="quickCustomer.billing_address" placeholder="Billing address" /></label>

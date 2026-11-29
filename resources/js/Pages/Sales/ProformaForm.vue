@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { gstTypes, gstTypeForGstin } from '../../Components/Form/gstTypes.js';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
 import { applyPackRate, packFields, packName, smallUnit } from '../../Support/packRates.js';
@@ -37,7 +38,8 @@ const form = reactive({
 const customer = ref(record.customer || null);
 const customerTerm = ref('');
 const customerResults = ref([]);
-const adding = reactive({ open: false, customer_name: '', mobile: '', gstin: '', saving: false });
+const adding = reactive({ open: false, customer_name: '', mobile: '', gstin: '', gst_type: 'unregistered', saving: false });
+watch(() => adding.gstin, (gstin) => { adding.gst_type = gstTypeForGstin(adding.gst_type, gstin); });
 const productTerm = ref('');
 const productResults = ref([]);
 const searched = ref(false);
@@ -71,7 +73,7 @@ const changeCustomer = () => { customer.value = null; form.customer_id = ''; };
 const startAdding = () => {
     const term = customerTerm.value.trim();
     const isMobile = /^[0-9+ ]{6,}$/.test(term);
-    Object.assign(adding, { open: true, customer_name: isMobile ? '' : term, mobile: isMobile ? term : '', gstin: '' });
+    Object.assign(adding, { open: true, customer_name: isMobile ? '' : term, mobile: isMobile ? term : '', gstin: '', gst_type: 'unregistered' });
     customerResults.value = [];
 };
 const saveCustomer = async () => {
@@ -79,7 +81,7 @@ const saveCustomer = async () => {
     error.value = '';
     adding.saving = true;
     try {
-        const response = await SalesApi.quickCreateCustomer({ customer_name: adding.customer_name, mobile: adding.mobile, gstin: adding.gstin.trim().toUpperCase() || null });
+        const response = await SalesApi.quickCreateCustomer({ customer_name: adding.customer_name, mobile: adding.mobile, gstin: adding.gstin.trim().toUpperCase() || null, gst_type: adding.gst_type });
         chooseCustomer(response.customer || response);
     } catch (e) {
         error.value = firstError(e, 'Could not add the customer.');
@@ -236,6 +238,7 @@ onMounted(() => {
                     <div v-if="adding.open" class="pf-add">
                         <label>Name *<input v-model="adding.customer_name" /></label>
                         <label>Mobile *<input v-model="adding.mobile" inputmode="tel" /></label>
+                        <label>GST Type<select v-model="adding.gst_type"><option v-for="type in gstTypes" :key="type.value" :value="type.value">{{ type.label }}</option></select></label>
                         <label>GSTIN<input v-model="adding.gstin" maxlength="15" /></label>
                         <button type="button" class="primary" :disabled="adding.saving" @click="saveCustomer">{{ adding.saving ? 'Adding…' : 'Add customer' }}</button>
                     </div>

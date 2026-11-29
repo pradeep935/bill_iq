@@ -135,6 +135,8 @@ class ProductMasterRequest extends FormRequest
             'wholesale_price' => ['nullable', 'numeric', 'min:0'],
             'dealer_price' => ['nullable', 'numeric', 'min:0'],
             'online_price' => ['nullable', 'numeric', 'min:0'],
+            'pack_unit' => ['sometimes', 'nullable', 'required_with:pack_size', \Illuminate\Validation\Rule::in(\App\Support\PackPurchase::UNITS)],
+            'pack_size' => ['sometimes', 'nullable', 'numeric', 'gt:1', 'max:100000'],
             'sale_packs' => ['sometimes', 'nullable', 'array', 'max:20'],
             'sale_packs.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'sale_packs.*.label' => ['nullable', 'string', 'max:40'],

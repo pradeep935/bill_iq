@@ -205,6 +205,30 @@ export const howTo = [
         ],
     },
     {
+        id: 'bag-purchase',
+        title: 'Buy in bags, sell in KG',
+        pages: ['purchases', 'products'],
+        steps: [
+            'Open the product in Product Master. Unit stays KG. Under Pricing, in “Bought in bags or boxes”, choose Bag and enter 50 (KG in one bag). Save.',
+            'In a purchase, add that item. Type the number of bags (2) and the rate of one bag (2000).',
+            'BillIQ fills quantity 100 KG and rate 40, and writes “2 Bag × 50 KG” under the item.',
+            'Check the amount and click “Confirm & Post”. Stock goes up by 100 KG.',
+        ],
+        notes: ['The rate per KG has two decimals. If the amount is a few paise off the bag rate, the screen tells you.'],
+    },
+    {
+        id: 'upi-qr',
+        title: 'Show a UPI QR code on bills',
+        pages: ['settings', 'sales', 'pos'],
+        steps: [
+            'Open Settings, fill “UPI ID (QR on bill)”, for example yourshop@okhdfcbank, and click “Save Settings”.',
+            'Print a bill that still has money due: the QR shows with the pending amount, on A4 and on the 80mm receipt.',
+            'Scan it once with your own phone and check that your name appears before using it.',
+            'When the customer pays, record it with “Receive Payment”; the QR is not shown on a paid bill.',
+        ],
+        notes: ['BillIQ does not know by itself that money arrived; check your bank or UPI app.'],
+    },
+    {
         id: 'money-out',
         title: 'Pay a supplier',
         pages: ['vouchers', 'purchases', 'suppliers', 'dashboard'],

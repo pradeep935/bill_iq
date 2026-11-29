@@ -39,6 +39,7 @@ const profileForm = reactive({
     bank_account_number: props.businessProfile.bank_account_number || '',
     bank_ifsc: props.businessProfile.bank_ifsc || '',
     bank_account_holder: props.businessProfile.bank_account_holder || '',
+    upi_id: props.businessProfile.upi_id || '',
     invoice_terms: props.businessProfile.invoice_terms || '',
     default_print_format: props.businessProfile.default_print_format || 'a4',
     thermal_paper_width: props.businessProfile.thermal_paper_width || '80mm',
@@ -357,6 +358,7 @@ const removeLogo = () => {
                 <label><span>Account Number</span><input v-model="profileForm.bank_account_number" placeholder="Account number" /></label>
                 <label><span>IFSC Code</span><input v-model="profileForm.bank_ifsc" placeholder="IFSC code" /></label>
                 <label><span>Account Holder</span><input v-model="profileForm.bank_account_holder" placeholder="Account holder name" /></label>
+                <label><span>UPI ID (QR on bill)</span><input v-model="profileForm.upi_id" placeholder="yourshop@okhdfcbank" autocapitalize="none" spellcheck="false" /></label>
                 <label><span>Default Print</span><select v-model="profileForm.default_print_format"><option value="a4">A4 Invoice</option><option value="thermal">80mm Thermal</option></select></label>
                 <label class="check-field"><input v-model="profileForm.show_logo_on_invoice" type="checkbox" /><span>Show logo on A4 invoice</span></label>
                 <label class="span-2"><span>Terms & Conditions</span><textarea v-model="profileForm.invoice_terms" placeholder="Terms shown at invoice footer"></textarea></label>

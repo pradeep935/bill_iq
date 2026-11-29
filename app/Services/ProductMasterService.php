@@ -304,6 +304,8 @@ class ProductMasterService
             'dealer_price' => (float) ($product->dealer_price ?: 0),
             'online_price' => (float) ($product->online_price ?: 0),
             'sale_packs' => \App\Support\SalePacks::clean($product->sale_packs),
+            'pack_unit' => \App\Support\PackPurchase::of($product)['code'] ?? '',
+            'pack_size' => \App\Support\PackPurchase::of($product)['size'] ?? null,
             'opening_stock' => (float) $product->opening_stock,
             'minimum_stock' => (float) ($product->minimum_stock ?: 0),
             'reorder_stock' => (float) ($product->reorder_stock ?: $product->reorder_level ?: 0),
@@ -496,6 +498,18 @@ class ProductMasterService
         $this->setProductColumn($product, 'wholesale_price', $data['wholesale_price'] ?? 0);
         $this->setProductColumn($product, 'dealer_price', $data['dealer_price'] ?? 0);
         $this->setProductColumn($product, 'online_price', $data['online_price'] ?? 0);
+        if (array_key_exists('pack_size', $data) && Schema::hasColumn('products', 'conversion_factor')) {
+            $size = (float) $data['pack_size'];
+            $unitId = null;
+            if ($size > 1) {
+                $unitId = \App\Models\Unit::query()->where('code', $data['pack_unit'] ?? '')->value('id');
+                if (!$unitId) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['pack_unit' => 'Choose the packing, such as Bag or Box.']);
+                }
+            }
+            $this->setProductColumn($product, 'secondary_unit_id', $unitId);
+            $this->setProductColumn($product, 'conversion_factor', $unitId ? $size : null);
+        }
         if (array_key_exists('sale_packs', $data)) {
             $packs = \App\Support\SalePacks::clean($data['sale_packs']);
             if ($packs && !Schema::hasColumn('products', 'sale_packs')) {

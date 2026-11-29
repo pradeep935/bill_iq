@@ -83,6 +83,8 @@ const initialForm = () => ({
     mrp: '',
     wholesale_price: '',
     sale_packs: [],
+    pack_unit: '',
+    pack_size: '',
     dealer_price: '',
     online_price: '',
 
@@ -578,6 +580,8 @@ const itemTypeOptions = [
     { value: 'non_stock', label: 'Non Stock Item' },
 ];
 
+const packUnits = [['BAG', 'Bag'], ['BOX', 'Box'], ['CTN', 'Carton'], ['PKT', 'Packet'], ['DOZ', 'Dozen'], ['CAN', 'Can'], ['TIN', 'Tin'], ['JAR', 'Jar'], ['BTL', 'Bottle']].map(([value, label]) => ({ value, label }));
+
 const unitOptions = [
     { value: 'PCS', label: 'Pieces (PCS)' },
     { value: 'NOS', label: 'Numbers (NOS)' },
@@ -707,6 +711,8 @@ const fillForm = (product = {}) => {
         selling_price: product?.selling_price ?? '',
         mrp: product?.mrp ?? '',
         wholesale_price: product?.wholesale_price ?? '',
+        pack_unit: product?.pack_unit || '',
+        pack_size: product?.pack_size ?? '',
         sale_packs: (product?.sale_packs || []).map((pack) => ({ quantity: pack.quantity, label: pack.label || '', rate: pack.rate ?? '' })),
         dealer_price: product?.dealer_price ?? '',
         online_price: product?.online_price ?? '',
@@ -2171,6 +2177,17 @@ const saveProduct = () => {
                                     >
                                         {{ fieldError('online_price') }}
                                     </div>
+                                </div>
+
+                                <div class="pack-rates pack-buying">
+                                    <h4>Bought in bags or boxes (optional)</h4>
+                                    <p>Fill this if you buy a bigger packing but sell in {{ form.unit || 'unit' }}. While entering a purchase you can then type the number of bags and the rate of one bag.</p>
+                                    <div class="pack-row">
+                                        <label>Packing<select v-model="form.pack_unit" @change="form.pack_unit || (form.pack_size = '')"><option value="">None</option><option v-for="u in packUnits" :key="u.value" :value="u.value">{{ u.label }}</option></select></label>
+                                        <label>{{ form.unit || 'Units' }} in one packing<input v-model="form.pack_size" type="number" min="0" step="any" placeholder="50" :disabled="!form.pack_unit" /></label>
+                                        <span class="pack-amount">{{ form.pack_unit && Number(form.pack_size) > 1 ? `1 ${form.pack_unit} = ${form.pack_size} ${form.unit || ''}` : '' }}</span>
+                                    </div>
+                                    <div v-if="fieldError('pack_unit') || fieldError('pack_size')" class="field-error">{{ fieldError('pack_unit') || fieldError('pack_size') }}</div>
                                 </div>
 
                                 <div class="pack-rates">

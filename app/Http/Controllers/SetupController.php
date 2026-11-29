@@ -145,6 +145,7 @@ class SetupController extends Controller
             'bank_account_number' => ['nullable', 'string', 'max:60'],
             'bank_ifsc' => ['nullable', 'string', 'max:30'],
             'bank_account_holder' => ['nullable', 'string', 'max:255'],
+            'upi_id' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[A-Za-z][A-Za-z0-9.]+$/'],
             'invoice_terms' => ['nullable', 'string', 'max:3000'],
             'default_print_format' => ['nullable', 'in:a4,thermal'],
             'thermal_paper_width' => ['nullable', 'in:58mm,80mm'],
@@ -171,6 +172,9 @@ class SetupController extends Controller
 
         $businessId = AppController::businessId();
         abort_unless(Schema::hasTable('companies') && DB::table('companies')->where('id', $businessId)->exists(), 404);
+        if (!empty($data['upi_id']) && !Schema::hasColumn('companies', 'upi_id')) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['upi_id' => 'The UPI ID needs the latest database update. Please ask your administrator.']);
+        }
 
         $payload = collect($data)
             ->map(fn ($value) => is_string($value) ? trim($value) : $value)
@@ -288,6 +292,7 @@ class SetupController extends Controller
             'bank_account_number' => $value('bank_account_number'),
             'bank_ifsc' => $value('bank_ifsc'),
             'bank_account_holder' => $value('bank_account_holder'),
+            'upi_id' => $value('upi_id'),
             'invoice_terms' => $value('invoice_terms'),
             'default_print_format' => $value('default_print_format', 'a4'),
             'thermal_paper_width' => $value('thermal_paper_width', '80mm'),

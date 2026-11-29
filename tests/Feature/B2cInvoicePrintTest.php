@@ -39,6 +39,22 @@ class B2cInvoicePrintTest extends TestCase
         $this->assertStringNotContainsString('<th>MRP</th>', $b2b);
     }
 
+    public function test_the_receipt_shows_mrp_price_savings_and_gst_by_hsn(): void
+    {
+        $html = app(InvoiceDocumentRenderer::class)->renderThermalReceipt($this->sale() + ['payments' => []]);
+
+        $this->assertStringContainsString('2 x 105.00', $html);
+        $this->assertStringContainsString('MRP 120.00 | Price 105.00 | Saved 30.00', $html);
+        $this->assertStringContainsString('You saved Rs. 30.00', $html);
+        $this->assertStringContainsString('<span>HSN 1701 @5%</span>', $html);
+        $this->assertStringContainsString('<span>Taxable 100.00</span><strong>GST 18.00</strong>', $html);
+        $this->assertStringContainsString('<span>Subtotal</span><strong>328.00</strong>', $html);
+
+        $b2b = app(InvoiceDocumentRenderer::class)->renderThermalReceipt(array_merge($this->sale(), ['customer_gstin' => '05AAAAA0000A1Z5', 'payments' => []]));
+        $this->assertStringContainsString('2 x 100.00', $b2b);
+        $this->assertStringNotContainsString('HSN 1701', $b2b);
+    }
+
     private function sale(): array
     {
         $line = fn (array $values) => array_merge(['product' => 'Sugar', 'unit' => 'PCS', 'print_hsn' => '1701', 'remarks' => null], $values);

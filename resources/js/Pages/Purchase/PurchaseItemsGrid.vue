@@ -15,6 +15,25 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:search', 'update:taxInclusive', 'search', 'pick', 'new-product']);
 
+// Goods bought in bags or boxes: the bill is still saved in the product's own unit.
+const packTotal = (item) => Math.round(Number(item.pack_qty || 0) * Number(item.pack?.size || 0) * 1000) / 1000;
+const packNote = (item) => `${item.pack_qty} ${item.pack.name} × ${item.pack.size} ${item.unit}${Number(item.pack_rate) > 0 ? ` @ Rs ${item.pack_rate} per ${item.pack.name}` : ''}`;
+const applyPack = (item) => {
+    if (!(Number(item.pack_qty) > 0)) return;
+    item.quantity = packTotal(item);
+    if (Number(item.pack_rate) > 0) item.purchase_rate = Math.round((Number(item.pack_rate) / item.pack.size) * 100) / 100;
+    if (!item.remarks || item.remarks === item.pack_note) item.remarks = item.pack_note = packNote(item);
+};
+const typedQuantity = (item) => {
+    if (!item.pack_qty) return;
+    item.pack_qty = '';
+    if (item.remarks === item.pack_note) item.remarks = '';
+};
+// The rate per unit has two decimals, so the amount can be a few paise off the pack rate.
+const packGap = (item) => (Number(item.pack_qty) > 0 && Number(item.pack_rate) > 0
+    ? Math.round((packTotal(item) * Number(item.purchase_rate || 0) - Number(item.pack_qty) * Number(item.pack_rate)) * 100) / 100
+    : 0);
+
 const root = ref(null);
 const searchInput = ref(null);
 const highlighted = ref(0);
@@ -113,8 +132,15 @@ defineExpose({ focusSearch });
                                 <strong>{{ item.product_name }}</strong>
                                 <button type="button" class="link" :aria-expanded="isOpen(item, index)" @click="toggle(index)">{{ item.sku || 'No SKU' }} · MRP, batch &amp; more {{ isOpen(item, index) ? '▴' : '▾' }}</button>
                                 <small v-if="item.remarks" class="line-detail">{{ item.remarks }}</small>
+                                <div v-if="item.pack && !readonly" class="pack-buy">
+                                    <input v-model="item.pack_qty" type="number" min="0" step="any" :aria-label="`Number of ${item.pack.name}`" placeholder="0" @input="applyPack(item)" />
+                                    <span>{{ item.pack.name }} × {{ item.pack.size }} {{ item.unit }}, Rs</span>
+                                    <input v-model="item.pack_rate" type="number" min="0" step="any" :aria-label="`Rate per ${item.pack.name}`" :placeholder="`per ${item.pack.name}`" @input="applyPack(item)" />
+                                    <small v-if="Number(item.pack_qty) > 0">= {{ packTotal(item) }} {{ item.unit }}<template v-if="Number(item.pack_rate) > 0"> at {{ money(item.purchase_rate) }}</template></small>
+                                    <small v-if="Math.abs(packGap(item)) >= 0.01" class="gap">Amount is Rs {{ money(Math.abs(packGap(item))) }} {{ packGap(item) > 0 ? 'more' : 'less' }} than the {{ item.pack.name }} rate (rounding).</small>
+                                </div>
                             </td>
-                            <td class="c-num"><input v-model="item.quantity" data-cell="quantity" type="number" min="0" step="any" aria-label="Quantity" @keydown.enter="nextCell" /></td>
+                            <td class="c-num"><input v-model="item.quantity" data-cell="quantity" type="number" min="0" step="any" aria-label="Quantity" @input="typedQuantity(item)" @keydown.enter="nextCell" /></td>
                             <td class="c-num"><input v-model="item.free_quantity" data-cell="free" type="number" min="0" step="any" aria-label="Free quantity" @keydown.enter="nextCell" /></td>
                             <td class="c-unit">{{ item.unit || '-' }}</td>
                             <td class="c-rate"><input v-model="item.purchase_rate" data-cell="rate" type="number" min="0" step="any" aria-label="Purchase rate" @keydown.enter="nextCell" /><small v-if="mixed" class="rate-kind">{{ item.tax_inclusive ? 'with tax' : 'without tax' }}</small></td>
@@ -216,6 +242,8 @@ button.link{min-height:0;padding:0;color:#2457d6;background:none;border:0;font-s
 button.remove{width:28px;height:28px;color:#c4323d;background:#fff3f4;border:1px solid #ffd6da;border-radius:7px;font-size:16px;line-height:1;cursor:pointer}
 .detail-row td{background:#fbfcfe}
 .line-detail{display:block;color:#475467;font-size:11px}
+.pack-buy{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:5px;padding:6px;background:#f3f7ff;border:1px solid #d9e5ff;border-radius:7px;font-size:11px;color:#475467}
+.pack-buy input{width:68px;min-height:30px;padding:4px 6px}.pack-buy small{display:block;flex-basis:100%;color:#2457d6;font-weight:800}.pack-buy .gap{color:#b45309;font-weight:600}
 .details{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .details .detail-wide{grid-column:span 2}
 .details label{display:grid;gap:3px;color:#667085;font-size:11px;font-weight:800}

@@ -61,14 +61,7 @@ class InvoiceDocumentRenderer
                 . $row('Received', $sale['paid_amount'] ?? 0) . $row('Balance', $sale['balance_amount'] ?? 0);
         $lineSum = (float) collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['line_total'] ?? 0));
         if ($b2c) {
-            // Sub total of the lines, then whatever changes it, so the figures add up to the total.
-            $shipping = (float) ($sale['shipping_amount'] ?? 0);
-            $other = (float) ($sale['other_charges'] ?? 0);
-            $roundOff = (float) ($sale['round_off'] ?? 0);
-            $billDiscount = (float) ($sale['voucher_discount_amount'] ?? 0) > 0
-                ? round($lineSum + $shipping + $other + $roundOff - (float) ($sale['grand_total'] ?? 0), 2) : 0;
-            // Imported bills differ from their lines by a few paise; the round off line shows that, so the figures add up.
-            $roundOff = round((float) ($sale['grand_total'] ?? 0) - ($lineSum - $billDiscount + $shipping + $other), 2);
+            ['discount' => $billDiscount, 'shipping' => $shipping, 'other' => $other, 'roundOff' => $roundOff] = $this->b2cAmounts($sale, $lineSum);
             $amountRows = $row('Sub Total', $lineSum)
                 . ($billDiscount > 0 ? $row('Bill Discount', -$billDiscount) : '')
                 . ($shipping > 0 ? $row('Shipping', $shipping) : '')
@@ -101,6 +94,12 @@ class InvoiceDocumentRenderer
             ? '<table class="tax-summary"><thead><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable amount</th>' . ($interstate ? '<th colspan="2">IGST</th>' : '<th colspan="2">CGST</th><th colspan="2">SGST</th>') . '<th rowspan="2">Total Tax Amount</th></tr><tr>' . ($interstate ? '<th>Rate</th><th>Amount</th>' : '<th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th>') . '</tr></thead><tbody>' . $taxSummaryRows . '<tr class="total-row"><td>Total</td><td class="right">' . $money($sale['taxable_amount'] ?? 0) . '</td>' . ($interstate ? '<td></td><td class="right">' . $money($sale['igst_amount'] ?? 0) . '</td>' : '<td></td><td class="right">' . $money($sale['cgst_amount'] ?? 0) . '</td><td></td><td class="right">' . $money($sale['sgst_amount'] ?? 0) . '</td>') . '<td class="right">' . $money($totalTax) . '</td></tr></tbody></table>'
             : '';
         $bankBlock = $a4Options['show_bank_details'] ? '<div><h4>Bank Details</h4><p>Name : ' . e($business['bank']) . '</p><p>Account No. : ' . e($business['account_number'] ?: '-') . '</p><p>IFSC code : ' . e($business['ifsc'] ?: '-') . '</p><p>Account holder name : ' . e($business['account_holder'] ?: $business['name']) . '</p></div>' : '<div></div>';
+        // Pay by phone: only while money is due (a proforma asks for its full amount).
+        $upiQr = $this->upiQr($business, $sale, $proforma);
+        if ($upiQr) {
+            $scan = '<div class="upi"><img src="' . $upiQr['image'] . '" width="95" height="95" alt="UPI QR code"><div><strong>Scan to pay Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</div></div>';
+            $bankBlock = $a4Options['show_bank_details'] ? substr($bankBlock, 0, -strlen('</div>')) . $scan . '</div>' : '<div>' . $scan . '</div>';
+        }
         $termsBlock = $a4Options['show_terms'] ? '<div><h4>Terms and conditions</h4><p>' . $terms . '</p></div>' : '<div></div>';
         $signatureBlock = $a4Options['show_signature'] ? '<div class="signature"><p>For : ' . e($business['name']) . '</p><strong>Authorized Signatory</strong></div>' : '<div></div>';
 
@@ -147,25 +146,52 @@ class InvoiceDocumentRenderer
             ? $logo . '<div class="center store">' . e($business['name']) . '</div><div class="center muted">' . e($business['address']) . '</div>' . ($thermalOptions['show_gstin'] ? '<div class="center muted">GSTIN: ' . e($business['gstin']) . '</div>' : '') . '<div class="center muted">Phone: ' . e($business['phone']) . '</div>'
             : '';
 
-        $items = collect($sale['items'] ?? [])->values()->map(function ($item) use ($money, $qty, $thermalOptions) {
-            $mrp = (float) ($item['mrp'] ?? 0);
-            $rate = (float) ($item['selling_rate'] ?? 0);
+        $b2c = blank($sale['customer_gstin'] ?? null);
+        $items = collect($sale['items'] ?? [])->values()->map(function ($item) use ($money, $qty, $thermalOptions, $b2c) {
+            $mrp = (float) (($b2c ? ($item['print_mrp'] ?? null) : null) ?? $item['mrp'] ?? 0);
+            // A buyer without GSTIN sees what one unit cost after discount, GST included.
+            $rate = $b2c ? $this->priceAfterDiscount($item) : (float) ($item['selling_rate'] ?? 0);
             $saving = $mrp > $rate ? ($mrp - $rate) * (float) ($item['quantity'] ?? 0) : 0;
 
             return '<div class="item">'
                 . '<div class="item-name">' . e($item['product'] ?? 'Item') . '</div>'
                 . (blank($item['remarks'] ?? null) ? '' : '<div class="muted">' . e($item['remarks']) . '</div>')
                 . '<div class="line"><span>' . $qty($item['quantity'] ?? 0) . ' x ' . $money($rate) . '</span><strong>' . $money($item['line_total'] ?? 0) . '</strong></div>'
-                . ($thermalOptions['show_item_savings'] && $saving > 0 ? '<div class="saving">MRP ' . $money($mrp) . ' | Saved ' . $money($saving) . '</div>' : '')
+                . ($b2c && $mrp > 0
+                    ? '<div class="saving">MRP ' . $money($mrp) . ' | Price ' . $money($rate) . ($thermalOptions['show_item_savings'] && $saving >= 0.005 ? ' | Saved ' . $money($saving) : '') . '</div>'
+                    : ($thermalOptions['show_item_savings'] && $saving > 0 ? '<div class="saving">MRP ' . $money($mrp) . ' | Saved ' . $money($saving) . '</div>' : ''))
                 . '</div>';
         })->implode('');
         $customerBlock = $thermalOptions['show_customer'] ? '<div><span>Customer</span><strong>' . e($customer) . '</strong></div>' . (!blank($sale['customer_mobile'] ?? null) ? '<div><span>Mobile</span><strong>' . e($sale['customer_mobile']) . '</strong></div>' : '') : '';
         $taxBlock = $thermalOptions['show_tax_breakup'] ? '<div class="line"><span>Taxable</span><strong>' . $money($sale['taxable_amount'] ?? 0) . '</strong></div><div class="line"><span>Tax</span><strong>' . $money($tax) . '</strong></div>' : '';
         $paymentBlock = $thermalOptions['show_payment_details'] ? '<div class="line"><span>Payment</span><strong>' . e($paymentMode) . '</strong></div><div class="line"><span>Paid</span><strong>' . $money($sale['paid_amount'] ?? 0) . '</strong></div><div class="line"><span>Due</span><strong>' . $money($sale['balance_amount'] ?? 0) . '</strong></div>' : '';
+        $line = fn (string $label, $value): string => '<div class="line"><span>' . $label . '</span><strong>' . $money($value) . '</strong></div>';
+        $totalsBlock = $line('Subtotal', $sale['subtotal'] ?? 0) . $line('Discount', $discount) . $taxBlock . $line('Round Off', $sale['round_off'] ?? 0);
+        $savedBlock = '';
+        if ($b2c) {
+            $lineSum = (float) collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['line_total'] ?? 0));
+            $parts = $this->b2cAmounts($sale, $lineSum);
+            $totalsBlock = $line('Subtotal', $lineSum)
+                . ($parts['discount'] > 0 ? $line('Bill Discount', -$parts['discount']) : '')
+                . ($parts['shipping'] > 0 ? $line('Shipping', $parts['shipping']) : '')
+                . ($parts['other'] > 0 ? $line('Other Charges', $parts['other']) : '')
+                . (abs($parts['roundOff']) >= 0.005 ? $line('Round Off', $parts['roundOff']) : '')
+                . ($thermalOptions['show_tax_breakup'] ? $this->receiptHsnRows($sale) : '');
+            $saved = collect($sale['items'] ?? [])->sum(function ($item) {
+                $mrp = (float) ($item['print_mrp'] ?? $item['mrp'] ?? 0);
+
+                return $mrp > 0 ? max(0, ($mrp - $this->priceAfterDiscount($item)) * (float) ($item['quantity'] ?? 0)) : 0;
+            }) + $parts['discount'];
+            if ($thermalOptions['show_item_savings'] && $saved >= 0.5) {
+                $savedBlock = '<div class="center saved">You saved Rs. ' . $money($saved) . '</div>';
+            }
+        }
+        $upiQr = $this->upiQr($business, $sale, false);
+        $qrBlock = $upiQr ? '<div class="center upi"><img src="' . $upiQr['image'] . '" width="95" height="95" alt="UPI QR code"><div><strong>Scan to pay Rs. ' . $money($upiQr['amount']) . '</strong></div><div>' . e($business['upi']) . '</div></div>' : '';
         $footerText = trim((string) ($business['thermal_footer_text'] ?? 'Thank You')) ?: 'Thank You';
 
         return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($sale['invoice_number']) . ' Receipt</title><style>'
-            . '@page{size:' . $paperWidth . ' auto;margin:2mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font-family:"Courier New",monospace;font-size:12px;line-height:1.3}.no-print{padding:8px;text-align:center}.no-print button{min-height:34px;padding:6px 12px;border:1px solid #000;background:#fff;color:#000;font-weight:700}.receipt{width:' . $receiptWidth . ';margin:0 auto;padding:2mm}.receipt-logo{width:28mm;max-height:18mm;object-fit:contain;margin-bottom:4px}.center{text-align:center}.store{font-size:15px;font-weight:800;text-transform:uppercase}.muted{font-size:11px}.rule{border-top:1px dashed #000;margin:7px 0}.meta div,.line{display:flex;justify-content:space-between;gap:8px}.meta span,.line span{min-width:0}.line strong{white-space:nowrap}.item{margin:7px 0}.item-name{font-weight:700;word-break:break-word}.saving{font-size:10px}.total{font-size:14px;font-weight:900}.thanks{margin-top:8px;text-align:center;font-weight:800}@media print{html,body{width:' . $paperWidth . ';background:#fff}.no-print{display:none}.receipt{width:' . $receiptWidth . ';margin:0;padding:0}}'
+            . '@page{size:' . $paperWidth . ' auto;margin:2mm}*{box-sizing:border-box}body{margin:0;background:#fff;color:#000;font-family:"Courier New",monospace;font-size:12px;line-height:1.3}.no-print{padding:8px;text-align:center}.no-print button{min-height:34px;padding:6px 12px;border:1px solid #000;background:#fff;color:#000;font-weight:700}.receipt{width:' . $receiptWidth . ';margin:0 auto;padding:2mm}.receipt-logo{width:28mm;max-height:18mm;object-fit:contain;margin-bottom:4px}.center{text-align:center}.store{font-size:15px;font-weight:800;text-transform:uppercase}.muted{font-size:11px}.rule{border-top:1px dashed #000;margin:7px 0}.meta div,.line{display:flex;justify-content:space-between;gap:8px}.meta span,.line span{min-width:0}.line strong{white-space:nowrap}.item{margin:7px 0}.item-name{font-weight:700;word-break:break-word}.saving{font-size:10px}.total{font-size:14px;font-weight:900}.saved{margin-top:4px;font-weight:700}.upi{margin-top:8px}.upi img{width:36mm;height:36mm;display:block;margin:0 auto 2px}.hsn{margin-top:3px;font-size:11px}.thanks{margin-top:8px;text-align:center;font-weight:800}@media print{html,body{width:' . $paperWidth . ';background:#fff}.no-print{display:none}.receipt{width:' . $receiptWidth . ';margin:0;padding:0}}'
             . '</style></head><body><div class="no-print"><button onclick="window.print()">Print ' . e($paperWidth) . ' Receipt</button></div><main class="receipt">'
             . $businessBlock
             . '<div class="rule"></div><div class="meta">'
@@ -175,14 +201,63 @@ class InvoiceDocumentRenderer
             . '</div><div class="rule"></div>'
             . ($items ?: '<div class="center">No items</div>')
             . '<div class="rule"></div>'
-            . '<div class="line"><span>Subtotal</span><strong>' . $money($sale['subtotal'] ?? 0) . '</strong></div>'
-            . '<div class="line"><span>Discount</span><strong>' . $money($discount) . '</strong></div>'
-            . $taxBlock
-            . '<div class="line"><span>Round Off</span><strong>' . $money($sale['round_off'] ?? 0) . '</strong></div>'
+            . $totalsBlock
             . '<div class="rule"></div><div class="line total"><span>TOTAL</span><strong>' . $money($sale['grand_total'] ?? 0) . '</strong></div><div class="rule"></div>'
             . $paymentBlock
+            . $savedBlock
+            . $qrBlock
             . '<div class="thanks">' . e($footerText) . '</div>'
             . '</main></body></html>';
+    }
+
+    /** What changes the sum of the lines into the bill total; imported bills differ by a few paise. */
+    private function b2cAmounts(array $sale, float $lineSum): array
+    {
+        $shipping = (float) ($sale['shipping_amount'] ?? 0);
+        $other = (float) ($sale['other_charges'] ?? 0);
+        $grand = (float) ($sale['grand_total'] ?? 0);
+        $discount = (float) ($sale['voucher_discount_amount'] ?? 0) > 0
+            ? round($lineSum + $shipping + $other + (float) ($sale['round_off'] ?? 0) - $grand, 2) : 0;
+
+        return ['discount' => $discount, 'shipping' => $shipping, 'other' => $other, 'roundOff' => round($grand - ($lineSum - $discount + $shipping + $other), 2)];
+    }
+
+    /** GST by HSN code and rate, in the narrow form a receipt can hold. */
+    private function receiptHsnRows(array $sale): string
+    {
+        $items = (float) ($sale['voucher_discount_amount'] ?? 0) > 0
+            ? $this->afterBillDiscount($sale['items'] ?? [], (float) ($sale['taxable_amount'] ?? 0))
+            : ($sale['items'] ?? []);
+
+        return collect($items)
+            ->groupBy(fn ($item) => $this->hsnOf($item) . '|' . (float) ($item['gst_rate'] ?? 0))
+            ->map(function ($group) {
+                $taxable = $group->sum(fn ($item) => (float) ($item['taxable_amount'] ?? 0));
+                $tax = $group->sum(fn ($item) => max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0)));
+                $label = 'HSN ' . $this->hsnOf($group->first()) . ' @' . $this->percent((float) ($group->first()['gst_rate'] ?? 0));
+
+                return '<div class="hsn"><div class="line"><span>' . e($label) . '</span></div><div class="line"><span>Taxable ' . number_format($taxable, 2) . '</span><strong>GST ' . number_format($tax, 2) . '</strong></div></div>';
+            })->implode('');
+    }
+
+    private function upiQr(array $business, array $sale, bool $proforma): ?array
+    {
+        $upi = (string) ($business['upi'] ?? '');
+        $amount = round((float) ($proforma ? ($sale['grand_total'] ?? 0) : ($sale['balance_amount'] ?? 0)), 2);
+        $posted = $proforma || !in_array($sale['status'] ?? 'approved', ['cancelled', 'reversed'], true);
+        if (!preg_match('/^[\w.\-]{2,}@[A-Za-z][A-Za-z0-9.]+$/', $upi) || $amount < 1 || !$posted) {
+            return null;
+        }
+        $link = 'upi://pay?pa=' . $upi
+            . '&pn=' . rawurlencode(mb_strimwidth((string) $business['name'], 0, 30, ''))
+            . '&am=' . number_format($amount, 2, '.', '') . '&cu=INR'
+            . '&tn=' . rawurlencode(mb_strimwidth((string) ($sale['invoice_number'] ?? ''), 0, 30, ''));
+
+        try {
+            return ['image' => \App\Support\QrCode::dataUri($link), 'amount' => $amount, 'link' => $link];
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
     }
 
     private function business(int $businessId): array
@@ -212,7 +287,7 @@ class InvoiceDocumentRenderer
             'thermal_footer_text' => $value($company, 'thermal_footer_text', 'Thank You'),
             'a4_print_options' => $this->printOptions($value($company, 'a4_print_options', null), $this->defaultA4PrintOptions()),
             'thermal_print_options' => $this->printOptions($value($company, 'thermal_print_options', null), $this->defaultThermalPrintOptions()),
-            'upi' => config('invoice.upi_id', 'abc@upi'),
+            'upi' => trim((string) $value($company, 'upi_id', '')),
         ];
     }
 
@@ -416,7 +491,7 @@ class InvoiceDocumentRenderer
     private function invoiceCss(): string
     {
         return '<style>
-.item-note{font-weight:400;color:#333}.doc-note{padding:4px 8px;border:1px solid #555;border-top:0}.doc-note p{margin:2px 0}
+.item-note{font-weight:400;color:#333}.upi{display:flex;align-items:center;gap:6px;margin-top:4px}.upi img{width:24mm;height:24mm;flex:0 0 auto}.upi div{font-size:9.5px;overflow-wrap:anywhere}.doc-note{padding:4px 8px;border:1px solid #555;border-top:0}.doc-note p{margin:2px 0}
 @page{size:A4 portrait;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.18}.action-bar{position:sticky;top:0;text-align:center;padding:10px;background:#f3f4f6}.action-bar button{min-height:36px;padding:7px 14px;border:1px solid #111;background:#fff;color:#111;font-weight:700;cursor:pointer}.invoice-page{width:198mm;min-height:281mm;margin:0 auto;background:#fff}.title{margin:0;padding:4px 0;border:1px solid #555;border-bottom:0;text-align:center;font-size:13px;font-weight:800}.invoice-head{display:grid;grid-template-columns:1fr 1fr;border:1px solid #555}.seller{min-height:64px;padding:6px;border-right:1px solid #555}.seller-top{display:flex;align-items:flex-start;gap:8px}.seller-logo{width:46px;max-height:46px;object-fit:contain;flex:0 0 auto}.seller h2{margin:0 0 3px;font-size:15px;text-transform:uppercase}.seller p,.bill-to p,.footer-grid p{margin:2px 0}.meta{display:grid;grid-template-columns:1fr 1fr}.meta div{min-height:27px;padding:5px;border-right:1px solid #555;border-bottom:1px solid #555}.meta div:nth-child(2n){border-right:0}.meta div:last-child{grid-column:1 / -1;border-bottom:0}.meta span,.bill-to>span,.amount-row span{display:block;font-size:9px}.meta strong{display:block;margin-top:1px}.bill-to{min-height:72px;padding:5px;border:1px solid #555;border-top:0}.bill-to h3{margin:5px 0;font-size:11px;text-transform:uppercase}.items,.amount-row table,.tax-summary{width:100%;border-collapse:collapse}.items th,.items td,.amount-row td,.amount-row th,.tax-summary th,.tax-summary td{padding:4px;border:1px solid #555;vertical-align:top}.items th,.tax-summary th{font-weight:800}.items strong{font-size:10.5px}.right{text-align:right}.center{text-align:center}.strong,.total-row td{font-weight:800}.total-row td{background:#fafafa}.amount-row{display:grid;grid-template-columns:1fr 1fr;border-left:1px solid #555;border-right:1px solid #555}.amount-row>div{min-height:70px;padding:6px;border-right:1px solid #555}.amount-row table th,.amount-row table td{border-top:0;border-right:0}.amount-row table tr:last-child td{border-bottom:0}.tax-summary th{text-align:center}.tax-summary .total-row td:first-child{text-align:right}.footer-grid{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid #555;border-top:0}.footer-grid>div{min-height:76px;padding:6px;border-right:1px solid #555}.footer-grid>div:last-child{border-right:0}.footer-grid h4{margin:0 0 5px;font-size:10px}.signature{text-align:center}.signature p{margin-bottom:30px}.signature strong{display:block}.invoice-page table{page-break-inside:auto}.invoice-page tr{page-break-inside:avoid;page-break-after:auto}@media(max-width:820px){body{background:#fff}.invoice-page{width:100%;min-height:auto}.invoice-head,.amount-row,.footer-grid{grid-template-columns:1fr}.seller,.amount-row>div,.footer-grid>div{border-right:0}.meta{grid-template-columns:1fr}.meta div{border-right:0}.items,.tax-summary{font-size:10px}}@media print{html,body{width:200mm;min-height:0;background:#fff;overflow:hidden}.no-print{display:none}.invoice-page{width:190mm;min-height:0;height:auto;max-height:287mm;margin:0;overflow:hidden;break-after:avoid;page-break-after:avoid}.title{padding:3px 0}.seller{min-height:58px}.bill-to{min-height:64px}.amount-row>div{min-height:62px}.footer-grid>div{min-height:68px}.signature p{margin-bottom:22px}}</style>';
     }
 }

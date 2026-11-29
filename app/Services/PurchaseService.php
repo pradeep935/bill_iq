@@ -507,6 +507,7 @@ class PurchaseService
                 'current_stock' => (float) $product->current_stock,
                 'unit_id' => $product->unit_id,
                 'unit' => $product->getRawOriginal('unit') ?: 'PCS',
+                'pack' => \App\Support\PackPurchase::of($product),
                 'gst_rate' => (float) $product->gst_rate,
                 'cess_rate' => (float) $product->cess_rate,
                 'purchase_rate' => (float) ($product->cost_price ?: $product->purchase_price ?: $product->default_purchase_price),

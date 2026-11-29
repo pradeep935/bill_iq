@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Quotation;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,6 +16,11 @@ class InvoiceDocumentRenderer
         }
         $a4Options = $business['a4_print_options'];
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
+        // A proforma uses the same page with its own heading and without payment amounts.
+        $title = $sale['document_title'] ?? 'Tax Invoice';
+        $proforma = isset($sale['document_title']);
+        $numberLabel = $proforma ? 'Proforma No.' : 'Invoice No.';
+        $validRow = $proforma && !blank($sale['valid_until'] ?? null) ? '<div><span>Valid until</span><strong>' . e($this->date($sale['valid_until'])) . '</strong></div>' : '';
         $date = $this->date($sale['invoice_date'] ?? null);
         $taxRows = $this->salesHsnTaxRows($sale);
         $itemRows = collect($sale['items'] ?? [])->values()->map(function ($item, $index) use ($money, $a4Options) {
@@ -26,7 +30,7 @@ class InvoiceDocumentRenderer
 
             return '<tr>'
                 . '<td>' . ($index + 1) . '</td>'
-                . '<td><strong>' . e($item['product'] ?? 'Item') . '</strong></td>'
+                . '<td><strong>' . e($item['product'] ?? 'Item') . '</strong>' . (blank($item['remarks'] ?? null) ? '' : '<br><span class="item-note">' . nl2br(e($item['remarks'])) . '</span>') . '</td>'
                 . ($a4Options['show_hsn'] ? '<td>' . e($item['hsn_code_snapshot'] ?? '-') . '</td>' : '')
                 . '<td class="right">' . $this->qty($item['quantity'] ?? 0) . '</td>'
                 . '<td class="right">' . e($item['unit'] ?? 'PCS') . '</td>'
@@ -35,9 +39,22 @@ class InvoiceDocumentRenderer
                 . '<td class="right">' . $money($item['line_total'] ?? 0) . '</td>'
                 . '</tr>';
         })->implode('');
+        $interstate = ($sale['tax_type'] ?? 'intrastate') === 'interstate';
         $taxSummaryRows = $taxRows ?: '<tr><td>-</td><td class="right">' . $money($sale['taxable_amount'] ?? 0) . '</td><td class="center">0%</td><td class="right">' . $money(0) . '</td><td class="center">0%</td><td class="right">' . $money(0) . '</td><td class="right">' . $money(0) . '</td></tr>';
-        $terms = e($sale['terms_and_conditions'] ?: $business['terms']);
+        $terms = e(($sale['terms_and_conditions'] ?? null) ?: $business['terms']);
         $terms = nl2br($terms);
+        $row = fn (string $label, $value, string $class = 'right'): string => '<tr><td>' . $label . '</td><td class="' . $class . '">' . $money($value) . '</td></tr>';
+        $totalTaxAmount = (float) ($sale['cgst_amount'] ?? 0) + (float) ($sale['sgst_amount'] ?? 0) + (float) ($sale['igst_amount'] ?? 0) + (float) ($sale['cess_amount'] ?? 0);
+        $amountRows = $proforma
+            ? $row('Taxable Amount', $sale['taxable_amount'] ?? 0) . $row('GST', $totalTaxAmount)
+                . ((float) ($sale['shipping_amount'] ?? 0) > 0 ? $row('Shipping', $sale['shipping_amount']) : '')
+                . (abs((float) ($sale['round_off'] ?? 0)) > 0 ? $row('Round Off', $sale['round_off']) : '')
+                . $row('Total', $sale['grand_total'] ?? 0, 'right strong')
+            : $row('Sub Total', $sale['subtotal'] ?? 0) . $row('Total', $sale['grand_total'] ?? 0, 'right strong')
+                . $row('Received', $sale['paid_amount'] ?? 0) . $row('Balance', $sale['balance_amount'] ?? 0);
+        $notes = $proforma
+            ? '<section class="doc-note">' . (blank($sale['notes'] ?? null) ? '' : '<p>' . nl2br(e($sale['notes'])) . '</p>') . '<p>This is a proforma invoice, not a tax invoice. Prices are valid subject to the terms below.</p></section>'
+            : '';
         $printAction = '<div class="no-print action-bar"><button onclick="window.print()">Print / Save PDF</button></div>';
         $billToAddress = $sale['billing_address'] ?: $sale['shipping_address'] ?: '-';
         $received = (float) ($sale['paid_amount'] ?? 0);
@@ -47,41 +64,31 @@ class InvoiceDocumentRenderer
             ? '<img class="seller-logo" src="' . e($business['logo_url']) . '" alt="' . e($business['name']) . ' logo">'
             : '';
         $seller = $a4Options['show_business_info']
-            ? '<section class="invoice-head"><div class="seller"><div class="seller-top">' . $logo . '<div><h2>' . e($business['name']) . '</h2><p>' . e($business['address']) . '</p><p>Phone no.: ' . e($business['phone'] ?: '-') . '</p><p>Email: ' . e($business['email'] ?: '-') . '</p><p>GSTIN: ' . e($business['gstin'] ?: '-') . '</p><p>State: ' . e($business['state'] ?: '-') . '</p></div></div></div><div class="meta"><div><span>Invoice No.</span><strong>' . e($sale['invoice_number']) . '</strong></div><div><span>Date</span><strong>' . e($date) . '</strong></div><div><span>Place of supply</span><strong>' . e($business['state'] ?: '-') . '</strong></div></div></section>'
-            : '<section class="invoice-head"><div class="seller"><h2>Tax Invoice</h2></div><div class="meta"><div><span>Invoice No.</span><strong>' . e($sale['invoice_number']) . '</strong></div><div><span>Date</span><strong>' . e($date) . '</strong></div><div><span>Place of supply</span><strong>' . e($business['state'] ?: '-') . '</strong></div></div></section>';
+            ? '<section class="invoice-head"><div class="seller"><div class="seller-top">' . $logo . '<div><h2>' . e($business['name']) . '</h2><p>' . e($business['address']) . '</p><p>Phone no.: ' . e($business['phone'] ?: '-') . '</p><p>Email: ' . e($business['email'] ?: '-') . '</p><p>GSTIN: ' . e($business['gstin'] ?: '-') . '</p><p>State: ' . e($business['state'] ?: '-') . '</p></div></div></div><div class="meta"><div><span>' . $numberLabel . '</span><strong>' . e($sale['invoice_number']) . '</strong></div><div><span>Date</span><strong>' . e($date) . '</strong></div>' . $validRow . '<div><span>Place of supply</span><strong>' . e(($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-')) . '</strong></div></div></section>'
+            : '<section class="invoice-head"><div class="seller"><h2>' . e($title) . '</h2></div><div class="meta"><div><span>' . $numberLabel . '</span><strong>' . e($sale['invoice_number']) . '</strong></div><div><span>Date</span><strong>' . e($date) . '</strong></div>' . $validRow . '<div><span>Place of supply</span><strong>' . e(($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-')) . '</strong></div></div></section>';
         $billTo = $a4Options['show_customer_info']
-            ? '<section class="bill-to"><span>Bill To</span><h3>' . e($sale['customer'] ?: 'Walk-in Customer') . '</h3><p>' . e($billToAddress) . '</p><p>Contact No.: ' . e($sale['customer_mobile'] ?: '-') . '</p><p>GSTIN: ' . e($sale['customer_gstin'] ?: '-') . '</p><p>State: ' . e($business['state'] ?: '-') . '</p></section>'
+            ? '<section class="bill-to"><span>Bill To</span><h3>' . e($sale['customer'] ?: 'Walk-in Customer') . '</h3><p>' . e($billToAddress) . '</p><p>Contact No.: ' . e($sale['customer_mobile'] ?: '-') . '</p><p>GSTIN: ' . e($sale['customer_gstin'] ?: '-') . '</p><p>State: ' . e(($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-')) . '</p></section>'
             : '';
         $hsnHeader = $a4Options['show_hsn'] ? '<th>HSN/SAC</th>' : '';
         $emptyCols = $a4Options['show_hsn'] ? 8 : 7;
         $totalHsnCell = $a4Options['show_hsn'] ? '<td></td>' : '';
         $taxSummary = $a4Options['show_tax_summary']
-            ? '<table class="tax-summary"><thead><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable amount</th><th colspan="2">CGST</th><th colspan="2">SGST</th><th rowspan="2">Total Tax Amount</th></tr><tr><th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th></tr></thead><tbody>' . $taxSummaryRows . '<tr class="total-row"><td>Total</td><td class="right">' . $money($sale['taxable_amount'] ?? 0) . '</td><td></td><td class="right">' . $money($sale['cgst_amount'] ?? 0) . '</td><td></td><td class="right">' . $money($sale['sgst_amount'] ?? 0) . '</td><td class="right">' . $money($totalTax) . '</td></tr></tbody></table>'
+            ? '<table class="tax-summary"><thead><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable amount</th>' . ($interstate ? '<th colspan="2">IGST</th>' : '<th colspan="2">CGST</th><th colspan="2">SGST</th>') . '<th rowspan="2">Total Tax Amount</th></tr><tr>' . ($interstate ? '<th>Rate</th><th>Amount</th>' : '<th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th>') . '</tr></thead><tbody>' . $taxSummaryRows . '<tr class="total-row"><td>Total</td><td class="right">' . $money($sale['taxable_amount'] ?? 0) . '</td>' . ($interstate ? '<td></td><td class="right">' . $money($sale['igst_amount'] ?? 0) . '</td>' : '<td></td><td class="right">' . $money($sale['cgst_amount'] ?? 0) . '</td><td></td><td class="right">' . $money($sale['sgst_amount'] ?? 0) . '</td>') . '<td class="right">' . $money($totalTax) . '</td></tr></tbody></table>'
             : '';
         $bankBlock = $a4Options['show_bank_details'] ? '<div><h4>Bank Details</h4><p>Name : ' . e($business['bank']) . '</p><p>Account No. : ' . e($business['account_number'] ?: '-') . '</p><p>IFSC code : ' . e($business['ifsc'] ?: '-') . '</p><p>Account holder name : ' . e($business['account_holder'] ?: $business['name']) . '</p></div>' : '<div></div>';
         $termsBlock = $a4Options['show_terms'] ? '<div><h4>Terms and conditions</h4><p>' . $terms . '</p></div>' : '<div></div>';
         $signatureBlock = $a4Options['show_signature'] ? '<div class="signature"><p>For : ' . e($business['name']) . '</p><strong>Authorized Signatory</strong></div>' : '<div></div>';
 
         return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($sale['invoice_number']) . '</title>' . $this->invoiceCss() . '</head><body>' . $printAction . '<main class="invoice-page">'
-            . '<h1 class="title">Tax Invoice</h1>'
+            . '<h1 class="title">' . e($title) . '</h1>'
             . $seller
             . $billTo
             . '<table class="items"><thead><tr><th>#</th><th>Item name</th>' . $hsnHeader . '<th>Quantity</th><th>Unit</th><th>Price / Unit</th><th>GST</th><th>Amount</th></tr></thead><tbody>' . ($itemRows ?: '<tr><td colspan="' . $emptyCols . '" class="center">No items</td></tr>') . '<tr class="total-row"><td></td><td>Total</td>' . $totalHsnCell . '<td class="right">' . $this->qty(collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['quantity'] ?? 0))) . '</td><td></td><td></td><td class="right">' . $money($totalTax) . '</td><td class="right">' . $money($sale['grand_total'] ?? 0) . '</td></tr></tbody></table>'
-            . '<section class="amount-row"><div><span>Invoice Amount in Words</span><strong>' . e($this->amountInWords((float) ($sale['grand_total'] ?? 0))) . '</strong></div><table><tr><th colspan="2">Amounts</th></tr><tr><td>Sub Total</td><td class="right">' . $money($sale['subtotal'] ?? 0) . '</td></tr><tr><td>Total</td><td class="right strong">' . $money($sale['grand_total'] ?? 0) . '</td></tr><tr><td>Received</td><td class="right">' . $money($received) . '</td></tr><tr><td>Balance</td><td class="right">' . $money($balance) . '</td></tr></table></section>'
+            . '<section class="amount-row"><div><span>Invoice Amount in Words</span><strong>' . e($this->amountInWords((float) ($sale['grand_total'] ?? 0))) . '</strong></div><table><tr><th colspan="2">Amounts</th></tr>' . $amountRows . '</table></section>'
             . $taxSummary
+            . $notes
             . '<section class="footer-grid">' . $bankBlock . $termsBlock . $signatureBlock . '</section>'
             . '</main></body></html>';
-    }
-
-    public function renderQuotation(Quotation $quotation): string
-    {
-        $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
-        $items = $quotation->items->map(fn ($item) => '<tr><td>' . e(optional($item->product)->name ?: $item->description ?: 'Item') . '</td><td class="right">' . number_format((float) $item->quantity, 3) . '</td><td class="right">' . $money($item->unit_price) . '</td><td class="right">' . $money($item->discount) . '</td><td class="right">' . $money($item->total) . '</td></tr>')->implode('');
-        $date = optional($quotation->quotation_date)->format('d/m/Y') ?: '-';
-        $validUntil = optional($quotation->valid_until)->format('d/m/Y') ?: '-';
-        $customer = $quotation->customer;
-
-        return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($quotation->quotation_number) . '</title><style>body{font-family:Arial,sans-serif;margin:24px;color:#111;background:#fff}.top{display:flex;justify-content:space-between;gap:24px}.muted{color:#667085}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}th{background:#f8fafc;font-size:12px;text-transform:uppercase}.right{text-align:right}.totals{margin-left:auto;width:320px}.print{margin-top:24px}@media print{.print{display:none}body{margin:0}}</style></head><body><div class="top"><div><h1>Quotation</h1><p class="muted">' . e($quotation->quotation_number) . ' | ' . e($date) . '</p></div><div class="right"><strong>' . e(optional($quotation->branch)->name ?: 'BillIQ') . '</strong><p class="muted">Valid until: ' . e($validUntil) . '</p></div></div><hr><p><strong>Customer:</strong> ' . e(optional($customer)->customer_name ?: 'Customer') . '<br><strong>Mobile:</strong> ' . e(optional($customer)->mobile ?: '-') . '</p><table><thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Rate</th><th class="right">Discount</th><th class="right">Total</th></tr></thead><tbody>' . $items . '</tbody></table><table class="totals"><tr><td>Subtotal</td><td class="right">' . $money($quotation->subtotal) . '</td></tr><tr><td>Discount</td><td class="right">' . $money($quotation->discount_amount) . '</td></tr><tr><th>Grand Total</th><th class="right">' . $money($quotation->grand_total) . '</th></tr></table><div class="print"><button onclick="window.print()">Print</button></div></body></html>';
     }
 
     public function salesInvoicePdf(array $sale)
@@ -122,6 +129,7 @@ class InvoiceDocumentRenderer
 
             return '<div class="item">'
                 . '<div class="item-name">' . e($item['product'] ?? 'Item') . '</div>'
+                . (blank($item['remarks'] ?? null) ? '' : '<div class="muted">' . e($item['remarks']) . '</div>')
                 . '<div class="line"><span>' . $qty($item['quantity'] ?? 0) . ' x ' . $money($rate) . '</span><strong>' . $money($item['line_total'] ?? 0) . '</strong></div>'
                 . ($thermalOptions['show_item_savings'] && $saving > 0 ? '<div class="saving">MRP ' . $money($mrp) . ' | Saved ' . $money($saving) . '</div>' : '')
                 . '</div>';
@@ -239,18 +247,20 @@ class InvoiceDocumentRenderer
     private function salesHsnTaxRows(array $sale): string
     {
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
-        $groups = collect($sale['items'] ?? [])->groupBy(fn ($item) => (string) ($item['hsn_code_snapshot'] ?? '-'));
+        $interstate = ($sale['tax_type'] ?? 'intrastate') === 'interstate';
+        $groups = collect($sale['tax_summary_items'] ?? $sale['items'] ?? [])->groupBy(fn ($item) => (string) ($item['hsn_code_snapshot'] ?? '-'));
         $rows = [];
 
         foreach ($groups as $hsn => $items) {
             $rate = (float) $items->avg(fn ($item) => (float) ($item['gst_rate'] ?? 0));
             $taxable = $items->sum(fn ($item) => (float) ($item['taxable_amount'] ?? 0));
             $tax = $items->sum(fn ($item) => max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0)));
-            $halfRate = $rate / 2;
-            $cgst = ($sale['tax_type'] ?? 'intrastate') === 'interstate' ? 0 : $tax / 2;
-            $sgst = ($sale['tax_type'] ?? 'intrastate') === 'interstate' ? 0 : $tax / 2;
+            $split = '<td class="center">' . $this->percent($rate / 2) . '</td><td class="right">' . $money($tax / 2) . '</td>';
+            $parts = $interstate
+                ? '<td class="center">' . $this->percent($rate) . '</td><td class="right">' . $money($tax) . '</td>'
+                : $split . $split;
 
-            $rows[] = '<tr><td>' . e($hsn) . '</td><td class="right">' . $money($taxable) . '</td><td class="center">' . $this->percent($halfRate) . '</td><td class="right">' . $money($cgst) . '</td><td class="center">' . $this->percent($halfRate) . '</td><td class="right">' . $money($sgst) . '</td><td class="right">' . $money($tax) . '</td></tr>';
+            $rows[] = '<tr><td>' . e($hsn) . '</td><td class="right">' . $money($taxable) . '</td>' . $parts . '<td class="right">' . $money($tax) . '</td></tr>';
         }
 
         return implode('', $rows);
@@ -355,6 +365,7 @@ class InvoiceDocumentRenderer
     private function invoiceCss(): string
     {
         return '<style>
+.item-note{font-weight:400;color:#333}.doc-note{padding:4px 8px;border:1px solid #555;border-top:0}.doc-note p{margin:2px 0}
 @page{size:A4 portrait;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.18}.action-bar{position:sticky;top:0;text-align:center;padding:10px;background:#f3f4f6}.action-bar button{min-height:36px;padding:7px 14px;border:1px solid #111;background:#fff;color:#111;font-weight:700;cursor:pointer}.invoice-page{width:198mm;min-height:281mm;margin:0 auto;background:#fff}.title{margin:0;padding:4px 0;border:1px solid #555;border-bottom:0;text-align:center;font-size:13px;font-weight:800}.invoice-head{display:grid;grid-template-columns:1fr 1fr;border:1px solid #555}.seller{min-height:64px;padding:6px;border-right:1px solid #555}.seller-top{display:flex;align-items:flex-start;gap:8px}.seller-logo{width:46px;max-height:46px;object-fit:contain;flex:0 0 auto}.seller h2{margin:0 0 3px;font-size:15px;text-transform:uppercase}.seller p,.bill-to p,.footer-grid p{margin:2px 0}.meta{display:grid;grid-template-columns:1fr 1fr}.meta div{min-height:27px;padding:5px;border-right:1px solid #555;border-bottom:1px solid #555}.meta div:nth-child(2n){border-right:0}.meta div:last-child{grid-column:1 / -1;border-bottom:0}.meta span,.bill-to>span,.amount-row span{display:block;font-size:9px}.meta strong{display:block;margin-top:1px}.bill-to{min-height:72px;padding:5px;border:1px solid #555;border-top:0}.bill-to h3{margin:5px 0;font-size:11px;text-transform:uppercase}.items,.amount-row table,.tax-summary{width:100%;border-collapse:collapse}.items th,.items td,.amount-row td,.amount-row th,.tax-summary th,.tax-summary td{padding:4px;border:1px solid #555;vertical-align:top}.items th,.tax-summary th{font-weight:800}.items strong{font-size:10.5px}.right{text-align:right}.center{text-align:center}.strong,.total-row td{font-weight:800}.total-row td{background:#fafafa}.amount-row{display:grid;grid-template-columns:1fr 1fr;border-left:1px solid #555;border-right:1px solid #555}.amount-row>div{min-height:70px;padding:6px;border-right:1px solid #555}.amount-row table th,.amount-row table td{border-top:0;border-right:0}.amount-row table tr:last-child td{border-bottom:0}.tax-summary th{text-align:center}.tax-summary .total-row td:first-child{text-align:right}.footer-grid{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid #555;border-top:0}.footer-grid>div{min-height:76px;padding:6px;border-right:1px solid #555}.footer-grid>div:last-child{border-right:0}.footer-grid h4{margin:0 0 5px;font-size:10px}.signature{text-align:center}.signature p{margin-bottom:30px}.signature strong{display:block}.invoice-page table{page-break-inside:auto}.invoice-page tr{page-break-inside:avoid;page-break-after:auto}@media(max-width:820px){body{background:#fff}.invoice-page{width:100%;min-height:auto}.invoice-head,.amount-row,.footer-grid{grid-template-columns:1fr}.seller,.amount-row>div,.footer-grid>div{border-right:0}.meta{grid-template-columns:1fr}.meta div{border-right:0}.items,.tax-summary{font-size:10px}}@media print{html,body{width:200mm;min-height:0;background:#fff;overflow:hidden}.no-print{display:none}.invoice-page{width:190mm;min-height:0;height:auto;max-height:287mm;margin:0;overflow:hidden;break-after:avoid;page-break-after:avoid}.title{padding:3px 0}.seller{min-height:58px}.bill-to{min-height:64px}.amount-row>div{min-height:62px}.footer-grid>div{min-height:68px}.signature p{margin-bottom:22px}}</style>';
     }
 }

@@ -1,0 +1,37 @@
+// Rates for smaller quantities (packets). A pack row means: up to this quantity, charge this rate per unit.
+
+const kinds = [
+    { unit: /^(kg|kgs|kilo|kilogram|kilograms)$/i, small: 'g', per: 1000 },
+    { unit: /^(l|lt|ltr|litre|litres|liter|liters)$/i, small: 'ml', per: 1000 },
+    { unit: /^(m|mtr|meter|meters|metre|metres)$/i, small: 'cm', per: 100 },
+];
+const kindOf = (unit) => kinds.find((kind) => kind.unit.test(String(unit || '').trim())) || null;
+const number = (value) => Number(value || 0);
+
+// Units that can be sold in parts (half a kilo). Counted units stay whole unless the product has packs below 1.
+export const allowsFraction = (item) => Boolean(kindOf(item.unit)) || (item.sale_packs || []).some((pack) => !Number.isInteger(number(pack.quantity)));
+export const smallUnit = (unit) => kindOf(unit);
+
+export const packName = (pack, unit) => {
+    if (pack.label) return pack.label;
+    const kind = kindOf(unit);
+    const quantity = number(pack.quantity);
+    return kind && quantity < 1 ? `${Math.round(quantity * kind.per * 1000) / 1000} ${kind.small}` : `${quantity} ${unit || ''}`.trim();
+};
+
+export const rateFor = (packs, quantity, usualRate) => {
+    const amount = number(quantity);
+    const pack = (packs || []).find((row) => number(row.quantity) >= amount - 0.0000001);
+    return pack && number(pack.rate) > 0 ? number(pack.rate) : usualRate;
+};
+
+// Keeps the rate in step with the quantity, until someone types a rate by hand.
+export const applyPackRate = (item, rateKey = 'selling_rate') => {
+    if (!item.rate_auto || !item.sale_packs?.length || number(item.quantity) <= 0) return;
+    item[rateKey] = rateFor(item.sale_packs, item.quantity, item.usual_rate);
+};
+
+export const packFields = (product, priceType = 'retail') => {
+    const packs = priceType === 'retail' ? (product.sale_packs || []) : [];
+    return { sale_packs: packs, usual_rate: number(product.selling_rate), rate_auto: packs.length > 0 };
+};

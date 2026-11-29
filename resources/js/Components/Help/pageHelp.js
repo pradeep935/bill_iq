@@ -128,10 +128,15 @@ export const pageHelp = {
         notes: ['Create a new bill from “New Bill” (POS).', 'Editing corrects stock and accounts automatically. The earlier version is kept under “Reversed” with -R1 after the number.', 'Only an admin can edit a reversed or cancelled invoice, or one with a receipt voucher.', 'If a receipt is recorded, the customer cannot be changed and the total cannot go below the amount received.', 'If a sales return exists, cancel or reverse the return before editing.', 'Some older or imported bills total a little differently when recalculated. The screen warns you before saving.'],
         faq: [['Difference between Edit and Reverse?', 'Edit corrects the same invoice. Reverse cancels its effect on stock and accounts.'], ['It says insufficient stock while editing.', 'You raised a quantity above the available stock. Add stock first or lower the quantity.']],
     }),
-    'sales|Sales Orders': h('Quotations, sales orders and delivery challans (goods sent without a bill).', {
-        tabs: [['Dashboard', 'Summary'], ['Quotations', 'Send rates to a customer and convert to an order later'], ['Sales Orders', 'Take an order; approving it reserves stock'], ['Challans', 'Send goods without a bill: sample, gift, self use'], ['Reports', 'Order reports']],
+    'sales|Sales Orders': h('Sales orders and delivery challans (goods sent without a bill).', {
+        tabs: [['Dashboard', 'Summary'], ['Sales Orders', 'Take an order; approving it reserves stock'], ['Challans', 'Send goods without a bill: sample, gift, self use'], ['Reports', 'Order reports']],
         steps: ['For a challan, fill in the party, date, warehouse, reason, items and quantities.', 'Click “Save & Reduce Stock”.', 'To charge for those goods, click “Create Bill” on the challan, check the rates in the draft invoice and post it. The stock is not reduced again.'],
         notes: ['“Save Draft” does not reduce stock.', 'Always bill challan goods with “Create Bill”. If you bill the same goods separately, the app warns you.', 'For goods given away, write “Sample”, “Gift” or “Self use” in the reason; the app then does not expect a bill.', 'Reversing the bill leaves the goods out of stock (they are with the customer) and lets you bill the challan again.'],
+    }),
+    proforma: h('Proforma invoices (quotation / estimate): give a customer the price before billing.', {
+        steps: ['Click “+ New Proforma Invoice”.', 'Choose the customer by name or mobile; “+ New customer” adds one on the spot.', 'Add items. Under each item you can write its size or packing, for example “8MM × 50 PC × 100 PKT”. It prints under the item name.', 'Check quantity, rate (with or without tax), discount and GST, then click “Save” or “Save & Print”.', 'Send it with More > “Send on WhatsApp”, or More > “Download PDF”.', 'When the customer agrees, click “Make Bill”. Check the draft invoice and click “Confirm & Post”.'],
+        notes: ['A proforma does not change stock or accounts. Only the posted invoice does.', 'One proforma makes one bill. If that bill is cancelled or reversed, the proforma opens again.', 'A billed or cancelled proforma cannot be edited; use More > “Make a copy”.', 'Serial-numbered goods must be billed from POS Billing.'],
+        faq: [['Is this a tax invoice?', 'No. It prints as “Proforma Invoice” with a line saying so.'], ['I changed the price after sending it.', 'Open More > Edit, correct and save. The same link then shows the new price.']],
     }),
     'sales-returns': h('Record goods returned by a customer and issue a credit note.', {
         steps: ['Create a new return and select the original invoice.', 'Enter the returned items and quantities.', 'Approve the return. Process a refund if needed and print the credit note.'],
@@ -204,7 +209,7 @@ export const pageHelp = {
     'inventory-audit': h('Physically count warehouse stock and compare it with the system.', { steps: ['Create a “New Stock Count”.', 'Enter the counted quantities.', 'Check the differences and approve.'] }),
     'inventory-allocation': h('View batch and serial number allocation.', { steps: ['Review the allocations and their status.'] }),
 
-    accounts: h('Ledger accounts and default accounts used for posting.', { steps: ['Create an account with “New Account”.', 'Check the default accounts and save.'], notes: ['Ask your accountant before changing default accounts.'] }),
+    accounts: h('Ledger accounts and default accounts used for posting.', { steps: ['Click “+ New Account”, fill it in and save. To change an account, click Edit on it.', 'The default accounts are under “+ Change default accounts”; change them only if needed.'], notes: ['Ask your accountant before changing default accounts.'] }),
     vouchers: h('Money entries: Receipt, Payment, Contra and Journal.', {
         tabs: [['Receipt', 'Money received from a customer'], ['Payment', 'Money paid to a supplier'], ['Contra', 'Cash to bank or bank to cash'], ['Journal', 'Other adjustment entries']],
         steps: ['Choose the voucher type.', 'Enter the party, bill, amount and bank or cash account.', 'Post the voucher.'],
@@ -267,7 +272,7 @@ export const startGuide = h('The order in which to start using BillIQ.', {
 
 export const guideTopics = [
     ['Start here', 'getting-started'], ['Business Dashboard', 'dashboard'], ['Admin Workspace', 'admin-workspace'], ['Setup Checklist', 'onboarding'], ['Staff Workspace', 'staff-workspace'], ['CRM', 'crm'],
-    ['New Bill (POS)', 'pos'], ['Sales Invoices', 'sales'], ['Sales Returns', 'sales-returns'], ['Sales Orders and Challans', 'sales|Sales Orders'], ['Customers', 'customers'], ['Payment Reminders', 'payment-reminders'], ['Stock Outward', 'inventory-outward'], ['Reserved Stock', 'inventory-reserved'],
+    ['New Bill (POS)', 'pos'], ['Sales Invoices', 'sales'], ['Proforma Invoice', 'proforma'], ['Sales Returns', 'sales-returns'], ['Sales Orders and Challans', 'sales|Sales Orders'], ['Customers', 'customers'], ['Payment Reminders', 'payment-reminders'], ['Stock Outward', 'inventory-outward'], ['Reserved Stock', 'inventory-reserved'],
     ['Purchases', 'purchases'], ['Supplier Bills', 'supplier-bills'], ['Purchase Returns', 'purchase-returns'], ['Suppliers', 'suppliers'], ['Reorder Suggestions', 'inventory-reorder'], ['Inventory Orders', 'inventory-orders'], ['Stock Inward / GRN', 'inventory-inward'],
     ['Product Master', 'products'], ['HSN/SAC Master', 'business-hsn-master'], ['Barcode Center', 'inventory-barcode-center'], ['Current Stock', 'inventory-current-stock'], ['Inventory Dashboard', 'inventory'], ['Opening Stock', 'opening-stock'], ['Stock Adjustment', 'inventory-adjustment'], ['Physical Audit', 'inventory-audit'], ['Inventory Vouchers', 'inventory-vouchers'],
     ['Warehouses / Bins', 'inventory-warehouses'], ['Stock Transfer', 'inventory-transfer'], ['Transfer Requests', 'inventory-transfer-requests'], ['Godown Balances', 'inventory-godown-balance'], ['Bins / Racks', 'inventory-bins'], ['Batch & Expiry', 'inventory-batches'], ['Serial Numbers', 'inventory-serials'], ['Batch / Serial Allocation', 'inventory-allocation'], ['Manufacturing / BOM (Kits)', 'inventory-manufacturing'],

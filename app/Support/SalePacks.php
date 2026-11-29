@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * Rates for smaller quantities of a product, for example sugar 100 g, 250 g and 500 g of a product sold in KG.
+ * Each row says: up to this quantity (in the product's unit) charge this rate per unit. A row without a rate
+ * is only a quick quantity button and keeps the usual selling price.
+ */
+class SalePacks
+{
+    public static function clean(mixed $rows): array
+    {
+        if (is_string($rows)) {
+            $rows = json_decode($rows, true);
+        }
+
+        $packs = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $quantity = round((float) ($row['quantity'] ?? 0), 3);
+            if ($quantity <= 0) {
+                continue;
+            }
+            $rate = (float) ($row['rate'] ?? 0);
+            $packs[(string) $quantity] = [
+                'quantity' => $quantity,
+                'label' => trim((string) ($row['label'] ?? '')),
+                'rate' => $rate > 0 ? round($rate, 2) : null,
+            ];
+        }
+
+        usort($packs, fn (array $a, array $b) => $a['quantity'] <=> $b['quantity']);
+
+        return $packs;
+    }
+}

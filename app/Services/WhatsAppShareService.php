@@ -68,7 +68,7 @@ class WhatsAppShareService
         $waNumber = $this->mobileNumbers->waMeNumber($number);
 
         $publicUrl = $this->publicShares->quotationUrl($quotation);
-        $businessName = $quotation->branch?->name ?: 'BillIQ';
+        $businessName = \Illuminate\Support\Facades\DB::table('companies')->where('id', $quotation->business_id)->value('name') ?: ($quotation->branch?->name ?: 'BillIQ');
         $customerName = $quotation->customer?->customer_name ?: 'Customer';
         $message = $this->quotationMessage($customerName, $businessName, $quotation, $publicUrl);
         $url = 'https://wa.me/' . $waNumber . '?text=' . rawurlencode($message);
@@ -117,11 +117,11 @@ class WhatsAppShareService
     private function quotationMessage(string $customerName, string $businessName, Quotation $quotation, string $publicUrl): string
     {
         return "Hi {$customerName},\n\n"
-            . "Please find your quotation from {$businessName}.\n\n"
-            . "Quotation: {$quotation->quotation_number}\n"
+            . "Please find your proforma invoice from {$businessName}.\n\n"
+            . "Proforma Invoice: {$quotation->quotation_number}\n"
             . 'Date: ' . optional($quotation->quotation_date)->format('d M Y') . "\n"
             . 'Amount: Rs. ' . number_format((float) $quotation->grand_total, 2) . "\n\n"
-            . "View / Download Quotation:\n{$publicUrl}\n\n"
+            . "View / Download:\n{$publicUrl}\n\n"
             . "Thank you,\n{$businessName}";
     }
 }

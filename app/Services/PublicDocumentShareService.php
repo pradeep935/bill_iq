@@ -54,8 +54,8 @@ class PublicDocumentShareService
 
     public function ensureQuotationToken(Quotation $quotation): string
     {
-        if (!in_array($quotation->status, ['sent', 'viewed', 'accepted'], true)) {
-            throw ValidationException::withMessages(['quotation' => 'Only sent, viewed or accepted quotations can be shared.']);
+        if (!in_array($quotation->status, ['sent', 'viewed', 'accepted', 'converted'], true)) {
+            throw ValidationException::withMessages(['quotation' => 'Save the proforma first. Draft or cancelled ones cannot be shared.']);
         }
 
         if ($quotation->public_token && $quotation->public_share_enabled) {
@@ -86,7 +86,7 @@ class PublicDocumentShareService
             ->with(['customer', 'branch', 'items.product'])
             ->where('public_token', $token)
             ->where('public_share_enabled', true)
-            ->whereIn('status', ['sent', 'viewed', 'accepted'])
+            ->whereIn('status', ['sent', 'viewed', 'accepted', 'converted'])
             ->firstOrFail();
     }
 }

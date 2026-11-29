@@ -1,4 +1,5 @@
 <script setup>
+import NewEntry from '../../Components/Common/NewEntry.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from '../Inventory/InventoryApi';
@@ -75,6 +76,12 @@ const saveLocation = async () => {
     }
 };
 
+// Closing the form drops an unfinished edit, so the next one starts clean.
+const cancelLocation = () => {
+    if (!editingLocationId.value) return;
+    editingLocationId.value = null;
+    Object.keys(locationForm).forEach((key) => { locationForm[key] = key === 'status' ? 'active' : ''; });
+};
 const editLocation = (row) => {
     editingLocationId.value = row.id;
     Object.assign(locationForm, {
@@ -121,7 +128,7 @@ onMounted(load);
             <p v-if="message" class="notice">{{ message }}</p>
 
             <section v-if="tab === 'bins'" class="mini-panel">
-                <div class="form-grid">
+                <NewEntry label="New Location" :editing="editingLocationId" @close="cancelLocation"><div class="form-grid">
                     <label class="bq-field"><span>Branch</span><select v-model="locationForm.branch_id"><option value="">Branch</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
                     <label class="bq-field"><span>Warehouse</span><select v-model="locationForm.warehouse_id"><option value="">Warehouse</option><option v-for="w in refs.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select></label>
                     <label class="bq-field"><span>Zone</span><input v-model="locationForm.zone" placeholder="Zone" /></label>
@@ -131,7 +138,7 @@ onMounted(load);
                     <label class="bq-field"><span>Bin</span><input v-model="locationForm.bin" placeholder="Bin" /></label>
                     <label class="bq-field"><span>Status</span><select v-model="locationForm.status"><option value="active">Active</option><option value="inactive">Inactive</option><option value="blocked">Blocked</option></select></label>
                     <button class="bq-primary" :disabled="loading" @click="saveLocation">{{ editingLocationId ? 'Update Location' : 'Save Location' }}</button>
-                </div>
+                </div></NewEntry>
                 <InventoryTable :columns="[{key:'zone',label:'Zone'},{key:'aisle',label:'Aisle'},{key:'rack',label:'Rack'},{key:'shelf',label:'Shelf'},{key:'bin',label:'Bin'},{key:'status',label:'Status'}]" :rows="locations">
                     <template #actions="{ row }"><button @click="editLocation(row)">Edit</button></template>
                 </InventoryTable>

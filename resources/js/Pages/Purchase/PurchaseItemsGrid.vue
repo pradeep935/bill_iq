@@ -112,6 +112,7 @@ defineExpose({ focusSearch });
                             <td class="c-item">
                                 <strong>{{ item.product_name }}</strong>
                                 <button type="button" class="link" :aria-expanded="isOpen(item, index)" @click="toggle(index)">{{ item.sku || 'No SKU' }} · MRP, batch &amp; more {{ isOpen(item, index) ? '▴' : '▾' }}</button>
+                                <small v-if="item.remarks" class="line-detail">{{ item.remarks }}</small>
                             </td>
                             <td class="c-num"><input v-model="item.quantity" data-cell="quantity" type="number" min="0" step="any" aria-label="Quantity" @keydown.enter="nextCell" /></td>
                             <td class="c-num"><input v-model="item.free_quantity" data-cell="free" type="number" min="0" step="any" aria-label="Free quantity" @keydown.enter="nextCell" /></td>
@@ -139,6 +140,7 @@ defineExpose({ focusSearch });
                                     <label>MFG date<input v-model="item.manufacturing_date" type="date" /></label>
                                     <label>Expiry date {{ item.expiry_required ? '*' : '' }}<input v-model="item.expiry_date" type="date" /></label>
                                     <label>Rack / location<input v-model="item.warehouse_location" /></label>
+                                    <label class="detail-wide">Item detail (size, packing)<input v-model="item.remarks" maxlength="1000" placeholder="Example: 8MM × 50 PC × 100 PKT" /></label>
                                 </div>
                             </td>
                         </tr>
@@ -213,7 +215,9 @@ th.c-money{text-align:right}
 button.link{min-height:0;padding:0;color:#2457d6;background:none;border:0;font-size:11px;cursor:pointer}
 button.remove{width:28px;height:28px;color:#c4323d;background:#fff3f4;border:1px solid #ffd6da;border-radius:7px;font-size:16px;line-height:1;cursor:pointer}
 .detail-row td{background:#fbfcfe}
+.line-detail{display:block;color:#475467;font-size:11px}
 .details{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.details .detail-wide{grid-column:span 2}
 .details label{display:grid;gap:3px;color:#667085;font-size:11px;font-weight:800}
 .finder{position:relative;display:flex;gap:8px}
 .finder>input{flex:1;min-height:40px;border-color:#9db7f0;background:#f8fbff}

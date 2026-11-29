@@ -1,4 +1,5 @@
 <script setup>
+import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from './InventoryApi';
@@ -159,11 +160,11 @@ onMounted(async () => { await loadRefs(); await load(); });
         <AppToast v-if="toast" show :title="toast.title" :message="toast.message" :type="toast.type" />
         <TableLoadingState v-if="loading && !initialLoaded" title="Loading serial numbers..." description="Preparing serial register and warranty status." />
         <InventoryModuleScaffold v-else title="Serial Register" subtitle="Search, filter, scan, transfer and manage serial-number inventory." :cards="cards" :loading="loading" :initial-loaded="initialLoaded" :pagination="pagination" @page="load">
-            <template #toolbar><button @click="openAdd">Add Serial</button><button @click="openBulk">Bulk Add</button><a class="button-link" href="/app/inventory/serials/import-sample">Sample</a><button @click="exportRows('csv')">CSV</button><button @click="exportRows('excel')">Excel</button><button @click="exportRows('pdf')">PDF</button></template>
+            <template #toolbar><button class="bq-primary" @click="openAdd">Add Serial</button><button @click="openBulk">Bulk Add</button><a class="button-link" href="/app/inventory/serials/import-sample">Sample</a><button @click="exportRows('csv')">CSV</button><button @click="exportRows('excel')">Excel</button><button @click="exportRows('pdf')">PDF</button></template>
             <template #filters>
                 <BarcodeScannerInput v-model="filters.search" placeholder="Scan or search serial, IMEI, product, SKU" @scan="scanSerial" />
                 <input aria-label="Search" v-model="filters.search" placeholder="Search serial, IMEI, product, SKU" />
-                <select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+                <FilterFold :values="filters"><select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
                 <select aria-label="Branches" v-model="filters.branch_id"><option value="">All Branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
                 <select aria-label="Warehouses" v-model="filters.warehouse_id"><option value="">All Warehouses</option><option v-for="w in filteredWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select>
                 <select aria-label="Batch" v-model="filters.batch_id"><option value="">All Batches</option><option v-for="b in refs.batches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }}</option></select>
@@ -171,7 +172,7 @@ onMounted(async () => { await loadRefs(); await load(); });
                 <select aria-label="Condition" v-model="filters.condition"><option value="">All Condition</option><option v-for="c in refs.conditions" :key="c" :value="c">{{ c }}</option></select>
                 <select aria-label="Warranty filter" v-model="filters.warranty_filter"><option value="">Warranty</option><option value="expiring">Expiring</option><option value="expired">Expired</option></select>
                 <label class="bq-field"><span>From date</span><input v-model="filters.date_from" type="date" /></label><label class="bq-field"><span>To date</span><input v-model="filters.date_to" type="date" /></label>
-                <select aria-label="Rows per page" v-model="filters.per_page"><option :value="15">15 / page</option><option :value="25">25 / page</option><option :value="50">50 / page</option></select>
+                <select aria-label="Rows per page" v-model="filters.per_page"><option :value="15">15 / page</option><option :value="25">25 / page</option><option :value="50">50 / page</option></select></FilterFold>
                 <button @click="clearFilters">Clear</button>
             </template>
             <InventoryTable :columns="columns" :rows="rows" empty-text="No serial numbers found.">

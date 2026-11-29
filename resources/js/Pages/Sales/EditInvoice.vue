@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
+import { applyPackRate, packFields } from '../../Support/packRates.js';
 
 // Direct edit of a saved sales invoice. A posted invoice keeps its number; the server corrects stock and accounts.
 const props = defineProps({ sale: { type: Object, required: true }, references: { type: Object, required: true } });
@@ -69,10 +70,11 @@ const searchProducts = () => {
     const term = search.value.trim();
     if (term.length < 2) { results.value = []; return; }
     timer = setTimeout(async () => {
-        const found = await SalesApi.searchProducts(term, { branch_id: form.branch_id, warehouse_id: form.warehouse_id }).catch(() => []);
+        const found = await SalesApi.searchProducts(term, { branch_id: form.branch_id, warehouse_id: form.warehouse_id, price_type: priceType() }).catch(() => []);
         if (search.value.trim() === term) results.value = found.slice(0, 10);
     }, 250);
 };
+const priceType = () => (props.references.customers || []).find((c) => c.id === form.customer_id)?.price_type || 'retail';
 const addProduct = (product) => {
     results.value = [];
     search.value = '';
@@ -83,7 +85,9 @@ const addProduct = (product) => {
         batch_id: product.batch_id || batch?.id || null, batches: product.batches || [], unit_id: product.unit_id || null, unit: product.unit || 'PCS',
         quantity: 1, free_quantity: 0, selling_rate: number(product.selling_rate), mrp: product.mrp || null,
         discount_type: '', discount_value: 0, gst_rate: number(product.gst_rate), cess_rate: number(product.cess_rate), tax_inclusive: Boolean(product.tax_inclusive),
+        ...packFields(product, priceType()),
     });
+    applyPackRate(form.items[form.items.length - 1]);
 };
 
 const addPayment = () => {
@@ -105,7 +109,7 @@ const save = async (status) => {
         const response = await axios.put(`/app/sales/invoices/${props.sale.id}`, {
             ...form, status,
             voucher_discount_type: form.voucher_discount_type || null,
-            items: form.items.map(({ batches, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            items: form.items.map(({ batches, sale_packs, usual_rate, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         emit('saved', response.data);
@@ -160,10 +164,11 @@ const save = async (status) => {
                                 {{ item.product }}
                                 <select v-if="item.batches?.length" v-model="item.batch_id" aria-label="Batch"><option v-for="b in item.batches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }} ({{ b.available_stock }})</option></select>
                                 <small>{{ item.tax_inclusive ? 'rate with tax' : 'rate without tax' }}</small>
+                                <input v-model="item.remarks" class="detail" maxlength="1000" aria-label="Item detail" placeholder="Item detail: size, packing (printed)" />
                             </td>
-                            <td><input v-model="item.quantity" type="number" min="0" step="any" aria-label="Quantity" /></td>
+                            <td><input v-model="item.quantity" type="number" min="0" step="any" aria-label="Quantity" @input="applyPackRate(item)" /></td>
                             <td><input v-model="item.free_quantity" type="number" min="0" step="any" aria-label="Free quantity" /></td>
-                            <td><input v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" /></td>
+                            <td><input v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" @input="item.rate_auto = false" /></td>
                             <td class="discount">
                                 <select v-model="item.discount_type" aria-label="Discount type"><option value="">None</option><option value="amount">Rs.</option><option value="percentage">%</option></select>
                                 <input v-if="item.discount_type" v-model="item.discount_value" type="number" min="0" step="any" aria-label="Discount value" />
@@ -245,6 +250,7 @@ table{width:100%;border-collapse:collapse}
 th{padding:9px 8px;color:#69758a;background:#f8fafc;border-bottom:1px solid #e7ecf2;font-size:10px;text-align:left;text-transform:uppercase;white-space:nowrap}
 td{padding:7px 8px;color:#27344c;border-bottom:1px solid #edf1f5;font-size:13px;vertical-align:top}
 td input{width:86px}
+td input.detail{display:block;width:100%;margin-top:4px}
 td.name{min-width:200px}
 td.name small{display:block}
 td.name select{display:block;margin:4px 0}

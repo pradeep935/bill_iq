@@ -303,6 +303,7 @@ class ProductMasterService
             'wholesale_price' => (float) ($product->wholesale_price ?: 0),
             'dealer_price' => (float) ($product->dealer_price ?: 0),
             'online_price' => (float) ($product->online_price ?: 0),
+            'sale_packs' => \App\Support\SalePacks::clean($product->sale_packs),
             'opening_stock' => (float) $product->opening_stock,
             'minimum_stock' => (float) ($product->minimum_stock ?: 0),
             'reorder_stock' => (float) ($product->reorder_stock ?: $product->reorder_level ?: 0),
@@ -495,6 +496,13 @@ class ProductMasterService
         $this->setProductColumn($product, 'wholesale_price', $data['wholesale_price'] ?? 0);
         $this->setProductColumn($product, 'dealer_price', $data['dealer_price'] ?? 0);
         $this->setProductColumn($product, 'online_price', $data['online_price'] ?? 0);
+        if (array_key_exists('sale_packs', $data)) {
+            $packs = \App\Support\SalePacks::clean($data['sale_packs']);
+            if ($packs && !Schema::hasColumn('products', 'sale_packs')) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['sale_packs' => 'Packing rates need the latest database update. Please ask your administrator.']);
+            }
+            $this->setProductColumn($product, 'sale_packs', $packs ? json_encode($packs) : null);
+        }
         $openingStock = $this->shouldStoreOpeningStockOnProduct()
             ? ($isService ? 0 : ($data['opening_stock'] ?? 0))
             : ($product->exists ? ($product->opening_stock ?? 0) : 0);

@@ -17,7 +17,7 @@ class PublicInvoiceController extends Controller
 
     public function quotation(string $token, PublicDocumentShareService $shares, InvoiceDocumentRenderer $renderer)
     {
-        return response($renderer->renderQuotation($shares->resolveQuotation($token)));
+        return response($renderer->renderSalesInvoice(app(\App\Services\ProformaService::class)->document($shares->resolveQuotation($token)), true));
     }
 
     public function pdf(string $token, PublicDocumentShareService $shares, SalesService $sales, InvoiceDocumentRenderer $renderer)

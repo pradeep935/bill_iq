@@ -121,7 +121,9 @@
                 <input
                   v-model.number="item.quantity"
                   type="number"
-                  min="1"
+                  :min="allowsFraction(item) ? 0 : 1"
+                  step="any"
+                  :aria-label="`Quantity in ${item.unit || 'PCS'}`"
                   :max="item.available_stock || undefined"
                   @keydown.enter.prevent
                   @input="$emit('quantity-change', item)"
@@ -151,7 +153,8 @@
                   v-model.number="item.selling_rate"
                   type="number"
                   min="0"
-                  @input="$emit('change')"
+                  step="any"
+                  @input="item.rate_auto = false; $emit('change')"
                 />
               </div>
 
@@ -195,6 +198,30 @@
               ×
             </button>
           </div>
+        </div>
+
+        <div v-if="allowsFraction(item) || item.sale_packs?.length" class="pack-bar">
+          <button
+            v-for="pack in item.sale_packs || []"
+            :key="pack.quantity"
+            type="button"
+            class="pack-chip"
+            :class="{ active: Number(item.quantity) === Number(pack.quantity) }"
+            @click="$emit('pack', { item, quantity: Number(pack.quantity) })"
+          >
+            {{ packName(pack, item.unit) }}<small>₹{{ money(Number(pack.quantity) * Number(pack.rate || item.usual_rate || item.selling_rate || 0)) }}</small>
+          </button>
+          <label v-if="smallUnit(item.unit)" class="pack-custom">
+            Or in {{ smallUnit(item.unit).small }}
+            <input
+              type="number"
+              min="0"
+              step="any"
+              :placeholder="`e.g. ${smallUnit(item.unit).per * 0.35}`"
+              @change="customSmall(item, $event)"
+              @keydown.enter.prevent="customSmall(item, $event)"
+            />
+          </label>
         </div>
 
         <!-- BOTTOM ROW -->
@@ -352,6 +379,7 @@
 
 <script setup>
 import { formatDate } from '../../Support/dateFormat.js';
+import { allowsFraction, packName, smallUnit } from '../../Support/packRates.js';
 const props = defineProps({
   items: {
     type: Array,
@@ -374,14 +402,23 @@ const props = defineProps({
   }
 });
 
-defineEmits([
+const emit = defineEmits([
   'increment',
   'decrement',
   'remove',
   'change',
   'quantity-change',
-  'batch-change'
+  'batch-change',
+  'pack'
 ]);
+
+// 350 typed under a KG product means 0.35 KG.
+const customSmall = (item, event) => {
+  const typed = Number(event.target.value || 0);
+  if (typed <= 0) return;
+  emit('pack', { item, quantity: Math.round((typed / smallUnit(item.unit).per) * 1000) / 1000 });
+  event.target.value = '';
+};
 
 const allocationPreview = (item) => {
   let remaining =
@@ -935,6 +972,14 @@ const lineDetails = (item) => {
 
   background: #ffe4e6;
 }
+
+/* Packet quantities */
+.pack-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px 12px; }
+.pack-chip { display: grid; gap: 1px; min-width: 74px; min-height: 40px; padding: 5px 10px; border: 1px solid #dbe3ef; border-radius: 8px; background: #fff; color: #334155; font-size: 11px; font-weight: 900; cursor: pointer; }
+.pack-chip small { color: #047857; font-size: 10px; font-weight: 800; }
+.pack-chip.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+.pack-custom { display: flex; align-items: center; gap: 6px; color: #64748b; font-size: 11px; font-weight: 800; }
+.pack-custom input { width: 96px; height: 38px; padding: 0 8px; border: 1px solid #dbe3ef; border-radius: 8px; font-size: 12px; font-weight: 800; }
 
 /* Bottom row */
 .product-bottom {

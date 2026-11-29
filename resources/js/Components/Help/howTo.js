@@ -24,7 +24,7 @@ export const howTo = [
         intro: 'Example: 10 packets arrive today and the supplier sends the bill after three days.',
         steps: [
             'Note the present stock of the product in Inventory > Current Stock.',
-            'Open Purchase > Stock Inward / GRN > Goods Receipts.',
+            'Open Purchase > Stock Inward / GRN and click “+ Receive Goods / GRN” at the top.',
             'Choose the purchase order if there is one, or the supplier and warehouse. Enter the received quantity (10) and click “Confirm / Receive Goods”.',
             'Check the stock: it has gone up by 10.',
             'When the bill comes, click “Create Purchase Bill” on that receipt.',
@@ -45,7 +45,7 @@ export const howTo = [
         intro: 'Example: 5 packets are sent to a customer today and billed later.',
         steps: [
             'Note the present stock of the product.',
-            'Open Sales > Sales Orders & Challans > Challans.',
+            'Open Sales > Sales Orders & Challans > Challans and click “+ New Delivery Challan”.',
             'Choose the customer and warehouse, add the item with quantity 5 and click “Save & Reduce Stock”.',
             'Check the stock: it has gone down by 5. Click “Print” to send the challan with the goods.',
             'When it is time to charge, click “Create Bill” on that challan.',
@@ -57,6 +57,60 @@ export const howTo = [
             'One challan can have one bill.',
             'Serial-numbered goods must be billed from POS Billing.',
             'If you reverse the bill, the goods stay out of stock (they are with the customer) and the challan can be billed again.',
+        ],
+    },
+    {
+        id: 'proforma-bill',
+        title: 'Price first, bill later (proforma invoice)',
+        pages: ['proforma', 'sales'],
+        intro: 'Example: a customer asks the price of 6 packets of paper straw before ordering.',
+        steps: [
+            'Open Sales > Proforma Invoices and click “+ New Proforma Invoice”.',
+            'Choose the customer and add the item with quantity 6.',
+            'In “Item detail” write the packing, for example “8MM × 50 PC × 100 PKT”.',
+            'Click “Save & Print”, or save and use More > “Send on WhatsApp”.',
+            'When the customer agrees, click “Make Bill” on that proforma.',
+            'A draft invoice opens with the same items and detail. Check it and click “Confirm & Post”. Stock goes down now.',
+        ],
+        notes: ['Saving a proforma never changes stock or accounts.'],
+    },
+    {
+        id: 'item-detail',
+        title: 'Writing size or packing with an item',
+        pages: ['purchases', 'proforma', 'sales', 'products'],
+        intro: 'Detail such as “8MM × 50 PC × 100 PKT” belongs to the item line, not to the bill’s remarks.',
+        table: {
+            head: ['Where', 'What to do', 'Printed'],
+            rows: [
+                ['Proforma invoice', 'Write it in “Item detail” under the item', 'Under the item name'],
+                ['Sales invoice', 'Edit the bill and write it in “Item detail” under the item', 'Under the item name'],
+                ['Purchase', 'Open “MRP, batch & more” under the item and write it in “Item detail”', 'Saved with that purchase'],
+                ['Same text on every sales bill of a product', 'Product Master > the product > “Invoice Description”: write the full name with packing', 'As the item name'],
+            ],
+        },
+    },
+    {
+        id: 'small-packs',
+        title: 'Buy in bulk, sell small quantities at their own rate',
+        pages: ['products', 'pos', 'proforma', 'purchases'],
+        intro: 'Example: sugar is bought as 50 KG and sold at Rs. 50 per KG, but 500 g or less is sold at Rs. 55 per KG.',
+        steps: [
+            'Open Inventory > Product Master, open the product and set its Unit to KG and the Selling Price to 50.',
+            'In the pricing part, under “Small quantity / packing rates”, click “+ Add packing rate”: Up to quantity 0.1 (that is 100 g), rate 58. Add another line: 0.5 with rate 55.',
+            'To get a button without a special rate, add the quantity (for example 1) and leave the rate empty. Save the product.',
+            'Purchase 50 KG as usual.',
+            'In New Bill (POS) add the product. Tap a packet button, or type grams in “Or in g” (350 means 0.35 KG).',
+            'The rate is filled by the quantity: 350 g uses the 0.5 line (Rs. 55), 800 g uses the usual Rs. 50. Stock reduces by exactly that quantity.',
+        ],
+        table: {
+            head: ['Quantity sold', 'Rate per KG', 'Amount'],
+            rows: [['100 g', '58', '5.80'], ['350 g', '55', '19.25'], ['500 g', '55', '27.50'], ['2 KG', '50', '100.00']],
+        },
+        notes: [
+            'The rate depends on the total quantity on that line: two 500 g packets together are 1 KG and get the 1 KG rate.',
+            'If you type a rate yourself, it is kept. Tapping a packet button applies the packet rate again.',
+            'Packing rates are for retail customers. Wholesale, dealer and online customers keep their own price.',
+            'The same works for litres (type ml) and metres (type cm). For counted items, for example pieces, write the quantity such as 10 with its rate.',
         ],
     },
     {

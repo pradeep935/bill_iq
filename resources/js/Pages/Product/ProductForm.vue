@@ -1,4 +1,5 @@
 <script setup>
+import { packName } from '../../Support/packRates.js';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { Form } from 'vee-validate';
 import ProductApi from './ProductApi';
@@ -81,6 +82,7 @@ const initialForm = () => ({
     selling_price: '0',
     mrp: '',
     wholesale_price: '',
+    sale_packs: [],
     dealer_price: '',
     online_price: '',
 
@@ -705,6 +707,7 @@ const fillForm = (product = {}) => {
         selling_price: product?.selling_price ?? '',
         mrp: product?.mrp ?? '',
         wholesale_price: product?.wholesale_price ?? '',
+        sale_packs: (product?.sale_packs || []).map((pack) => ({ quantity: pack.quantity, label: pack.label || '', rate: pack.rate ?? '' })),
         dealer_price: product?.dealer_price ?? '',
         online_price: product?.online_price ?? '',
 
@@ -2168,6 +2171,19 @@ const saveProduct = () => {
                                     >
                                         {{ fieldError('online_price') }}
                                     </div>
+                                </div>
+
+                                <div class="pack-rates">
+                                    <h4>Small quantity / packing rates (optional)</h4>
+                                    <p>Use this when a smaller quantity is sold at a different rate than the big packing. Each line means: <b>up to this quantity, charge this rate</b> (per {{ form.unit || 'unit' }}). Bigger quantities use the Selling Price.</p>
+                                    <div v-for="(pack, index) in form.sale_packs" :key="index" class="pack-row">
+                                        <label>Up to quantity ({{ form.unit || 'unit' }})<input v-model="pack.quantity" type="number" min="0" step="any" placeholder="0.5" /></label>
+                                        <label>Button name<input v-model="pack.label" maxlength="40" :placeholder="Number(pack.quantity) > 0 ? packName({ quantity: pack.quantity }, form.unit) : '500 g'" /></label>
+                                        <label>Rate per {{ form.unit || 'unit' }}<input v-model="pack.rate" type="number" min="0" step="any" :placeholder="`Selling Price ${form.selling_price || 0}`" /></label>
+                                        <span class="pack-amount">{{ Number(pack.quantity) > 0 ? `${packName(pack, form.unit)} = Rs. ${formatMoney(Number(pack.quantity) * Number(pack.rate || form.selling_price || 0))}` : '' }}</span>
+                                        <button type="button" :aria-label="`Remove packing line ${index + 1}`" @click="form.sale_packs.splice(index, 1)">×</button>
+                                    </div>
+                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '' })">+ Add packing rate</button>
                                 </div>
 
                                 <div class="pricing-panel">
@@ -3847,4 +3863,15 @@ const saveProduct = () => {
         flex: 1;
     }
 }
+
+.pack-rates{margin:16px 0;padding:14px;background:#f8fafc;border:1px solid #e3e9f2;border-radius:12px}
+.pack-rates h4{margin:0 0 4px;color:#142139;font-size:14px}
+.pack-rates p{margin:0 0 10px;color:#667085;font-size:12px}
+.pack-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr) 40px;gap:10px;align-items:end;margin-bottom:8px}
+.pack-row label{display:grid;gap:4px;color:#667085;font-size:11px;font-weight:800}
+.pack-row input{width:100%;min-width:0;min-height:38px;padding:7px 10px;border:1px solid #d8e0eb;border-radius:8px}
+.pack-amount{align-self:center;color:#168757;font-size:12px;font-weight:800}
+.pack-row button{min-height:38px;color:#d23f49;background:#fff3f4;border:1px solid #ffd6da;border-radius:8px;cursor:pointer}
+.pack-add{min-height:38px;padding:7px 14px;color:#2457d6;background:#edf4ff;border:1px solid #cfe0ff;border-radius:8px;font-weight:800;cursor:pointer}
+@media(max-width:700px){.pack-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

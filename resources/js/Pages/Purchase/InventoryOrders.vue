@@ -1,4 +1,5 @@
 <script setup>
+import FilterFold from '../../Components/Common/FilterFold.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -230,14 +231,14 @@ onMounted(async () => {
             <section class="toolbar">
                 <input aria-label="Search" v-model="filters.search" placeholder="Search Order # / Supplier" @keyup.enter="load(1)" />
                 <input aria-label="Product" v-model="filters.product" placeholder="Search Product / SKU" @keyup.enter="load(1)" />
-                <select aria-label="Branch" v-model="filters.branch_id" @change="load(1)"><option value="">Branch</option><option v-for="branch in refs.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option></select>
+                <FilterFold :values="filters"><select aria-label="Branch" v-model="filters.branch_id" @change="load(1)"><option value="">Branch</option><option v-for="branch in refs.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option></select>
                 <select aria-label="Warehouse" v-model="filters.warehouse_id" @change="load(1)"><option value="">Warehouse</option><option v-for="warehouse in refs.warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option></select>
                 <select aria-label="Supplier" v-model="filters.supplier_id" @change="load(1)"><option value="">Supplier</option><option v-for="supplier in refs.suppliers" :key="supplier.id" :value="supplier.id">{{ supplierName(supplier) }}</option></select>
                 <select aria-label="Source type" v-model="filters.source_type" @change="load(1)"><option v-for="source in sourceOptions" :key="source" :value="source">{{ source ? labelize(source) : 'Source' }}</option></select>
                 <select aria-label="Status" v-model="filters.status" @change="load(1)"><option v-for="status in statusOptions" :key="status" :value="status">{{ status ? labelize(status) : 'Status' }}</option></select>
                 <label class="bq-field"><span>From date</span><input v-model="filters.date_from" type="date" @change="load(1)" /></label>
                 <label class="bq-field"><span>Expected date</span><input v-model="filters.expected_date" type="date" title="Expected Delivery Date" @change="load(1)" /></label>
-                <select aria-label="Rows per page" v-model="filters.per_page" @change="load(1)"><option v-for="option in perPageOptions" :key="option" :value="option">{{ option }} rows</option></select>
+                <select aria-label="Rows per page" v-model="filters.per_page" @change="load(1)"><option v-for="option in perPageOptions" :key="option" :value="option">{{ option }} rows</option></select></FilterFold>
                 <button @click="clearFilters">Clear Filters</button>
             </section>
 

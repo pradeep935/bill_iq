@@ -1,4 +1,5 @@
 <script setup>
+import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from './InventoryApi';
@@ -153,17 +154,17 @@ onMounted(async () => { await loadRefs(); await load(); });
         <AppToast v-if="toast" show :title="toast.title" :message="toast.message" :type="toast.type" />
         <TableLoadingState v-if="loading && !initialLoaded" title="Loading Barcode Center..." description="Checking product barcodes and label history." />
         <InventoryModuleScaffold v-else title="Barcode Register" subtitle="Manage primary and alternate barcodes with duplicate protection." :cards="cards" :loading="loading" :initial-loaded="initialLoaded" :pagination="pagination" @page="load">
-            <template #toolbar><button @click="openAssign()">Assign Barcode</button><a class="button-link" href="/app/inventory/barcode-center/import-sample">Sample</a><button @click="exportRows('csv')">CSV</button><button @click="exportRows('excel')">Excel</button><button @click="exportRows('pdf')">PDF</button></template>
+            <template #toolbar><button class="bq-primary" @click="openAssign()">Assign Barcode</button><a class="button-link" href="/app/inventory/barcode-center/import-sample">Sample</a><button @click="exportRows('csv')">CSV</button><button @click="exportRows('excel')">Excel</button><button @click="exportRows('pdf')">PDF</button></template>
             <template #filters>
                 <BarcodeScannerInput placeholder="Scan barcode, serial or IMEI" @scan="scan" />
                 <input aria-label="Search" v-model="filters.search" placeholder="Search product, SKU or barcode" />
-                <select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+                <FilterFold :values="filters"><select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
                 <select aria-label="Category" v-model="filters.category_id"><option value="">All Categories</option><option v-for="c in refs.categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
                 <select aria-label="Brand" v-model="filters.brand_id"><option value="">All Brands</option><option v-for="b in refs.brands" :key="b.id" :value="b.id">{{ b.name }}</option></select>
                 <select aria-label="Type" v-model="filters.barcode_type"><option value="">All Types</option><option v-for="t in refs.types" :key="t">{{ t }}</option></select>
                 <select aria-label="Barcode status" v-model="filters.has_barcode"><option value="">Barcode Status</option><option value="yes">Has barcode</option><option value="no">No barcode</option></select>
                 <select aria-label="Active or inactive" v-model="filters.active_status"><option value="">All Active</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-                <select aria-label="Rows per page" v-model="filters.per_page"><option :value="15">15 / page</option><option :value="25">25 / page</option><option :value="50">50 / page</option></select>
+                <select aria-label="Rows per page" v-model="filters.per_page"><option :value="15">15 / page</option><option :value="25">25 / page</option><option :value="50">50 / page</option></select></FilterFold>
                 <button @click="clearFilters">Clear</button>
             </template>
             <div v-if="scanResult" class="scan-result"><strong>{{ scanResult.product?.name }}</strong><span>{{ scanResult.type }} resolved from scan</span></div>

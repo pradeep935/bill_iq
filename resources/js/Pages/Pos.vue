@@ -1,4 +1,5 @@
 <script setup>
+import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Layout from './Layout.vue';
 import SalesApi from './Sales/SalesApi';
@@ -79,6 +80,8 @@ const form = reactive({
     shipping_amount: '',
     other_charges: '',
     remarks: '',
+    reference_number: '',
+    terms_and_conditions: '',
     items: [],
     payments: [],
 });
@@ -469,7 +472,8 @@ const addProduct = async (product, fromScan = false) => {
             showToast('Insufficient stock', 'error');
             return false;
         }
-        existing.quantity = Number(existing.quantity || 0) + 1;
+        existing.quantity = roundQty(Number(existing.quantity || 0) + 1);
+        applyPackRate(existing);
     } else {
         touched = {
             product_id: product.id,
@@ -497,8 +501,13 @@ const addProduct = async (product, fromScan = false) => {
             serial_required: Boolean(product.serial_required),
             serials: [],
             previous_purchase: null,
+            ...packFields(product, priceType.value),
         };
+        // Less than one unit left of something sold loose: start with what is there.
+        if (allowsFraction(touched) && !allowNegative && touched.available_stock !== null && touched.available_stock < 1) touched.quantity = touched.available_stock;
+        applyPackRate(touched);
         form.items.push(touched);
+        touched = form.items[form.items.length - 1];
     }
     search.value = '';
     productResults.value = [];
@@ -544,25 +553,37 @@ const scan = async () => {
     }
 };
 
-const updateQty = (item, amount) => {
-    const next = Math.max(1, Number(item.quantity || 0) + amount);
-    if (isStockItem(item) && next > Number(item.available_stock || 0)) {
-        item.quantity = Number(item.available_stock || 1);
+const roundQty = (value) => Math.round(value * 1000) / 1000;
+// Counted goods stay at 1 or more; goods sold loose (KG, litre) can be any part of a unit.
+const smallestQty = (item) => (allowsFraction(item) ? 0.001 : 1);
+const limitToStock = (item) => {
+    if (isStockItem(item) && Number(item.quantity || 0) > Number(item.available_stock || 0)) {
+        item.quantity = Number(item.available_stock || smallestQty(item));
         showToast(`Only ${item.available_stock} available for ${item.product}.`, 'error');
-    } else {
-        item.quantity = next;
     }
+};
+const quantityChanged = (item) => {
+    limitToStock(item);
+    applyPackRate(item);
     flashRow(item);
     syncPaymentAmount();
 };
+const updateQty = (item, amount) => {
+    const next = roundQty(Number(item.quantity || 0) + amount);
+    // Taking one off half a kilo leaves it as it is; type the smaller quantity or tap a packet.
+    item.quantity = next >= smallestQty(item) ? next : Math.min(Number(item.quantity || 0), 1) || smallestQty(item);
+    quantityChanged(item);
+};
 const normalizeQty = (item) => {
-    item.quantity = Math.max(1, Number(item.quantity || 1));
-    if (isStockItem(item) && Number(item.quantity || 0) > Number(item.available_stock || 0)) {
-        item.quantity = Number(item.available_stock || 1);
-        showToast(`Only ${item.available_stock} available for ${item.product}.`, 'error');
-    }
-    flashRow(item);
-    syncPaymentAmount();
+    // A loose quantity is typed digit by digit ("0.5"), so it is not forced up while typing.
+    if (!allowsFraction(item)) item.quantity = Math.max(1, Number(item.quantity || 1));
+    quantityChanged(item);
+};
+const setPackQty = ({ item, quantity }) => {
+    item.quantity = quantity;
+    // Choosing a packet means "charge the packet rate".
+    if (item.sale_packs?.length) item.rate_auto = true;
+    quantityChanged(item);
 };
 const updateBatchStock = (item) => {
     const selected = (item.batches || []).find((batch) => Number(batch.id) === Number(item.batch_id));
@@ -631,6 +652,8 @@ const newBill = (options = {}) => {
         shipping_amount: '',
         other_charges: '',
         remarks: '',
+        reference_number: '',
+        terms_and_conditions: '',
         items: [],
         payments: [],
     });
@@ -659,6 +682,12 @@ const recallBill = async (bill) => {
         form.tax_type = sale.tax_type || 'intrastate';
         form.voucher_discount_type = sale.voucher_discount_type || '';
         form.voucher_discount_value = sale.voucher_discount_value || '';
+        // Everything the held bill carries, so saving it again loses nothing.
+        form.shipping_amount = sale.shipping_amount || '';
+        form.other_charges = sale.other_charges || '';
+        form.remarks = sale.remarks || '';
+        form.reference_number = sale.reference_number || '';
+        form.terms_and_conditions = sale.terms_and_conditions || '';
         form.items = (sale.items || []).map((item) => ({
             product_id: item.product_id,
             serials: item.serials || [],
@@ -680,6 +709,8 @@ const recallBill = async (bill) => {
             discount_value: item.discount_value || '',
             gst_rate: item.gst_rate ?? '',
             cess_rate: item.cess_rate ?? '',
+            tax_inclusive: Boolean(item.tax_inclusive),
+            remarks: item.remarks || '',
             available_stock: null,
             batches: [],
         }));
@@ -1006,6 +1037,7 @@ onUnmounted(() => {
                         @remove="removeItem"
                         @change="syncPaymentAmount"
 	                        @quantity-change="normalizeQty"
+	                        @pack="setPackQty"
 	                        @batch-change="updateBatchStock"
 	                    >
 	                        <template #serials="{ item }">
@@ -1106,7 +1138,7 @@ onUnmounted(() => {
 	                    </div>
 	                </div>
 	                <div class="pos-footer-metrics">
-	                    <div><span>Total Quantity</span><strong>{{ totalQuantity }} Pcs</strong></div>
+	                    <div><span>Total Quantity</span><strong>{{ Math.round(totalQuantity * 1000) / 1000 }}</strong></div>
 	                    <div><span>Taxable Value</span><strong>{{ formatMoney(Math.max(0, totals.subtotal - totals.discount)) }}</strong></div>
 	                    <div><span>Total Tax</span><strong>{{ formatMoney(totals.tax) }}</strong></div>
 	                    <div class="grand"><span>Grand Total</span><strong>{{ formatMoney(totals.grand) }}</strong></div>

@@ -588,7 +588,7 @@ onMounted(async () => {
         </template>
         <div class="inventory-page">
             <div class="page-actions">
-                <button type="button" @click="resetForm">New Voucher</button>
+                <button type="button" class="bq-primary" @click="resetForm">New Voucher</button>
             </div>
 
             <div class="summary-grid">

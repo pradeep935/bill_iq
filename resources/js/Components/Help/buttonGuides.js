@@ -232,13 +232,6 @@ export const buttonGuides = {
         ['Other', [pages]],
     ],
     'sales|Sales Orders': [
-        ['Quotations', [
-            ['Add Item / Remove', 'Adds or removes a line.', ''],
-            ['Save Draft', 'Saves the quotation.', ''],
-            ['Send', 'Saves it as sent.', 'After giving it to the customer.'],
-            ['Print / WhatsApp', 'Prints it or shares it on WhatsApp.', ''],
-            ['Convert', 'Makes a sales order from it.', 'When the customer agrees.'],
-        ]],
         ['Sales orders', [
             ['Save Draft', 'Saves the order without holding stock.', ''],
             ['Approve & Reserve / Reserve', 'Approves the order and holds stock for it.', 'For confirmed orders.'],
@@ -252,7 +245,30 @@ export const buttonGuides = {
             ['Create Bill', 'Makes a draft invoice for the challan goods and opens it. Posting it does not reduce stock again.', 'When those goods are to be charged.'],
             ['Print', 'Prints the challan to send with the goods.', ''],
         ]],
-        ['Other', [['Reports > Export', 'Downloads quotation and order reports.', ''], refresh]],
+        ['Other', [['Reports > Export', 'Downloads order reports.', ''], refresh]],
+    ],
+    proforma: [
+        ['List', [
+            ['+ New Proforma Invoice', 'Opens an empty proforma.', 'When a customer asks for the price.'],
+            ['Open / Expired / Billed cards', 'Shows only those.', ''],
+            ['Search / Filters', 'Finds by number, customer, mobile or date.', ''],
+            ['Make Bill', 'Makes a draft sales invoice with the same items and opens it. Stock changes only when you post it.', 'When the customer agrees.'],
+            ['Open Bill', 'Opens the invoice made from it. “Bill in draft” means it is not posted yet.', ''],
+            ['Print', 'Prints the proforma.', ''],
+            ['More > Edit / Make a copy', 'Corrects it, or starts a new one with the same items.', ''],
+            ['More > Download PDF', 'Saves a PDF file.', 'To send by email.'],
+            ['More > Send on WhatsApp', 'Opens WhatsApp with a link to the proforma.', 'The customer needs a mobile number.'],
+            ['More > Mark accepted', 'Notes that the customer agreed.', ''],
+            ['More > Make sales order', 'Makes an order and reserves the stock.', 'When goods are to be held and sent later.'],
+            ['More > Cancel / Open again', 'Closes it, or brings it back.', ''],
+        ]],
+        ['In the form', [
+            ['+ New customer', 'Adds the customer without leaving the form.', ''],
+            ['Item detail', 'Size or packing text printed under the item name.', ''],
+            ['Rate is', 'Says whether the rate includes GST.', ''],
+            ['× on an item', 'Removes it.', ''],
+            ['Save / Save & Print', 'Saves, and can open the print page.', ''],
+        ]],
     ],
     'sales-returns': [
         ['Making a return', [
@@ -764,3 +780,15 @@ export const buttonGuides = {
 buttonGuides.branches = buttonGuides.masters;
 buttonGuides['inventory-warehouses'] = buttonGuides.masters;
 buttonGuides.employees = buttonGuides.payroll;
+
+buttonGuides.products = [['Small quantity rates', [['+ Add packing rate', 'In the product’s pricing part: sets a rate for quantities up to a limit.', 'When small packets cost more per unit than bulk.']]], ...(buttonGuides.products || [])];
+buttonGuides.pos = [['Packets and loose goods', [['Packet buttons', 'Sets that quantity and its rate.', 'On products with packing rates.'], ['Or in g / ml', 'Type grams or millilitres; it becomes KG or litres.', 'For any other quantity.']]], ...(buttonGuides.pos || [])];
+
+// Parts that work the same way on many screens: entry forms that open on demand, and folded filters.
+const entryForm = ['Opening a form', [['+ New … button', 'Opens the entry form; the screen first shows the list. “Close” hides the form again.', 'To add a new record.']]];
+const foldedFilters = ['More filters', [['Filters / Hide filters', 'Shows or hides the other filters. The number tells how many are in use.', 'To narrow a long list.']]];
+const addParts = (keys, part) => keys.forEach((key) => { if (buttonGuides[key]) buttonGuides[key] = [part, ...buttonGuides[key]]; });
+addParts(['accounts', 'expenses', 'fixed-assets', 'payroll', 'crm', 'sales|Sales Orders', 'inventory-inward', 'inventory-bins'], entryForm);
+addParts(['inventory-reorder', 'inventory-orders', 'inventory-serials', 'inventory-barcode-center', 'inventory-manufacturing', 'inventory-outward', 'inventory-reserved', 'crm'], foldedFilters);
+buttonGuides.employees = buttonGuides.payroll;
+

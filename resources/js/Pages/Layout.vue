@@ -228,6 +228,7 @@ const sections = [
     items: [
       { group: 'Billing', label: 'POS Billing', page: 'pos', href: routeUrl('app.sales.pos', '/app/sales/pos'), icon: 'scan-barcode' },
       { group: 'Billing', label: 'Sales Invoices', page: 'sales', href: routeUrl('app.sales.invoices', '/app/sales/invoices'), icon: 'receipt' },
+      { group: 'Billing', label: 'Proforma Invoices', page: 'proforma', access: 'sales', href: routeUrl('app.sales.proforma', '/app/sales/proforma'), icon: 'file-text' },
       { group: 'Billing', label: 'Sales Returns', page: 'sales-returns', href: routeUrl('app.sales.returns', '/app/sales/returns'), icon: 'rotate-cw' },
       { group: 'Orders', label: 'Sales Orders & Challans', page: 'sales-orders', access: 'sales', hideForStaff: true, href: routeUrl('app.sales.orders', '/app/sales/orders'), icon: 'clipboard-list' },
       { group: 'Customers', label: 'Customers', page: 'customers', href: routeUrl('app.sales.customers', '/app/sales/customers'), icon: 'users' },

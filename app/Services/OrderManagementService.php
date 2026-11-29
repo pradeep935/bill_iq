@@ -68,36 +68,20 @@ class OrderManagementService
 
     public function saveQuotation(array $data, ?int $id = null): Quotation
     {
-        return DB::transaction(function () use ($data, $id) {
-            $businessId = AppController::businessId();
-            $customer = $this->customer($data['customer_id']);
-            $items = $this->calculateItems($data['items'], 'sales');
-            unset($data['items']);
-            $quotation = $id ? Quotation::query()->where('business_id', $businessId)->findOrFail($id) : new Quotation(['business_id' => $businessId, 'quotation_number' => $this->nextNumber('QT', Quotation::class, 'quotation_number'), 'created_by' => Auth::id()]);
-            if (in_array($quotation->status, ['converted', 'cancelled'], true)) throw ValidationException::withMessages(['status' => 'Converted or cancelled quotation cannot be edited.']);
-            $totals = $this->totals($items, $data['discount_type'] ?? null, (float) ($data['discount_value'] ?? 0), (float) ($data['shipping_amount'] ?? 0));
-            $quotation->fill(array_merge($data, $totals, [
-                'customer_snapshot_json' => $customer->toArray(),
-                'billing_address_snapshot' => $customer->billing_address ?? null,
-                'shipping_address_snapshot' => $customer->shipping_address ?? null,
-                'approval_status' => in_array($data['status'], ['sent', 'accepted'], true) ? 'approved' : 'pending',
-                'approved_by' => in_array($data['status'], ['sent', 'accepted'], true) ? Auth::id() : null,
-                'approved_at' => in_array($data['status'], ['sent', 'accepted'], true) ? now() : null,
-                'expiry_status' => !empty($data['valid_until']) && $data['valid_until'] < now()->toDateString() ? 'expired' : 'valid',
-            ]))->save();
-            $quotation->items()->delete();
-            $quotation->items()->createMany($items);
-            $this->history('quotation', $quotation->id, null, $quotation->status, 'Quotation saved');
-            $this->notification('quotation', $quotation->id, 'quotation_saved', ['number' => $quotation->quotation_number]);
-            return $quotation->fresh(['items.product', 'customer']);
-        });
+        // One place saves quotations / proforma invoices, so their totals are always calculated the same way.
+        return app(ProformaService::class)->save($data, $id);
     }
 
     public function convertQuotation(int $id): SalesOrder
     {
         return DB::transaction(function () use ($id) {
-            $quotation = Quotation::query()->where('business_id', AppController::businessId())->with('items')->findOrFail($id);
+            $quotation = Quotation::query()->where('business_id', AppController::businessId())->with('items.product')->findOrFail($id);
             if ($quotation->converted_sales_order_id) throw ValidationException::withMessages(['quotation' => 'Quotation is already converted.']);
+            if (in_array($quotation->status, ['converted', 'cancelled', 'rejected'], true)
+                && DB::table('sales_vouchers')->where('business_id', $quotation->business_id)->where('reference_number', $quotation->quotation_number)->whereNotIn('status', ['cancelled', 'reversed'])->exists()) {
+                throw ValidationException::withMessages(['quotation' => 'A sales invoice is already made from this proforma.']);
+            }
+            if (in_array($quotation->status, ['cancelled', 'rejected'], true)) throw ValidationException::withMessages(['quotation' => 'A cancelled proforma cannot be converted.']);
             $warehouseId = Warehouse::query()
                 ->where('business_id', $quotation->business_id)
                 ->when($quotation->branch_id, fn (Builder $query) => $query->where('branch_id', $quotation->branch_id))
@@ -110,7 +94,7 @@ class OrderManagementService
                 'quotation_id' => $quotation->id, 'customer_id' => $quotation->customer_id, 'order_date' => now()->toDateString(),
                 'expected_delivery_date' => null, 'sales_person_id' => $quotation->sales_person_id, 'order_status' => 'approved',
                 'shipping' => $quotation->shipping_amount, 'remarks' => 'Converted from quotation ' . $quotation->quotation_number,
-                'items' => $quotation->items->map(fn ($item) => ['product_id' => $item->product_id, 'product_variant_id' => $item->variant_id, 'batch_id' => $item->batch_id, 'unit_id' => $item->unit_id, 'description' => $item->description, 'ordered_quantity' => (float) $item->quantity, 'unit_price' => (float) $item->unit_price, 'discount_amount' => (float) $item->discount, 'gst_rate' => $item->gst_snapshot['gst_rate'] ?? 0])->all(),
+                'items' => $quotation->items->map(fn ($item) => ['product_id' => $item->product_id, 'product_variant_id' => $item->variant_id, 'batch_id' => $item->batch_id, 'unit_id' => $item->unit_id, 'description' => $item->description ?: $item->product?->name, 'ordered_quantity' => (float) $item->quantity, 'unit_price' => empty($item->gst_snapshot['tax_inclusive']) ? (float) $item->unit_price : round((float) $item->taxable_amount / (float) $item->quantity, 2), 'discount_amount' => empty($item->gst_snapshot['tax_inclusive']) ? (float) $item->discount : 0, 'gst_rate' => $item->gst_snapshot['gst_rate'] ?? 0])->all(),
             ]);
             $quotation->update(['status' => 'converted', 'converted_sales_order_id' => $order->id]);
             return $order;

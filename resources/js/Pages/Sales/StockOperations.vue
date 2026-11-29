@@ -1,4 +1,5 @@
 <script setup>
+import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
@@ -245,9 +246,9 @@ const openDrawer = async (row) => {
   }
 };
 // Manual outward (sample, gift, goods sent without a bill) is entered as a Delivery Challan.
-const createOutward = () => { window.location.href = '/app/sales/orders?tab=challans'; };
+const createOutward = () => { window.location.href = '/app/sales/orders?tab=challans&action=create'; };
 // Stock is reserved by approving a sales order.
-const createReservation = () => { window.location.href = '/app/sales/orders?tab=sales-orders'; };
+const createReservation = () => { window.location.href = '/app/sales/orders?tab=sales-orders&action=create'; };
 
 watch(() => filterForm.search, debounceNavigate);
 watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filterForm.branch_id, filterForm.warehouse_id, filterForm.customer_id, filterForm.sales_invoice, filterForm.order_number, filterForm.status, filterForm.expiry_status, filterForm.source_type, filterForm.delivery_status, filterForm.transporter, filterForm.vehicle_number, filterForm.reference_type, filterForm.sort, filterForm.direction], () => navigate({ page: 1 }));
@@ -274,7 +275,7 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
 
       <SummaryCards :cards="summaryCards" @select="(card) => switchTab(card.tab, card)" />
 
-      <FilterPanel>
+      <FilterFold :values="filterForm"><FilterPanel>
         <template #actions><button type="button" title="Clear all filters" @click="clearFilters">Clear Filters</button></template>
         <label><span>Date From</span><input v-model="filterForm.date_from" type="date" /></label>
         <label><span>Date To</span><input v-model="filterForm.date_to" type="date" /></label>
@@ -289,7 +290,7 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
         <label v-if="!reservedMode"><span>Transporter</span><input v-model="filterForm.transporter" list="transporters" placeholder="Transporter" /><datalist id="transporters"><option v-for="name in references.transporters || []" :key="name" :value="name" /></datalist></label>
         <label v-if="!reservedMode"><span>Vehicle Number</span><input v-model="filterForm.vehicle_number" placeholder="Vehicle no" /></label>
         <label><span>Global Search</span><input v-model="filterForm.search" :placeholder="reservedMode ? 'Order, customer, product, batch' : 'Document no, customer, mobile'" /></label>
-      </FilterPanel>
+      </FilterPanel></FilterFold>
 
       <section class="bill-ui-card">
         <div class="bill-ui-card-head">

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 
 class InvoiceDocumentRenderer
 {
-    public function renderSalesInvoice(array $sale, bool $public = false): string
+    public function renderSalesInvoice(array $sale, bool $public = false, bool $forPdf = false): string
     {
         $business = $this->business((int) ($sale['business_id'] ?? 0));
         if (!blank($sale['branch_address'] ?? null)) {
@@ -100,6 +100,16 @@ class InvoiceDocumentRenderer
             $scan = '<div class="upi"><img src="' . $upiQr['image'] . '" width="95" height="95" alt="UPI QR code"><div><strong>Scan to pay Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</div></div>';
             $bankBlock = $a4Options['show_bank_details'] ? substr($bankBlock, 0, -strlen('</div>')) . $scan . '</div>' : '<div>' . $scan . '</div>';
         }
+        if ($forPdf) {
+            $tables = [
+                'items' => '<table class="items"><thead><tr><th class="no">#</th><th class="name">Item name</th>' . $hsnHeader . '<th>Quantity</th><th>Unit</th>' . ($b2c ? '<th>MRP</th><th>Discounted Price</th>' : '<th>Price / Unit</th><th>GST</th>') . '<th>Amount</th></tr></thead><tbody>' . ($itemRows ?: '<tr><td colspan="' . $emptyCols . '" class="center">No items</td></tr>') . '<tr class="total-row"><td></td><td>Total</td>' . $totalHsnCell . '<td class="right">' . $this->qty(collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['quantity'] ?? 0))) . '</td><td></td><td></td><td class="right">' . ($b2c ? '' : $money($totalTax)) . '</td><td class="right">' . $money($b2c ? $lineSum : ($sale['grand_total'] ?? 0)) . '</td></tr></tbody></table>',
+                'amounts' => $amountRows,
+                'tax' => $taxSummary,
+                'notes' => $notes,
+            ];
+
+            return $this->pdfPage($sale, $business, $a4Options, $title, $numberLabel, $proforma, $tables, $upiQr, $terms);
+        }
         $termsBlock = $a4Options['show_terms'] ? '<div><h4>Terms and conditions</h4><p>' . $terms . '</p></div>' : '<div></div>';
         $signatureBlock = $a4Options['show_signature'] ? '<div class="signature"><p>For : ' . e($business['name']) . '</p><strong>Authorized Signatory</strong></div>' : '<div></div>';
 
@@ -117,7 +127,7 @@ class InvoiceDocumentRenderer
 
     public function salesInvoicePdf(array $sale)
     {
-        return Pdf::loadHTML($this->renderSalesInvoice($sale, true))
+        return Pdf::loadHTML($this->renderSalesInvoice($sale, true, true))
             ->setPaper('a4', 'portrait')
             ->download($this->salesInvoiceFilename($sale));
     }
@@ -238,6 +248,80 @@ class InvoiceDocumentRenderer
 
                 return '<div class="hsn"><div class="line"><span>' . e($label) . '</span></div><div class="line"><span>Taxable ' . number_format($taxable, 2) . '</span><strong>GST ' . number_format($tax, 2) . '</strong></div></div>';
             })->implode('');
+    }
+
+    /**
+     * The PDF maker cannot lay out the screen's grid and flex boxes, so the same content is placed in tables.
+     */
+    private function pdfPage(array $sale, array $business, array $options, string $title, string $numberLabel, bool $proforma, array $tables, ?array $upiQr, string $terms): string
+    {
+        $state = ($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-');
+        $logo = ($business['show_logo_on_invoice'] ?? true) ? $this->embeddedImage((string) ($business['logo_path'] ?? '')) : '';
+        $seller = $options['show_business_info']
+            ? '<table class="plain"><tr>' . ($logo ? '<td style="width:54px"><img src="' . $logo . '" style="width:46px" alt=""></td>' : '')
+                . '<td><div class="store">' . e($business['name']) . '</div>' . e($business['address']) . '<br>Phone no.: ' . e($business['phone'] ?: '-') . '<br>Email: ' . e($business['email'] ?: '-') . '<br>GSTIN: ' . e($business['gstin'] ?: '-') . '<br>State: ' . e($business['state'] ?: '-') . '</td></tr></table>'
+            : '<div class="store">' . e($title) . '</div>';
+
+        $field = fn (string $label, $value): string => '<span class="label">' . $label . '</span><br><strong>' . e($value) . '</strong>';
+        $meta = '<table class="meta"><tr><td>' . $field($numberLabel, $sale['invoice_number']) . '</td><td>' . $field('Date', $this->date($sale['invoice_date'] ?? null)) . '</td></tr>'
+            . ($proforma && !blank($sale['valid_until'] ?? null) ? '<tr><td colspan="2">' . $field('Valid until', $this->date($sale['valid_until'])) . '</td></tr>' : '')
+            . '<tr><td colspan="2" class="last">' . $field('Place of supply', $state) . '</td></tr></table>';
+
+        $billTo = $options['show_customer_info']
+            ? '<table class="join"><tr><td><span class="label">Bill To</span><br><strong class="party">' . e($sale['customer'] ?: 'Walk-in Customer') . '</strong><br>' . e(($sale['billing_address'] ?? null) ?: (($sale['shipping_address'] ?? null) ?: '-')) . '<br>Contact No.: ' . e(($sale['customer_mobile'] ?? null) ?: '-') . '<br>GSTIN: ' . e(($sale['customer_gstin'] ?? null) ?: '-') . '<br>State: ' . e($state) . '</td></tr></table>'
+            : '';
+
+        $footer = [];
+        $bank = $options['show_bank_details'] ? '<strong>Bank Details</strong><br>Name : ' . e($business['bank']) . '<br>Account No. : ' . e($business['account_number'] ?: '-') . '<br>IFSC code : ' . e($business['ifsc'] ?: '-') . '<br>Account holder name : ' . e($business['account_holder'] ?: $business['name']) : '';
+        $scan = $upiQr ? '<table class="plain upi"><tr><td style="width:92px"><img src="' . $upiQr['image'] . '" style="width:86px;height:86px" alt=""></td><td><strong>Scan to pay<br>Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</td></tr></table>' : '';
+        if ($bank !== '' || $scan !== '') {
+            $footer[] = $bank . $scan;
+        }
+        if ($options['show_terms']) {
+            $footer[] = '<strong>Terms and conditions</strong><br>' . $terms;
+        }
+        if ($options['show_signature']) {
+            $footer[] = '<div class="center">For : ' . e($business['name']) . '<br><br><br><br><strong>Authorized Signatory</strong></div>';
+        }
+        $width = $footer ? round(100 / count($footer), 2) : 100;
+        $footerTable = $footer ? '<table class="join footer"><tr>' . implode('', array_map(fn ($cell) => '<td style="width:' . $width . '%">' . $cell . '</td>', $footer)) . '</tr></table>' : '';
+
+        return '<!doctype html><html><head><meta charset="utf-8"><title>' . e($sale['invoice_number']) . '</title>' . $this->pdfCss() . '</head><body>'
+            . '<div class="title">' . e($title) . '</div>'
+            . '<table class="join"><tr><td style="width:55%">' . $seller . '</td><td class="flush" style="width:45%">' . $meta . '</td></tr></table>'
+            . $billTo
+            . $tables['items']
+            . '<table class="join amounts"><tr><td style="width:50%"><span class="label">Invoice Amount in Words</span><br><strong>' . e($this->amountInWords((float) ($sale['grand_total'] ?? 0))) . '</strong></td><td class="flush" style="width:50%"><table class="sums"><tr><th colspan="2">Amounts</th></tr>' . $tables['amounts'] . '</table></td></tr></table>'
+            . $tables['tax']
+            . $tables['notes']
+            . $footerTable
+            . '</body></html>';
+    }
+
+    private function pdfCss(): string
+    {
+        return '<style>@page{margin:8mm}body{margin:0;color:#000;font-family:Helvetica,sans-serif;font-size:9px;line-height:1.25}'
+            . 'strong,th,.title,.store,.total-row td{font-family:Helvetica,sans-serif;font-weight:bold}'
+            . 'table{width:100%;border-collapse:collapse}td,th{padding:3px 4px;border:1px solid #555;vertical-align:top;text-align:left}th{text-align:center}'
+            . '.title{padding:4px;border:1px solid #555;text-align:center;font-size:13px}'
+            . '.plain td{padding:0 4px 0 0;border:0}.upi{margin-top:4px}.store{font-size:13px;text-transform:uppercase}.party{font-size:10.5px;text-transform:uppercase}.label{font-size:8px;color:#333}'
+            . 'td.flush{padding:0}.meta td,.sums td,.sums th{border-width:0 0 1px 0}.meta td+td{border-left-width:1px}.meta td.last,.sums tr:last-child td{border-bottom-width:0}.sums td+td{border-left-width:1px}'
+            . '.right{text-align:right}.center{text-align:center}.strong{font-weight:bold}.total-row td{background:#f4f4f4}.item-note{color:#333}.name{width:28%}.no{width:4%}.join,.items,.tax-summary,.doc-note{margin-top:-1px}.tax-summary .total-row td:first-child{text-align:right}'
+            . '.doc-note{padding:4px 6px;border:1px solid #555}.doc-note p{margin:2px 0}tr{page-break-inside:avoid}.footer td{height:66px}</style>';
+    }
+
+    /** A logo is written into the PDF itself; the PDF maker does not fetch web addresses. */
+    private function embeddedImage(string $path): string
+    {
+        $path = ltrim(trim($path), '/');
+        if ($path === '' || str_contains($path, '..') || preg_match('#^https?://#i', $path)) {
+            return '';
+        }
+        $file = str_starts_with($path, 'images/') ? public_path($path) : storage_path('app/public/' . preg_replace('#^storage/#', '', $path));
+        $types = ['jpg' => 'jpeg', 'jpeg' => 'jpeg', 'png' => 'png', 'gif' => 'gif'];
+        $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? null;
+
+        return $type && is_file($file) && filesize($file) < 2000000 ? 'data:image/' . $type . ';base64,' . base64_encode(file_get_contents($file)) : '';
     }
 
     private function upiQr(array $business, array $sale, bool $proforma): ?array

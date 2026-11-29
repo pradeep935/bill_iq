@@ -55,6 +55,21 @@ class B2cInvoicePrintTest extends TestCase
         $this->assertStringNotContainsString('HSN 1701', $b2b);
     }
 
+    public function test_the_pdf_is_laid_out_with_tables_and_still_carries_the_same_bill(): void
+    {
+        $renderer = app(InvoiceDocumentRenderer::class);
+        $html = $renderer->renderSalesInvoice($this->sale(), true, true);
+
+        $this->assertStringNotContainsString('display:grid', $html);
+        $this->assertStringNotContainsString('display:flex', $html);
+        $this->assertStringNotContainsString('Print / Save PDF', $html);
+        foreach (['<th>MRP</th><th>Discounted Price</th>', 'Rupees Three Hundred Twenty Eight Only', '<td>1701</td>', 'Authorized Signatory', 'INV-1'] as $part) {
+            $this->assertStringContainsString($part, $html);
+        }
+        $this->assertStringStartsWith('%PDF', $renderer->salesInvoicePdf($this->sale())->getContent());
+        $this->assertStringContainsString('Print / Save PDF', $renderer->renderSalesInvoice($this->sale()));
+    }
+
     private function sale(): array
     {
         $line = fn (array $values) => array_merge(['product' => 'Sugar', 'unit' => 'PCS', 'print_hsn' => '1701', 'remarks' => null], $values);

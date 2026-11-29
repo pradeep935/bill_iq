@@ -6,6 +6,7 @@ import SalesApi from './SalesApi';
 import RowActionMenu from '../../Components/Common/RowActionMenu.vue';
 import SendOnBillIQ from './SendOnBillIQ.vue';
 import EditInvoice from './EditInvoice.vue';
+import ReceivePayment from './ReceivePayment.vue';
 
 const props = defineProps({ page: { type: String, default: 'sales' }, title: { type: String, default: 'Sales Invoices' }, endpoints: { type: Object, default: () => ({}) }, role_id: { type: [Number, String], default: 3 } });
 SalesApi.configure(props.endpoints);
@@ -23,6 +24,7 @@ const openActionMenuId = ref(null);
 const viewingSale = ref(null);
 const sendingSale = ref(null);
 const editingSale = ref(null);
+const payingSale = ref(null);
 // Reversed and cancelled invoices can be edited by an admin; "-R1" rows are old versions kept for the record.
 const isAdmin = computed(() => [1, 2].includes(Number(props.role_id)));
 const canEdit = (row) => !/-R\d+$/.test(row.voucher_number || '') && (['draft', 'hold', 'approved', 'confirmed'].includes(row.status) || (isAdmin.value && ['reversed', 'cancelled'].includes(row.status)));
@@ -75,6 +77,13 @@ const quickFilter = async (key) => {
 };
 const isPosted = (row) => ['approved', 'confirmed'].includes(row.status);
 const dueOf = (row) => (isPosted(row) ? Number(row.balance_amount || 0) : 0);
+// Admins and the Sales login take payments.
+const canReceive = (row) => [1, 2, 4].includes(Number(props.role_id)) && dueOf(row) > 0 && Boolean(row.customer_id);
+const paymentSaved = async (message) => {
+    payingSale.value = null;
+    alert(message);
+    await loadSales(pagination.value.current_page || 1); await loadReports();
+};
 // One badge says where the bill stands: its payment when posted, otherwise its state.
 const stateOf = (row) => {
     if (isPosted(row)) {
@@ -209,11 +218,13 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
                     <td class="si-actions"><div class="row-actions">
                         <button v-if="['draft','hold'].includes(row.status)" type="button" class="primary si-quick" @click="editSale(row)">Complete</button>
                         <button v-else-if="['approved','confirmed'].includes(row.status)" type="button" class="si-quick" @click="printSale(row)">Print</button>
+                        <button v-if="canReceive(row)" type="button" class="si-receive" @click="closeActionMenu(); payingSale = row">Receive Payment</button>
                         <RowActionMenu :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Invoice actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="viewSale(row); closeActionMenu()">View</button><button type="button" @click="printSale(row); closeActionMenu()">Print A4</button><button type="button" @click="printSale(row, 'thermal'); closeActionMenu()">Print 80mm</button><button v-if="['approved','confirmed'].includes(row.status)" type="button" @click="sendingSale = row; closeActionMenu()">Send on BillIQ</button><button v-if="canEdit(row)" type="button" @click="editSale(row)">Edit</button><button v-if="['draft','hold'].includes(row.status)" type="button" @click="simpleAction(SalesApi.approveSale,row,'Post invoice?'); closeActionMenu()">Post</button><button type="button" @click="simpleAction(SalesApi.duplicateSale,row); closeActionMenu()">Copy</button><button v-if="['draft','hold'].includes(row.status)" type="button" class="danger" @click="simpleAction(SalesApi.cancelSale,row,'Cancel invoice?'); closeActionMenu()">Cancel</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="reverseSale(row); closeActionMenu()">Reverse</button></RowActionMenu>
                     </div></td>
                 </tr><tr v-if="!sales.length && !loading"><td colspan="11" class="empty">No bills found. <button v-if="activeChip !== 'all'" type="button" class="si-number" @click="clearFilters">Show all bills</button></td></tr></tbody></table></div>
                 <div class="pagination"><button :disabled="pagination.current_page <= 1 || loading" @click="loadSales(pagination.current_page - 1)">Previous</button><span>{{ loading ? 'Loading…' : `${pagination.from || 0}-${pagination.to || 0} of ${pagination.total || 0}` }}</span><button :disabled="pagination.current_page >= pagination.last_page || loading" @click="loadSales(pagination.current_page + 1)">Next</button></div>
             </section>
+            <ReceivePayment v-if="payingSale" :sale="payingSale" @close="payingSale = null" @saved="paymentSaved" />
             <SendOnBillIQ v-if="sendingSale" :sale="sendingSale" @close="sendingSale = null" />
             <div v-if="viewingSale" class="invoice-modal-backdrop" @click.self="closeView">
                 <button type="button" class="invoice-floating-close" title="Close invoice preview" @click="closeView">Close</button>
@@ -284,7 +295,7 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
 .si-table tbody tr:hover{background:#f8fbff}
 .si-number{min-height:0;padding:0;color:#2457d6;background:none;border:0;font-size:13px;font-weight:800;text-align:left}
 .si-customer{white-space:normal;min-width:180px}
-.si-actions{width:1%}.si-actions .row-actions{justify-content:flex-end;gap:8px}.si-quick{min-width:84px}
+.si-table .si-receive{color:#fff;background:#168757;border-color:#168757;white-space:nowrap}.si-actions{width:1%}.si-actions .row-actions{justify-content:flex-end;gap:8px}.si-quick{min-width:84px}
 .si-table .badge{display:inline-block;min-width:76px;text-align:center;text-transform:none;font-size:11px}
 .si-table .badge.ok{color:#168757;background:#eaf8f1}.si-table .badge.wait{color:#b02a34;background:#fdecee}.si-table .badge.part{color:#2457d6;background:#edf2ff}.si-table .badge.draft{color:#b45309;background:#fff4e5}.si-table .badge.off{color:#667085;background:#eef2f7}
 @media(max-width:760px){

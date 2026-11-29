@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { code128DataUri } from '@/Pages/Inventory/Shared/barcodeRenderer';
+import { packSize, priceWithTax, rupees } from '../../Support/labelInfo.js';
 
 // Scannable Code128 barcode. Uses the product barcode; falls back to the SKU when no barcode is set.
 const codeFor = (p) => {
@@ -63,10 +64,15 @@ const printBarcode = () => {
             <main class="modal-body">
                 <div class="barcode-card">
                     <strong>{{ product.name || '-' }}</strong>
+                    <b v-if="packSize(product.name)" class="card-size">Net Qty: {{ packSize(product.name) }}</b>
                     <small>{{ codeFor(product) || '-' }}</small>
 
                     <img v-if="barUri(product)" :src="barUri(product)" class="barcode-img" alt="Barcode" />
-                        <div v-else class="no-code">No barcode or SKU</div>
+                    <div v-else class="no-code">No barcode or SKU</div>
+                    <div class="card-prices">
+                        <span v-if="Number(product.mrp) > 0">MRP: {{ rupees(product.mrp) }}</span>
+                        <b>{{ Number(product.mrp) > 0 ? 'Our Price' : 'Price' }}: {{ rupees(priceWithTax(product)) }}</b>
+                    </div>
                 </div>
             </main>
 
@@ -178,12 +184,14 @@ const printBarcode = () => {
 
 .barcode-card strong {
     max-width: 100%;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 17px;
     font-weight: 800;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
+
+.card-size { margin-top: 4px; font-size: 15px; font-weight: 900; }
+.card-prices { display: grid; gap: 2px; font-size: 14px; font-weight: 700; }
+.card-prices b { font-size: 17px; font-weight: 900; }
 
 .barcode-card small {
     margin-top: 5px;

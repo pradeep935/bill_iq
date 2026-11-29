@@ -20,7 +20,7 @@ class BarcodeCenterService
     {
         $businessId = AppController::businessId();
         return app(MasterDataService::class)->references(['categories', 'brands']) + [
-            'products' => Product::query()->where(fn (Builder $q) => $this->scopeProduct($q, $businessId))->orderBy('name')->limit(5000)->get($this->columns('products', ['id', 'name', 'sku', 'primary_barcode', 'barcode', 'selling_price', 'mrp'])),
+            'products' => Product::query()->where(fn (Builder $q) => $this->scopeProduct($q, $businessId))->orderBy('name')->limit(5000)->get($this->columns('products', ['id', 'name', 'sku', 'primary_barcode', 'barcode', 'selling_price', 'mrp', 'tax_inclusive', 'gst_rate', 'cess_rate'])),
             'formats' => ['CODE128', 'EAN-13', 'EAN-8', 'UPC-A', 'QR'],
             'types' => ['internal', 'manufacturer', 'supplier', 'variant', 'unit', 'batch', 'serial'],
             'templates' => ['50x25', '50x30', '100x50', '58x40', '75x50', 'a4', 'custom'],
@@ -216,6 +216,9 @@ class BarcodeCenterService
             'alternate_barcodes' => $product->barcodes->where('is_primary', false)->pluck('barcode')->values(),
             'selling_price' => (float) ($product->selling_price ?: $product->default_selling_price ?: 0),
             'mrp' => (float) ($product->mrp ?: 0),
+            'tax_inclusive' => (bool) $product->tax_inclusive,
+            'gst_rate' => (float) $product->gst_rate,
+            'cess_rate' => (float) $product->cess_rate,
             'status' => $product->status,
             'updated_at' => optional($product->updated_at)->format('Y-m-d H:i'),
             'barcodes' => $product->barcodes->values(),

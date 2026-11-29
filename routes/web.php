@@ -199,6 +199,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/invoices/products/last-purchase', [SalesController::class, 'productLastPurchase'])->name('invoices.products.last-purchase');
             Route::get('/invoices/reports', [SalesController::class, 'reports'])->name('invoices.reports');
             Route::get('/invoices/export', [SalesController::class, 'export'])->name('invoices.export');
+            Route::get('/invoices/payment-accounts', [SalesController::class, 'paymentAccounts'])->name('invoices.payment-accounts');
+            Route::post('/invoices/{sale}/receive-payment', [SalesController::class, 'receivePayment'])->whereNumber('sale')->name('invoices.receive-payment');
             Route::post('/invoices', [SalesController::class, 'store'])->name('invoices.store');
             Route::put('/invoices/{sale}', [SalesController::class, 'update'])->name('invoices.update');
             Route::patch('/invoices/{sale}', [SalesController::class, 'update']);

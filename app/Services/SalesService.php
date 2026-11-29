@@ -840,6 +840,9 @@ class SalesService
                     'free_quantity' => (float) $item->free_quantity,
                     'selling_rate' => (float) $item->selling_rate,
                     'mrp' => $item->mrp !== null ? (float) $item->mrp : null,
+                    // Older and imported bills did not save these; the printed bill takes them from the product.
+                    'print_hsn' => $item->hsn_code_snapshot ?: ($item->product?->getAttributes()['hsn_code'] ?? null),
+                    'print_mrp' => $this->printedMrp($item),
                     'discount_type' => $item->discount_type === 'fixed' ? 'amount' : $item->discount_type,
                     'discount_value' => (float) $item->discount_value,
                     'discount_amount' => (float) $item->discount_amount,
@@ -867,6 +870,18 @@ class SalesService
                 'notes' => $payment->notes,
             ])->values(),
         ];
+    }
+
+    /** The MRP saved on the line, else the product's MRP when it is not below the price charged. */
+    private function printedMrp($item): ?float
+    {
+        if ((float) $item->mrp > 0) {
+            return (float) $item->mrp;
+        }
+        $mrp = (float) ($item->product?->mrp ?? 0);
+        $price = (float) $item->quantity > 0 ? (float) $item->line_total / (float) $item->quantity : 0;
+
+        return $mrp > 0 && $mrp + 0.005 >= $price ? $mrp : null;
     }
 
     private function savedAsTaxInclusive($item): bool

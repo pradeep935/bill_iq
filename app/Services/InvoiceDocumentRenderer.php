@@ -22,8 +22,13 @@ class InvoiceDocumentRenderer
         $numberLabel = $proforma ? 'Proforma No.' : 'Invoice No.';
         $validRow = $proforma && !blank($sale['valid_until'] ?? null) ? '<div><span>Valid until</span><strong>' . e($this->date($sale['valid_until'])) . '</strong></div>' : '';
         $date = $this->date($sale['invoice_date'] ?? null);
+        // A buyer without a GSTIN (B2C) sees MRP and the price after discount; the GST split is in the HSN table below.
+        $b2c = !$proforma && blank($sale['customer_gstin'] ?? null);
+        if ($b2c && (float) ($sale['voucher_discount_amount'] ?? 0) > 0) {
+            $sale['tax_summary_items'] = $this->afterBillDiscount($sale['items'] ?? [], (float) ($sale['taxable_amount'] ?? 0));
+        }
         $taxRows = $this->salesHsnTaxRows($sale);
-        $itemRows = collect($sale['items'] ?? [])->values()->map(function ($item, $index) use ($money, $a4Options) {
+        $itemRows = collect($sale['items'] ?? [])->values()->map(function ($item, $index) use ($money, $a4Options, $b2c) {
             $tax = max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0));
             $rateText = $money($item['selling_rate'] ?? 0);
             $gstText = $money($tax) . ' (' . rtrim(rtrim(number_format((float) ($item['gst_rate'] ?? 0), 2), '0'), '.') . '%)';
@@ -31,11 +36,13 @@ class InvoiceDocumentRenderer
             return '<tr>'
                 . '<td>' . ($index + 1) . '</td>'
                 . '<td><strong>' . e($item['product'] ?? 'Item') . '</strong>' . (blank($item['remarks'] ?? null) ? '' : '<br><span class="item-note">' . nl2br(e($item['remarks'])) . '</span>') . '</td>'
-                . ($a4Options['show_hsn'] ? '<td>' . e($item['hsn_code_snapshot'] ?? '-') . '</td>' : '')
+                . ($a4Options['show_hsn'] ? '<td>' . e($this->hsnOf($item)) . '</td>' : '')
                 . '<td class="right">' . $this->qty($item['quantity'] ?? 0) . '</td>'
                 . '<td class="right">' . e($item['unit'] ?? 'PCS') . '</td>'
-                . '<td class="right">' . $rateText . '</td>'
-                . '<td class="right">' . $gstText . '</td>'
+                . ($b2c
+                    ? '<td class="right">' . (($item['print_mrp'] ?? 0) > 0 ? $money($item['print_mrp']) : '-') . '</td>'
+                        . '<td class="right">' . $money($this->priceAfterDiscount($item)) . '</td>'
+                    : '<td class="right">' . $rateText . '</td><td class="right">' . $gstText . '</td>')
                 . '<td class="right">' . $money($item['line_total'] ?? 0) . '</td>'
                 . '</tr>';
         })->implode('');
@@ -52,6 +59,24 @@ class InvoiceDocumentRenderer
                 . $row('Total', $sale['grand_total'] ?? 0, 'right strong')
             : $row('Sub Total', $sale['subtotal'] ?? 0) . $row('Total', $sale['grand_total'] ?? 0, 'right strong')
                 . $row('Received', $sale['paid_amount'] ?? 0) . $row('Balance', $sale['balance_amount'] ?? 0);
+        $lineSum = (float) collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['line_total'] ?? 0));
+        if ($b2c) {
+            // Sub total of the lines, then whatever changes it, so the figures add up to the total.
+            $shipping = (float) ($sale['shipping_amount'] ?? 0);
+            $other = (float) ($sale['other_charges'] ?? 0);
+            $roundOff = (float) ($sale['round_off'] ?? 0);
+            $billDiscount = (float) ($sale['voucher_discount_amount'] ?? 0) > 0
+                ? round($lineSum + $shipping + $other + $roundOff - (float) ($sale['grand_total'] ?? 0), 2) : 0;
+            // Imported bills differ from their lines by a few paise; the round off line shows that, so the figures add up.
+            $roundOff = round((float) ($sale['grand_total'] ?? 0) - ($lineSum - $billDiscount + $shipping + $other), 2);
+            $amountRows = $row('Sub Total', $lineSum)
+                . ($billDiscount > 0 ? $row('Bill Discount', -$billDiscount) : '')
+                . ($shipping > 0 ? $row('Shipping', $shipping) : '')
+                . ($other > 0 ? $row('Other Charges', $other) : '')
+                . (abs($roundOff) >= 0.005 ? $row('Round Off', $roundOff) : '')
+                . $row('Total', $sale['grand_total'] ?? 0, 'right strong')
+                . $row('Received', $sale['paid_amount'] ?? 0) . $row('Balance', $sale['balance_amount'] ?? 0);
+        }
         $notes = $proforma
             ? '<section class="doc-note">' . (blank($sale['notes'] ?? null) ? '' : '<p>' . nl2br(e($sale['notes'])) . '</p>') . '<p>This is a proforma invoice, not a tax invoice. Prices are valid subject to the terms below.</p></section>'
             : '';
@@ -83,7 +108,7 @@ class InvoiceDocumentRenderer
             . '<h1 class="title">' . e($title) . '</h1>'
             . $seller
             . $billTo
-            . '<table class="items"><thead><tr><th>#</th><th>Item name</th>' . $hsnHeader . '<th>Quantity</th><th>Unit</th><th>Price / Unit</th><th>GST</th><th>Amount</th></tr></thead><tbody>' . ($itemRows ?: '<tr><td colspan="' . $emptyCols . '" class="center">No items</td></tr>') . '<tr class="total-row"><td></td><td>Total</td>' . $totalHsnCell . '<td class="right">' . $this->qty(collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['quantity'] ?? 0))) . '</td><td></td><td></td><td class="right">' . $money($totalTax) . '</td><td class="right">' . $money($sale['grand_total'] ?? 0) . '</td></tr></tbody></table>'
+            . '<table class="items"><thead><tr><th>#</th><th>Item name</th>' . $hsnHeader . '<th>Quantity</th><th>Unit</th>' . ($b2c ? '<th>MRP</th><th>Discounted Price</th>' : '<th>Price / Unit</th><th>GST</th>') . '<th>Amount</th></tr></thead><tbody>' . ($itemRows ?: '<tr><td colspan="' . $emptyCols . '" class="center">No items</td></tr>') . '<tr class="total-row"><td></td><td>Total</td>' . $totalHsnCell . '<td class="right">' . $this->qty(collect($sale['items'] ?? [])->sum(fn ($item) => (float) ($item['quantity'] ?? 0))) . '</td><td></td><td></td><td class="right">' . ($b2c ? '' : $money($totalTax)) . '</td><td class="right">' . $money($b2c ? $lineSum : ($sale['grand_total'] ?? 0)) . '</td></tr></tbody></table>'
             . '<section class="amount-row"><div><span>Invoice Amount in Words</span><strong>' . e($this->amountInWords((float) ($sale['grand_total'] ?? 0))) . '</strong></div><table><tr><th colspan="2">Amounts</th></tr>' . $amountRows . '</table></section>'
             . $taxSummary
             . $notes
@@ -244,14 +269,40 @@ class InvoiceDocumentRenderer
         return asset('storage/' . ltrim($path, '/'));
     }
 
+    private function hsnOf(array $item): string
+    {
+        return (string) (($item['print_hsn'] ?? null) ?: (($item['hsn_code_snapshot'] ?? null) ?: '-'));
+    }
+
+    /** What one unit cost the buyer: after the item discount, GST included. */
+    private function priceAfterDiscount(array $item): float
+    {
+        $quantity = (float) ($item['quantity'] ?? 0);
+
+        return $quantity > 0 ? (float) ($item['line_total'] ?? 0) / $quantity : (float) ($item['selling_rate'] ?? 0);
+    }
+
+    private function afterBillDiscount(array $items, float $taxable): array
+    {
+        $before = (float) array_sum(array_column($items, 'taxable_amount'));
+        $ratio = $before > 0 ? $taxable / $before : 1;
+
+        return array_map(fn (array $item) => array_merge($item, [
+            'taxable_amount' => round($item['taxable_amount'] * $ratio, 2),
+            'line_total' => round($item['line_total'] * $ratio, 2),
+        ]), $items);
+    }
+
     private function salesHsnTaxRows(array $sale): string
     {
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
         $interstate = ($sale['tax_type'] ?? 'intrastate') === 'interstate';
-        $groups = collect($sale['tax_summary_items'] ?? $sale['items'] ?? [])->groupBy(fn ($item) => (string) ($item['hsn_code_snapshot'] ?? '-'));
+        // One row for each HSN code and GST rate.
+        $groups = collect($sale['tax_summary_items'] ?? $sale['items'] ?? [])->groupBy(fn ($item) => $this->hsnOf($item) . '|' . (float) ($item['gst_rate'] ?? 0));
         $rows = [];
 
-        foreach ($groups as $hsn => $items) {
+        foreach ($groups as $items) {
+            $hsn = $this->hsnOf($items->first());
             $rate = (float) $items->avg(fn ($item) => (float) ($item['gst_rate'] ?? 0));
             $taxable = $items->sum(fn ($item) => (float) ($item['taxable_amount'] ?? 0));
             $tax = $items->sum(fn ($item) => max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0)));

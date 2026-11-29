@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { code128DataUri } from '@/Pages/Inventory/Shared/barcodeRenderer';
+import { packSize, priceWithTax, rupees } from '../../Support/labelInfo.js';
 
 // Scannable Code128 barcode. Uses the product barcode; falls back to the SKU when no barcode is set.
 const codeFor = (p) => {
@@ -23,6 +24,9 @@ const props = defineProps({
 const emit = defineEmits([
     'update:modelValue',
 ]);
+
+// Not printed: tells the shop which labels will come without an MRP.
+const withoutMrp = computed(() => props.products.filter((p) => !(Number(p.mrp) > 0)).length);
 
 const labels = computed(() => props.products.flatMap((p) => Array.from({ length: copyCount.value }, () => p)));
 
@@ -50,6 +54,7 @@ const printLabels = () => {
                     <span>BARCODE LABELS</span>
                     <h3>Print Barcode Labels</h3>
                     <p>{{ labels.length }} label{{ labels.length === 1 ? '' : 's' }} ready for printing.</p>
+                    <p v-if="withoutMrp" class="mrp-missing">{{ withoutMrp === 1 && products.length === 1 ? 'This product has no MRP' : `${withoutMrp} product(s) have no MRP` }}: fill “MRP” in Product Master to print it.</p>
                 </div>
 
                 <button
@@ -69,7 +74,8 @@ const printLabels = () => {
                         :key="`${product.id}-${index}`"
                         class="label-card"
                     >
-                        <strong>{{ product.name }}</strong>
+                        <strong class="label-name">{{ product.name }}</strong>
+                        <b v-if="packSize(product.name)" class="label-size">Net Qty: {{ packSize(product.name) }}</b>
                         <small>SKU: {{ product.sku || '-' }}</small>
 
                         <img v-if="barUri(product)" :src="barUri(product)" class="barcode-img" alt="Barcode" />
@@ -79,9 +85,10 @@ const printLabels = () => {
                             {{ codeFor(product) || '-' }}
                         </div>
 
-                        <strong class="label-price">
-                            Rs. {{ product.selling_price || 0 }}
-                        </strong>
+                        <div class="label-prices">
+                            <span v-if="Number(product.mrp) > 0">MRP: {{ rupees(product.mrp) }}</span>
+                            <strong>{{ Number(product.mrp) > 0 ? 'Our Price' : 'Price' }}: {{ rupees(priceWithTax(product)) }}</strong>
+                        </div>
                     </article>
                 </div>
             </main>
@@ -206,13 +213,19 @@ const printLabels = () => {
     text-align: center;
 }
 
-.label-card strong {
+/* The whole name shows, on as many lines as it needs. */
+.label-name {
     max-width: 100%;
-    overflow: hidden;
-    font-size: 14px;
+    overflow-wrap: anywhere;
+    font-size: 13px;
     font-weight: 800;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+}
+
+.label-size {
+    margin-top: 3px;
+    font-size: 14px;
+    font-weight: 900;
 }
 
 .label-card small {
@@ -238,8 +251,22 @@ const printLabels = () => {
     letter-spacing: 0.5px;
 }
 
-.label-price {
+.label-prices {
+    display: grid;
+    gap: 1px;
     margin-top: 3px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.label-prices strong {
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 900;
+}
+
+.mrp-missing {
+    color: #b45309 !important;
 }
 
 .modal-footer {

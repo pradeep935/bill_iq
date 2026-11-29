@@ -209,7 +209,8 @@ export const buttonGuides = {
         ['On each bill', [
             ['Bill number', 'Shows the bill.', ''],
             ['Complete', 'Opens a draft or held bill to finish it.', ''],
-            ['Print', 'Prints a posted bill on A4.', ''],
+            ['Print', 'Prints a posted bill on A4. Without a customer GSTIN it shows MRP and discounted price.', 'MRP comes from Product Master.'],
+            ['Receive Payment', 'Records money received on an unpaid or part paid bill; the bill turns Paid when the full amount is in. For admin and Sales logins.', 'When the customer pays later.'],
             ['More', 'All other actions, listed below.', ''],
         ]],
         ['Actions under More', [
@@ -510,7 +511,7 @@ export const buttonGuides = {
             ['Duplicate', 'Makes a copy.', 'For a similar item.'],
             ['Deactivate / Activate', 'Hides or restores it in billing.', ''],
             ['Barcode', 'Assigns or generates a barcode.', ''],
-            ['Print Label', 'Prints its label.', ''],
+            ['Print Label', 'Prints its label with name, net quantity, barcode, MRP and price with GST.', 'Write the size in the name (250gm, 1kg, 500ml) and fill MRP.'],
             ['Delete', 'Removes the product.', 'Prefer Deactivate if it has bills.'],
             pages,
         ]],
@@ -572,7 +573,7 @@ export const buttonGuides = {
         ['Generate', 'Creates a new barcode.', 'For items without one.'],
         ['Manage / Set Primary', 'Chooses the main barcode.', ''],
         ['Deactivate / Activate', 'Stops or restores a barcode.', ''],
-        ['Preview / Print Labels / Print', 'Shows and prints labels.', ''],
+        ['Preview / Print Labels / Print', 'Shows and prints labels with name, net quantity, MRP and price with GST.', 'Tick or untick Price and MRP before printing.'],
         ['History', 'Past generation.', ''],
         ['Sample', 'Downloads a sample layout.', ''],
         csv, clear,

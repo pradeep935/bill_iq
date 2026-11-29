@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\OpeningStockReverseRequest;
 use App\Http\Requests\SalesVoucherRequest;
+use App\Models\Account;
 use App\Models\Customer;
 use App\Models\SalesVoucher;
+use App\Services\AccountingService;
 use App\Services\CustomerAnalyticsService;
 use App\Services\InvoiceDocumentRenderer;
 use App\Services\ReservedStockService;
 use App\Services\SalesService;
 use App\Services\StockOutwardService;
 use App\Services\WhatsAppShareService;
+use App\Support\DepartmentRole;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Route;
@@ -368,6 +372,46 @@ class SalesController extends Controller
         ]));
 
         return response()->json(['message' => 'Payment added successfully.', 'sale' => $this->sales->present($voucher)]);
+    }
+
+    public function paymentAccounts()
+    {
+        $this->allowReceivingMoney();
+
+        return response()->json(['accounts' => Account::query()->where('business_id', AppController::businessId())
+            ->whereIn('account_type', ['cash', 'bank'])->where('status', 'active')->orderBy('account_name')
+            ->get(['id', 'account_name', 'account_type'])]);
+    }
+
+    /** Money received later on one bill. Saves a receipt voucher without opening the Accounting screens. */
+    public function receivePayment(Request $request, int $sale, AccountingService $accounting)
+    {
+        $this->allowReceivingMoney();
+        $voucher = $this->voucher($sale);
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            'receipt_date' => ['required', 'date'],
+            'receipt_mode' => ['required', 'in:cash,bank_transfer,upi,card,cheque'],
+            'cash_bank_account_id' => ['required', 'integer'],
+            'reference_number' => ['nullable', 'string', 'max:255'],
+        ]);
+        if (!$voucher->customer_id) {
+            throw ValidationException::withMessages(['customer_id' => 'This bill has no customer. Edit it and choose one first.']);
+        }
+
+        $receipt = $accounting->createReceipt($data + [
+            'customer_id' => $voucher->customer_id,
+            'status' => 'approved',
+            'allocations' => [['reference_type' => SalesVoucher::class, 'reference_id' => $voucher->id, 'allocated_amount' => $data['amount']]],
+        ]);
+
+        return response()->json(['message' => 'Payment saved.', 'receipt' => ['id' => $receipt->id, 'voucher_number' => $receipt->voucher_number]], 201);
+    }
+
+    private function allowReceivingMoney(): void
+    {
+        // Admins and the Sales login.
+        abort_unless(in_array(AppController::roleId(), [1, 2, DepartmentRole::SALES], true) && AppController::canOpen('sales'), 403);
     }
 
     public function productLastPurchase(Request $request, CustomerAnalyticsService $analytics)

@@ -193,14 +193,15 @@ export const howTo = [
     },
     {
         id: 'money-in',
-        title: 'Receive money for an old bill',
-        pages: ['vouchers', 'customers', 'dashboard', 'ledgers'],
+        title: 'Mark an unpaid bill as paid (receive money)',
+        pages: ['sales', 'vouchers', 'customers', 'dashboard', 'ledgers'],
         steps: [
-            'Open Accounting > Vouchers > Receipt (or Money In on the dashboard). An admin does this.',
-            'Choose the customer, the cash or bank account and the amount.',
-            'Under the open invoices, set the amount against the bills. The full amount must be set against bills.',
-            'Click “Save Receipt”.',
-            'Check: the invoice balance reduces and To Collect goes down.',
+            'Open Sales > Sales Invoices and tap “To collect” to see unpaid bills. The admin or a Sales login can do this.',
+            'On the bill, click “Receive Payment”.',
+            'Check the amount (enter less for a part payment), choose Cash, UPI, Bank transfer, Card or Cheque, and the date.',
+            'Click “Save Payment”.',
+            'Check: the bill shows “Paid” (or “Part paid”) and To Collect goes down.',
+            'One payment for many bills of a customer (admin): use Accounting > Vouchers > Receipt and set the amount against each bill.',
         ],
     },
     {

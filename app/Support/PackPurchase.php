@@ -15,6 +15,18 @@ class PackPurchase
 
     private static array $units = [];
 
+    /** All packs of a business, by product id, with the product's own unit. */
+    public static function forBusiness(int $businessId): array
+    {
+        return Product::query()
+            ->where(fn ($q) => $q->where('business_id', $businessId)->orWhere(fn ($legacy) => $legacy->whereNull('business_id')->where('company_id', $businessId)))
+            ->whereNotNull('secondary_unit_id')
+            ->where('conversion_factor', '>', 1)
+            ->get()
+            ->mapWithKeys(fn (Product $product) => ($pack = self::of($product)) ? [$product->id => $pack + ['unit' => ProductUnit::name($product)]] : [])
+            ->all();
+    }
+
     /** @return array{code: string, name: string, size: float}|null */
     public static function of(Product $product): ?array
     {

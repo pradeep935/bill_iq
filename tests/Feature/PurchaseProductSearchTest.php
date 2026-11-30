@@ -6,11 +6,13 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\InteractsWithCompanyAccess;
 use Tests\TestCase;
 
 class PurchaseProductSearchTest extends TestCase
 {
     use RefreshDatabase;
+    use InteractsWithCompanyAccess;
 
     public function test_purchase_search_matches_supported_fields_and_returned_product_id(): void
     {
@@ -73,8 +75,7 @@ class PurchaseProductSearchTest extends TestCase
     private function signIn(): int
     {
         $id = DB::table('companies')->insertGetId(['name' => 'Search Test']);
-        $this->actingAs(User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']))
-            ->withSession(['business_id' => $id]);
+        $this->actingAs($this->createAccessibleUser($id))->withSession(['business_id' => $id]);
         return $id;
     }
 

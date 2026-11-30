@@ -301,6 +301,7 @@ Route::middleware('auth')->group(function () {
 
         Route::prefix('purchase')->name('purchase.')->group(function () {
             Route::get('/bills', [PurchaseController::class, 'bills'])->name('bills');
+            Route::get('/packs', [PurchaseController::class, 'packs'])->name('packs');
             Route::get('/bills/list', [PurchaseController::class, 'list'])->name('bills.list');
             Route::get('/bills/reports', [PurchaseController::class, 'reports'])->name('bills.reports');
             Route::get('/bills/references', [PurchaseController::class, 'references'])->name('bills.references');

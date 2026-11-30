@@ -292,6 +292,13 @@ class PurchaseController extends Controller
         return response()->json($calculator->calculateVoucherTotals($request->validate($rules)));
     }
 
+    public function packs()
+    {
+        abort_unless(AppController::canOpen('purchases') || AppController::canOpen('inventory-inward') || AppController::canOpen('inventory-orders'), 403);
+
+        return response()->json(['packs' => (object) \App\Support\PackPurchase::forBusiness(AppController::businessId())]);
+    }
+
     public function searchProducts(Request $request)
     {
         abort_unless(AppController::canOpen('purchases'), 403);

@@ -77,11 +77,12 @@ export const howTo = [
     {
         id: 'item-detail',
         title: 'Writing size or packing with an item',
-        pages: ['purchases', 'proforma', 'sales', 'products'],
+        pages: ['pos', 'purchases', 'proforma', 'sales', 'products'],
         intro: 'Detail such as “8MM × 50 PC × 100 PKT” belongs to the item line, not to the bill’s remarks.',
         table: {
             head: ['Where', 'What to do', 'Printed'],
             rows: [
+                ['POS billing', 'Click “+ Item detail” under the item and write it', 'Under the item name'],
                 ['Proforma invoice', 'Write it in “Item detail” under the item', 'Under the item name'],
                 ['Sales invoice', 'Edit the bill and write it in “Item detail” under the item', 'Under the item name'],
                 ['Purchase', 'Open “MRP, batch & more” under the item and write it in “Item detail”', 'Saved with that purchase'],
@@ -207,14 +208,14 @@ export const howTo = [
     {
         id: 'bag-purchase',
         title: 'Buy in bags, sell in KG',
-        pages: ['purchases', 'products'],
+        pages: ['purchases', 'products', 'inventory-inward', 'inventory-orders'],
         steps: [
             'Open the product in Product Master. Unit stays KG. Under Pricing, in “Bought in bags or boxes”, choose Bag and enter 50 (KG in one bag). Save.',
             'In a purchase, add that item. Type the number of bags (2) and the rate of one bag (2000).',
             'BillIQ fills quantity 100 KG and rate 40, and writes “2 Bag × 50 KG” under the item.',
             'Check the amount and click “Confirm & Post”. Stock goes up by 100 KG.',
         ],
-        notes: ['The rate per KG has two decimals. If the amount is a few paise off the bag rate, the screen tells you.'],
+        notes: ['The same boxes appear on purchase orders and goods receipts (GRN); a goods receipt asks only for the number of bags.', 'The rate per KG has two decimals. If the amount is a few paise off the bag rate, the screen tells you.'],
     },
     {
         id: 'upi-qr',

@@ -224,6 +224,19 @@
           </label>
         </div>
 
+        <!-- Size or packing printed under the item name -->
+        <div class="item-detail-row">
+          <input
+            v-if="item.show_detail || item.remarks"
+            v-model="item.remarks"
+            type="text"
+            maxlength="1000"
+            aria-label="Item detail"
+            placeholder="Item detail: size, packing (printed on the bill)"
+          />
+          <button v-else type="button" class="detail-toggle" @click="item.show_detail = true">+ Item detail (size, packing)</button>
+        </div>
+
         <!-- BOTTOM ROW -->
         <div class="product-bottom">
           <!-- Batch / Inventory -->
@@ -972,6 +985,11 @@ const lineDetails = (item) => {
 
   background: #ffe4e6;
 }
+
+/* Item detail */
+.item-detail-row { padding: 0 16px 8px; }
+.item-detail-row input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid #dbe3ef; border-radius: 8px; color: #334155; font-size: 12px; }
+.item-detail-row .detail-toggle { min-height: 0; padding: 0; border: 0; background: none; color: #2457d6; font-size: 11px; font-weight: 800; cursor: pointer; }
 
 /* Packet quantities */
 .pack-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px 12px; }

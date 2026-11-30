@@ -93,12 +93,14 @@ class InvoiceDocumentRenderer
         $taxSummary = $a4Options['show_tax_summary']
             ? '<table class="tax-summary"><thead><tr><th rowspan="2">HSN/SAC</th><th rowspan="2">Taxable amount</th>' . ($interstate ? '<th colspan="2">IGST</th>' : '<th colspan="2">CGST</th><th colspan="2">SGST</th>') . '<th rowspan="2">Total Tax Amount</th></tr><tr>' . ($interstate ? '<th>Rate</th><th>Amount</th>' : '<th>Rate</th><th>Amount</th><th>Rate</th><th>Amount</th>') . '</tr></thead><tbody>' . $taxSummaryRows . '<tr class="total-row"><td>Total</td><td class="right">' . $money($sale['taxable_amount'] ?? 0) . '</td>' . ($interstate ? '<td></td><td class="right">' . $money($sale['igst_amount'] ?? 0) . '</td>' : '<td></td><td class="right">' . $money($sale['cgst_amount'] ?? 0) . '</td><td></td><td class="right">' . $money($sale['sgst_amount'] ?? 0) . '</td>') . '<td class="right">' . $money($totalTax) . '</td></tr></tbody></table>'
             : '';
-        $bankBlock = $a4Options['show_bank_details'] ? '<div><h4>Bank Details</h4><p>Name : ' . e($business['bank']) . '</p><p>Account No. : ' . e($business['account_number'] ?: '-') . '</p><p>IFSC code : ' . e($business['ifsc'] ?: '-') . '</p><p>Account holder name : ' . e($business['account_holder'] ?: $business['name']) . '</p></div>' : '<div></div>';
+        $bankLines = $this->bankLines($business);
+        $hasBank = $a4Options['show_bank_details'] && $bankLines !== [];
+        $bankBlock = $hasBank ? '<div><h4>Bank Details</h4>' . implode('', array_map(fn ($line) => '<p>' . $line . '</p>', $bankLines)) . '</div>' : '<div></div>';
         // Pay by phone: only while money is due (a proforma asks for its full amount).
         $upiQr = $this->upiQr($business, $sale, $proforma);
         if ($upiQr) {
             $scan = '<div class="upi"><img src="' . $upiQr['image'] . '" width="95" height="95" alt="UPI QR code"><div><strong>Scan to pay Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</div></div>';
-            $bankBlock = $a4Options['show_bank_details'] ? substr($bankBlock, 0, -strlen('</div>')) . $scan . '</div>' : '<div>' . $scan . '</div>';
+            $bankBlock = $hasBank ? substr($bankBlock, 0, -strlen('</div>')) . $scan . '</div>' : '<div>' . $scan . '</div>';
         }
         if ($forPdf) {
             $tables = [
@@ -152,8 +154,10 @@ class InvoiceDocumentRenderer
         $logo = ($business['show_logo_on_thermal_receipt'] ?? false) && !blank($business['logo_url'] ?? '')
             ? '<div class="center"><img class="receipt-logo" src="' . e($business['logo_url']) . '" alt="' . e($business['name']) . ' logo"></div>'
             : '';
+        $muted = fn (string $text, $value): string => blank($value) ? '' : '<div class="center muted">' . $text . e($value) . '</div>';
         $businessBlock = $thermalOptions['show_business_info']
-            ? $logo . '<div class="center store">' . e($business['name']) . '</div><div class="center muted">' . e($business['address']) . '</div>' . ($thermalOptions['show_gstin'] ? '<div class="center muted">GSTIN: ' . e($business['gstin']) . '</div>' : '') . '<div class="center muted">Phone: ' . e($business['phone']) . '</div>'
+            ? $logo . '<div class="center store">' . e($business['name']) . '</div>' . $muted('', $business['address'])
+                . ($thermalOptions['show_gstin'] ? $muted('GSTIN: ', $business['gstin']) : '') . $muted('Phone: ', $business['phone'])
             : '';
 
         $b2c = blank($sale['customer_gstin'] ?? null);
@@ -272,7 +276,8 @@ class InvoiceDocumentRenderer
             : '';
 
         $footer = [];
-        $bank = $options['show_bank_details'] ? '<strong>Bank Details</strong><br>Name : ' . e($business['bank']) . '<br>Account No. : ' . e($business['account_number'] ?: '-') . '<br>IFSC code : ' . e($business['ifsc'] ?: '-') . '<br>Account holder name : ' . e($business['account_holder'] ?: $business['name']) : '';
+        $bankLines = $this->bankLines($business);
+        $bank = $options['show_bank_details'] && $bankLines ? '<strong>Bank Details</strong><br>' . implode('<br>', $bankLines) : '';
         $scan = $upiQr ? '<table class="plain upi"><tr><td style="width:92px"><img src="' . $upiQr['image'] . '" style="width:86px;height:86px" alt=""></td><td><strong>Scan to pay<br>Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</td></tr></table>' : '';
         if ($bank !== '' || $scan !== '') {
             $footer[] = $bank . $scan;
@@ -296,6 +301,22 @@ class InvoiceDocumentRenderer
             . $tables['notes']
             . $footerTable
             . '</body></html>';
+    }
+
+    /** Empty when no bank is filled in, so the bill shows no bank box at all. */
+    private function bankLines(array $business): array
+    {
+        $details = array_filter([
+            'Name' => $business['bank'] ?? '',
+            'Account No.' => $business['account_number'] ?? '',
+            'IFSC code' => $business['ifsc'] ?? '',
+        ], fn ($value) => trim((string) $value) !== '');
+        if (!$details) {
+            return [];
+        }
+        $details['Account holder name'] = ($business['account_holder'] ?? '') ?: ($business['name'] ?? '');
+
+        return array_map(fn ($label, $value) => $label . ' : ' . e($value), array_keys($details), $details);
     }
 
     private function pdfCss(): string
@@ -352,13 +373,14 @@ class InvoiceDocumentRenderer
         $value = fn ($source, string $key, $fallback = '') => $source && property_exists($source, $key) && $source->{$key} !== null ? $source->{$key} : $fallback;
 
         return [
-            'name' => $value($company, 'name', 'ABC Enterprises'),
-            'gstin' => $value($company, 'gstin', '09XXXXXXXXXXXXX'),
-            'state' => $value($company, 'state', $value($branch, 'state', 'Uttar Pradesh')),
-            'address' => $value($branch, 'address', $value($company, 'address', '123, Business Park, Meerut, Uttar Pradesh - 250001, India')),
-            'phone' => $value($company, 'phone', '98XXXXXXXX'),
-            'email' => $value($company, 'email', 'info@abc.in'),
-            'bank' => $value($company, 'bank_name', config('invoice.bank_name', 'HDFC Bank')),
+            // Only what the business has filled in is printed; never a sample name, number or bank.
+            'name' => $value($company, 'name'),
+            'gstin' => $value($company, 'gstin'),
+            'state' => $value($company, 'state') ?: $value($branch, 'state'),
+            'address' => $value($branch, 'address') ?: $value($company, 'address'),
+            'phone' => $value($company, 'phone'),
+            'email' => $value($company, 'email'),
+            'bank' => $value($company, 'bank_name'),
             'account_number' => $value($company, 'bank_account_number', ''),
             'ifsc' => $value($company, 'bank_ifsc', ''),
             'account_holder' => $value($company, 'bank_account_holder', $value($company, 'name', '')),

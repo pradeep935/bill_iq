@@ -6,11 +6,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\InteractsWithCompanyAccess;
 use Tests\TestCase;
 
 class OnboardingWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+    use InteractsWithCompanyAccess;
 
     public function test_authorized_admin_can_access_onboarding(): void
     {
@@ -253,12 +255,7 @@ class OnboardingWorkflowTest extends TestCase
             'updated_at' => now(),
         ], $company));
 
-        $user = User::factory()->create([
-            'tenant_id' => $businessId,
-            'role_id' => $roleId,
-            'is_active' => 1,
-            'status' => 'active',
-        ]);
+        $user = $this->createAccessibleUser($businessId, ['role_id' => $roleId]);
 
         return [$businessId, $user];
     }

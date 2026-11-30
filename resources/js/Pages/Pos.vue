@@ -293,7 +293,9 @@ const validateCartStock = () => {
 const validatePaymentBeforeSave = (status) => {
     const paid = Number(totals.value.paid.toFixed(2));
     if (!['confirmed', 'approved'].includes(status)) {
-        if (paid > 0) {
+        // Cash, UPI and Card fill the amount by themselves, so it must not stop a bill from being held. Amounts
+        // typed for a part or split payment are real money: those bills have to be completed.
+        if (paid > 0 && ['partial', 'split'].includes(paymentMode.value)) {
             showToast('A payment amount is entered. Click Complete Sale to post this invoice.', 'error');
             return false;
         }
@@ -503,6 +505,7 @@ const addProduct = async (product, fromScan = false) => {
             tax_inclusive: product.tax_inclusive || false,
             serial_required: Boolean(product.serial_required),
             serials: [],
+            remarks: '',
             previous_purchase: null,
             ...packFields(product, priceType.value),
         };
@@ -733,7 +736,8 @@ const payload = (status) => ({
     branch_id: form.branch_id || null,
     warehouse_id: form.warehouse_id || null,
     customer_id: form.customer_id || null,
-    payments: paymentMode.value === 'credit' ? [] : form.payments.filter((payment) => payment.payment_method_id && Number(payment.amount || 0) > 0),
+    // A held or draft bill has received nothing yet.
+    payments: paymentMode.value === 'credit' || !['confirmed', 'approved'].includes(status) ? [] : form.payments.filter((payment) => payment.payment_method_id && Number(payment.amount || 0) > 0),
 });
 
 const save = async (status, options = {}) => {

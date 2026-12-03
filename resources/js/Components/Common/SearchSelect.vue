@@ -27,7 +27,9 @@
       </button>
       <span v-else-if="!disabled" class="search-select-caret" aria-hidden="true"></span>
 
-      <div v-if="open && !disabled" :id="listboxId" ref="listRef" class="search-select-menu" role="listbox">
+      <!-- On the page itself, so that no card, table or popup can cut the list off. -->
+      <teleport to="body">
+      <div v-if="open && !disabled" :id="listboxId" ref="listRef" class="search-select-menu" role="listbox" :style="place" @mousedown.prevent>
         <button
           v-for="(option, index) in filteredOptions"
           :id="`${listboxId}-option-${index}`"
@@ -45,6 +47,7 @@
         <div v-if="!filteredOptions.length" class="search-select-empty">No results found</div>
         <div v-if="matches.length > filteredOptions.length" class="search-select-empty">{{ matches.length - filteredOptions.length }} more: type to narrow.</div>
       </div>
+      </teleport>
     </div>
 
     <small v-if="error" class="search-select-error">{{ error }}</small>
@@ -78,6 +81,21 @@ defineExpose({ focus: () => inputRef.value?.focus() });
 const root = ref(null);
 const inputRef = ref(null);
 const listRef = ref(null);
+const place = ref({});
+// Where the list goes: under the box, or above it when there is more room there.
+const position = () => {
+  const box = inputRef.value?.getBoundingClientRect();
+  if (!box) return;
+  const width = Math.min(Math.max(box.width, 340), window.innerWidth - 16);
+  const below = window.innerHeight - box.bottom - 12;
+  const up = below < 220 && box.top > below;
+  place.value = {
+    left: `${Math.max(8, Math.min(box.left, window.innerWidth - width - 8))}px`,
+    width: `${width}px`,
+    maxHeight: `${Math.max(140, Math.min(300, up ? box.top - 12 : below))}px`,
+    ...(up ? { bottom: `${window.innerHeight - box.top + 6}px` } : { top: `${box.bottom + 6}px` }),
+  };
+};
 const open = ref(false);
 const search = ref('');
 const activeIndex = ref(-1);
@@ -201,8 +219,16 @@ const handleKeydown = (event) => {
 };
 
 const handleDocumentClick = (event) => {
-  if (!root.value?.contains(event.target)) closeList();
+  if (!root.value?.contains(event.target) && !listRef.value?.contains(event.target)) closeList();
 };
+const follow = () => { if (open.value) position(); };
+// The list stays with its box while the page or a popup scrolls.
+watch(open, (isOpen) => {
+  const change = isOpen ? 'addEventListener' : 'removeEventListener';
+  window[change]('scroll', follow, true);
+  window[change]('resize', follow);
+  if (isOpen) { position(); nextTick(position); }
+});
 
 watch(() => props.modelValue, syncSearchToSelection);
 watch(() => props.options, syncSearchToSelection, { deep: true });
@@ -216,6 +242,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', follow, true);
+  window.removeEventListener('resize', follow);
   document.removeEventListener('mousedown', handleDocumentClick);
 });
 </script>
@@ -321,18 +349,15 @@ onBeforeUnmount(() => {
 }
 
 .search-select-menu {
+  align-content: start;
   background: #fff;
   border: 1px solid #d8e0eb;
   border-radius: 9px;
   box-shadow: 0 18px 42px rgba(16, 24, 40, .16);
   display: grid;
-  left: 0;
-  max-height: 260px;
   overflow: auto;
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  z-index: 80;
+  position: fixed;
+  z-index: 3000;
 }
 
 .search-select-option {

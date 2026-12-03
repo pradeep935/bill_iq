@@ -35,8 +35,6 @@ defineExpose({ focus: () => box.value?.focus() });
 </template>
 
 <style scoped>
-/* Names are long; the list may be wider than a narrow box. */
-:deep(.search-select-menu) { min-width: min(340px, 84vw); }
 :deep(.search-select-label) { font-weight: 800; }
 .no-label :deep(.search-select-label) { display: none; }
 </style>

@@ -494,7 +494,7 @@ class ProductMasterService
         $this->setProductColumn($product, 'sale_price', $data['selling_price']);
         $this->setProductColumn($product, 'default_selling_price', $data['selling_price']);
         $this->setProductColumn($product, 'selling_price', $data['selling_price']);
-        $this->setProductColumn($product, 'mrp', $data['mrp'] === null || $data['mrp'] === '' ? 0 : $data['mrp']);
+        $this->setProductColumn($product, 'mrp', ($data['mrp'] ?? null) ?: 0);
         $this->setProductColumn($product, 'wholesale_price', $data['wholesale_price'] ?? 0);
         $this->setProductColumn($product, 'dealer_price', $data['dealer_price'] ?? 0);
         $this->setProductColumn($product, 'online_price', $data['online_price'] ?? 0);

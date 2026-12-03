@@ -29,5 +29,4 @@ const options = computed(() => {
 
 <style scoped>
 .no-label :deep(.search-select-label) { display: none; }
-:deep(.search-select-menu) { min-width: min(340px, 84vw); }
 </style>

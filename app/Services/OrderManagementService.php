@@ -567,7 +567,8 @@ class OrderManagementService
                     'remarks' => $row['remarks'] ?? null,
                 ];
             }
-            if ($type === 'sales_order') return array_merge($row, $base, ['ordered_quantity' => $qty, 'unit_price' => $rate, 'discount_amount' => $discount]);
+            // The rate is kept in tax_snapshot; sales_order_items has no gst_rate column.
+            if ($type === 'sales_order') return array_merge(\Illuminate\Support\Arr::except($row, ['gst_rate']), $base, ['ordered_quantity' => $qty, 'unit_price' => $rate, 'discount_amount' => $discount]);
             return ['product_id' => $product->id, 'variant_id' => $row['variant_id'] ?? null, 'batch_id' => $row['batch_id'] ?? null, 'description' => $row['description'] ?? $product->name, 'quantity' => $qty, 'unit_id' => $row['unit_id'] ?? $product->unit_id ?? null, 'unit_price' => $rate, 'discount' => $discount, 'taxable_amount' => $taxable, 'gst_snapshot' => ['gst_rate' => $gstRate, 'tax_amount' => $tax], 'total' => round($taxable + $tax, 2)];
         })->all();
     }

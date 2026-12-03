@@ -301,6 +301,9 @@ class NetworkImportService
             'product_id' => $product->id,
             'product_name' => $product->name,
             'sku' => $product->sku,
+            // The code printed on the supplier's bill, with the product's own code to compare.
+            'hsn_code' => (string) ($item->hsn_code_snapshot ?: $product->hsn_code),
+            'product_hsn' => (string) $product->hsn_code,
             'unit' => $product->getRawOriginal('unit'),
             'unit_id' => $product->unit_id,
             'tracking_type' => $product->tracking_type ?: 'none',

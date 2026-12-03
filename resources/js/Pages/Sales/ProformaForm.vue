@@ -1,4 +1,5 @@
 <script setup>
+import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import { gstTypes, gstTypeForGstin } from '../../Components/Form/gstTypes.js';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
@@ -42,6 +43,7 @@ const adding = reactive({ open: false, customer_name: '', mobile: '', gstin: '',
 watch(() => adding.gstin, (gstin) => { adding.gst_type = gstTypeForGstin(adding.gst_type, gstin); });
 const productTerm = ref('');
 const productResults = ref([]);
+closeSuggestions('.pf-results', () => { customerResults.value = []; productResults.value = []; });
 const searched = ref(false);
 const saving = ref(false);
 const error = ref('');

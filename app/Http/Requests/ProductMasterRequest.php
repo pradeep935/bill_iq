@@ -37,6 +37,11 @@ class ProductMasterRequest extends FormRequest
             }
         }
 
+        // Nothing can come from the master when no master record is picked.
+        if (!$this->input('hsn_master_id') && in_array($this->input('tax_source'), ['verified_rule', 'master_suggested'], true)) {
+            $this->merge(['tax_source' => 'manual_confirmation']);
+        }
+
         if (in_array($this->input('taxability'), ['exempt', 'non_gst', 'nil_rated'], true)) {
             $this->merge([
                 'gst_rate' => 0,

@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 
@@ -905,14 +906,7 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <div
-                    v-if="loading"
-                    class="loading-state"
-                >
-                    <div class="loader"></div>
-                    <strong>Loading products...</strong>
-                    <span>Please wait while product data is loaded.</span>
-                </div>
+                <AppLoadingState v-if="loading" />
 
                 <div
                     v-else-if="!rows.length"

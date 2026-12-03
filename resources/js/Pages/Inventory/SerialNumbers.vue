@@ -1,4 +1,5 @@
 <script setup>
+import ProductPicker from '../../Components/Common/ProductPicker.vue';
 import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -164,7 +165,7 @@ onMounted(async () => { await loadRefs(); await load(); });
             <template #filters>
                 <BarcodeScannerInput v-model="filters.search" placeholder="Scan or search serial, IMEI, product, SKU" @scan="scanSerial" />
                 <input aria-label="Search" v-model="filters.search" placeholder="Search serial, IMEI, product, SKU" />
-                <FilterFold :values="filters"><select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+                <FilterFold :values="filters"><ProductPicker v-model="filters.product_id" :products="refs.products" label="Product" empty-label="All Products" hide-label />
                 <select aria-label="Branches" v-model="filters.branch_id"><option value="">All Branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
                 <select aria-label="Warehouses" v-model="filters.warehouse_id"><option value="">All Warehouses</option><option v-for="w in filteredWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select>
                 <select aria-label="Batch" v-model="filters.batch_id"><option value="">All Batches</option><option v-for="b in refs.batches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }}</option></select>
@@ -185,7 +186,7 @@ onMounted(async () => { await loadRefs(); await load(); });
 
         <InventoryModal v-if="['add','edit','bulk','transfer'].includes(modal)" :title="modal === 'bulk' ? 'Bulk Add Serials' : modal === 'transfer' ? 'Transfer Serial' : 'Serial Number'" :errors="errors" @close="closeModal">
             <div class="form-grid" v-if="modal !== 'transfer'">
-                <label class="bq-field"><span>Product</span><select v-model="form.product_id"><option value="">Product</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+                <div class="bq-field picker-field"><ProductPicker v-model="form.product_id" :products="refs.products" label="Product" /></div>
                 <label class="bq-field"><span>Branch</span><select v-model="form.branch_id"><option value="">Branch</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
                 <label class="bq-field"><span>Warehouse</span><select v-model="form.warehouse_id"><option value="">Warehouse</option><option v-for="w in filteredFormWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select></label>
                 <label class="bq-field"><span>Batch</span><select v-model="form.batch_id"><option value="">Batch</option><option v-for="b in filteredBatches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }}</option></select></label>

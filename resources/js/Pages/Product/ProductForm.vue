@@ -1,6 +1,6 @@
 <script setup>
 import { packName } from '../../Support/packRates.js';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Form } from 'vee-validate';
 import ProductApi from './ProductApi';
 
@@ -110,6 +110,23 @@ const barcodes = ref([]);
 const images = ref([]);
 const hsnSearch = ref('');
 const hsnResults = ref([]);
+// The suggestion list shows only while the person is in the HSN box.
+const hsnListOpen = ref(false);
+const hsnField = ref(null);
+const closeHsnList = () => { hsnListOpen.value = false; };
+const closeHsnListOutside = (event) => { if (!hsnField.value?.contains(event.target)) closeHsnList(); };
+onMounted(() => {
+    document.addEventListener('pointerdown', closeHsnListOutside);
+    document.addEventListener('focusin', closeHsnListOutside);
+});
+onUnmounted(() => {
+    document.removeEventListener('pointerdown', closeHsnListOutside);
+    document.removeEventListener('focusin', closeHsnListOutside);
+});
+const openHsnList = () => {
+    hsnListOpen.value = true;
+    suggestHsnFromProduct();
+};
 const hsnSearching = ref(false);
 const selectedHsnRecord = ref(null);
 let hsnSearchTimer = null;
@@ -606,13 +623,19 @@ const hsnOptions = computed(() => {
         .filter((hsn) => !hsn.code_type || hsn.code_type === expectedCodeType);
 });
 const selectedHsn = computed(() => selectedHsnRecord.value || hsnOptions.value.find((hsn) => String(hsn.id) === String(form.hsn_master_id)) || null);
-const hsnTaxLocked = computed(() => ['verified_rule', 'master_suggested'].includes(form.tax_source));
+// GST is fixed only by a verified rule of an HSN picked from the master. A suggested rate can be changed.
+const hsnTaxLocked = computed(() => Boolean(form.hsn_master_id) && form.tax_source === 'verified_rule');
 const manualHsnWarning = computed(() => {
     const codeType = form.product_type === 'service' ? 'SAC' : 'HSN';
     const code = form.hsn_code || hsnSacLabel.value;
 
     return `${codeType} Code ${code} was entered manually and could not be matched with the HSN/SAC Master. Please verify the code and select the applicable GST rate before saving.`;
 });
+// A suggested rate that was changed by hand is no longer the master's.
+watch(() => form.gst_rate, (rate) => {
+    if (form.tax_source !== 'master_suggested' || !selectedHsn.value) return;
+    if (Number(rate) !== Number(selectedHsn.value.gst_rate)) form.tax_source = 'manual_confirmation';
+}, { flush: 'post' });
 const brandOptions = computed(() => {
     const options = normalizeReferenceOptions(props.references?.brands || [], ['name', 'label', 'code']);
 
@@ -699,7 +722,8 @@ const fillForm = (product = {}) => {
         taxability: product?.taxability || 'taxable',
         gst_rate: String(product?.gst_rate ?? '0'),
         cess_rate: String(product?.cess_rate ?? '0'),
-        tax_source: product?.tax_source || 'manual_confirmation',
+        // Without an HSN picked from the master, the tax was entered by hand.
+        tax_source: product?.hsn_master_id || product?.tax_source === 'override' ? (product?.tax_source || 'manual_confirmation') : 'manual_confirmation',
         tax_override_reason: product?.tax_override_reason || '',
         tax_override_reference: product?.tax_override_reference || '',
         reverse_charge: product?.reverse_charge || 'no',
@@ -1136,8 +1160,12 @@ const openImage = (image = {}) => {
 };
 
 const searchHsn = async () => {
+    // What the person types wins over suggestions still on the way from the product name.
+    clearTimeout(hsnSuggestTimer);
     const keyword = hsnSearch.value.trim();
-    const directCode = keyword.match(/^\d{2,8}/)?.[0] || keyword;
+    // Words typed to search the list are not an HSN code.
+    const directCode = keyword.match(/^\d{2,8}/)?.[0] || '';
+    hsnListOpen.value = true;
     form.hsn_code = directCode;
     form.hsn_master_id = '';
     selectedHsnRecord.value = null;
@@ -1171,7 +1199,8 @@ const searchHsn = async () => {
                 category_id: form.category_id || '',
                 limit: 20,
             });
-            hsnResults.value = results.length ? results : hsnResults.value;
+            // Skip an answer that arrives after the box has changed.
+            if (hsnSearch.value.trim() === keyword) hsnResults.value = results.length ? results : hsnResults.value;
         } finally {
             hsnSearching.value = false;
         }
@@ -1179,7 +1208,8 @@ const searchHsn = async () => {
 };
 
 const suggestHsnFromProduct = () => {
-    if (fillingForm.value || form.hsn_master_id) {
+    // Suggest from the product name only while the HSN box is empty.
+    if (fillingForm.value || form.hsn_master_id || hsnSearch.value.trim()) {
         return;
     }
 
@@ -1203,10 +1233,8 @@ const suggestHsnFromProduct = () => {
                 limit: 12,
             });
 
-            hsnResults.value = results;
-            if (!hsnSearch.value || hsnSearch.value === form.hsn_code) {
-                hsnSearch.value = keyword;
-            }
+            // Only the list: the box keeps what the person typed.
+            if (!hsnSearch.value.trim()) hsnResults.value = results;
         } finally {
             hsnSearching.value = false;
         }
@@ -1216,6 +1244,7 @@ const suggestHsnFromProduct = () => {
 const selectHsn = (hsn) => {
     applyHsn(hsn);
     hsnResults.value = [];
+    closeHsnList();
 };
 
 const validateBeforeSave = () => {
@@ -1860,7 +1889,7 @@ const saveProduct = () => {
                                 </div>
 
                                 <div class="form-grid">
-                                    <div class="product-field hsn-search-field">
+                                    <div ref="hsnField" class="product-field hsn-search-field">
                                         <label>
                                             {{ hsnSacLabel }}
                                             <span
@@ -1875,8 +1904,12 @@ const saveProduct = () => {
                                             type="text"
                                             :class="['form-control', { 'is-invalid': fieldError('hsn_code') }]"
                                             :placeholder="`Type product name or ${hsnSacLabel}`"
+                                            autocomplete="off"
                                             @input="searchHsn"
-                                            @focus="suggestHsnFromProduct"
+                                            @focus="openHsnList"
+                                            @click="openHsnList"
+                                            @keydown.esc.stop.prevent="closeHsnList"
+                                            @keydown.enter.prevent="closeHsnList"
                                             />
 
                                             <span
@@ -1886,9 +1919,13 @@ const saveProduct = () => {
                                         </div>
 
                                         <div
-                                            v-if="hsnResults.length"
+                                            v-if="hsnListOpen && hsnResults.length"
                                             class="hsn-results"
                                         >
+                                            <div class="hsn-results-head">
+                                                <span>Suggestions (optional)</span>
+                                                <a role="button" tabindex="0" @click="closeHsnList" @keydown.enter="closeHsnList">Close ✕</a>
+                                            </div>
                                             <button
                                                 v-for="hsn in hsnResults"
                                                 :key="hsn.id"
@@ -1920,7 +1957,7 @@ const saveProduct = () => {
                                         </span>
 
                                         <span class="field-hint">
-                                            Suggestions are retrieved from your HSN/SAC Master. To add a new code, go to Inventory > HSN/SAC Master. Selecting a master record will automatically populate the applicable GST rate.
+                                            Suggestions are retrieved from your HSN/SAC Master. To add a new code, go to Inventory > HSN/SAC Master. Picking from the list is optional: you can type the code and choose the GST rate yourself.
                                         </span>
                                     </div>
 
@@ -1937,7 +1974,7 @@ const saveProduct = () => {
                                     </div>
 
                                     <div
-                                        v-else-if="form.hsn_code"
+                                        v-else-if="form.hsn_code && !form.hsn_master_id"
                                         class="field-help manual-hsn field-span-2"
                                     >
                                         <span class="help-icon">i</span>
@@ -1972,13 +2009,13 @@ const saveProduct = () => {
                                     />
 
                                     <div
-                                        v-if="hsnTaxLocked || !canEditCurrentGstRate"
+                                        v-if="hsnTaxLocked || !canEditCurrentGstRate || form.tax_source === 'master_suggested'"
                                         class="field-help"
                                     >
                                         <span class="help-icon">i</span>
 
                                         <span>
-                                            {{ form.tax_source === 'verified_rule' ? 'Verified tax rule applied.' : (form.tax_source === 'master_suggested' ? 'GST rate filled from HSN/SAC Master suggestion.' : 'Manual tax confirmation required.') }}
+                                            {{ form.tax_source === 'verified_rule' ? 'Verified tax rule applied.' : (form.tax_source === 'master_suggested' ? 'GST rate suggested by HSN/SAC Master. Change it if your item has a different rate.' : 'Manual tax confirmation required.') }}
                                         </span>
                                     </div>
 
@@ -3527,6 +3564,30 @@ const saveProduct = () => {
 .hsn-results small {
     color: #6f7c91;
     font-size: 11px;
+}
+
+.hsn-results-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #f6f8fc;
+    border-bottom: 1px solid #e4eaf2;
+}
+
+.hsn-results-head span {
+    color: #6f7c91;
+    font-size: 11px;
+}
+
+.hsn-results-head a {
+    color: #2457d6;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
 }
 
 .selected-hsn {

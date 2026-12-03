@@ -1,4 +1,6 @@
 <script setup>
+import PartyPicker from '../../Components/Common/PartyPicker.vue';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -129,7 +131,7 @@ onMounted(async () => { await load(); await applyDeepLink(); });
             <section v-if="tab==='receipt'" class="panel receipt-panel">
                 <fieldset :disabled="saving">
                     <div class="form-grid">
-                        <label>Customer<select v-model="receipt.customer_id"><option value="">Select Customer</option><option v-for="s in refs.customers" :key="s.id" :value="s.id">{{ s.customer_name || s.name }}</option></select></label>
+                        <PartyPicker v-model="receipt.customer_id" :parties="refs.customers" label="Customer" />
                         <label>Receipt Date<input v-model="receipt.receipt_date" type="date" /></label>
                         <label>Receipt Mode<select v-model="receipt.receipt_mode"><option value="cash">Cash</option><option value="bank_transfer">Bank</option><option value="upi">UPI</option><option value="card">Card</option><option value="cheque">Cheque</option><option value="wallet">Wallet</option><option value="mixed">Mixed</option></select></label>
                         <label>Cash/Bank Account<select v-model="receipt.cash_bank_account_id"><option value="">Select Account</option><option v-for="a in refs.cash_bank_accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option></select></label>
@@ -139,7 +141,7 @@ onMounted(async () => { await load(); await applyDeepLink(); });
                         <label>Remarks<input v-model="receipt.remarks" /></label>
                     </div>
                     <h3>Open Sales Invoices</h3>
-                    <p v-if="invoicesLoading">Loading open invoices…</p>
+                    <AppLoadingState v-if="invoicesLoading" />
                     <p v-else-if="!openInvoices.length">{{ receipt.customer_id ? 'No open sales invoices for this customer.' : 'Select a customer to view open sales invoices.' }}</p>
                     <div v-else class="table-wrapper"><table><thead><tr><th>Invoice No</th><th>Branch</th><th>Date</th><th>Due Date</th><th>Original Amount</th><th>Paid</th><th>Credit Note</th><th>Outstanding</th><th>Allocate Now</th></tr></thead><tbody><tr v-for="bill in openInvoices" :key="bill.invoice_id"><td>{{ bill.invoice_number }}</td><td>{{ receiptBranchName(bill.branch_id) }}</td><td>{{ formatDate(bill.invoice_date) }}</td><td>{{ formatDate(bill.due_date) }}</td><td>{{ money(bill.invoice_amount) }}</td><td>{{ money(bill.received_amount) }}</td><td>{{ money(bill.credit_note_amount) }}</td><td>{{ money(bill.outstanding_amount) }}</td><td><input v-model="bill.allocate" :disabled="differentReceiptBranch(bill)" :aria-label="`Allocate to ${bill.invoice_number}`" type="number" min="0" :max="bill.outstanding_amount" step="0.01" /></td></tr></tbody></table></div>
                     <div class="totals"><span>Receipt: ₹{{ money(receipt.amount) }}</span><span>Allocated: ₹{{ money(receiptAllocatedCents / 100) }}</span><span>Unallocated: ₹{{ money(receiptRemainingCents / 100) }}</span></div>
@@ -151,7 +153,7 @@ onMounted(async () => { await load(); await applyDeepLink(); });
             <section v-if="tab==='payment'" class="panel payment-panel">
                 <fieldset :disabled="saving">
                     <div class="form-grid">
-                        <label>Supplier<select v-model="payment.supplier_id"><option value="">Select Supplier</option><option v-for="s in refs.suppliers" :key="s.id" :value="s.id">{{ s.supplier_name || s.name }}</option></select></label>
+                        <PartyPicker v-model="payment.supplier_id" :parties="refs.suppliers" label="Supplier" />
                         <label>Payment Date<input v-model="payment.payment_date" type="date" /></label>
                         <label>Payment Mode<select v-model="payment.payment_mode"><option value="cash">Cash</option><option value="bank_transfer">Bank</option><option value="upi">UPI</option><option value="card">Card</option><option value="cheque">Cheque</option><option value="wallet">Wallet</option><option value="mixed">Mixed</option></select></label>
                         <label>Cash/Bank Account<select v-model="payment.cash_bank_account_id"><option value="">Select Account</option><option v-for="a in refs.cash_bank_accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option></select></label>
@@ -161,7 +163,7 @@ onMounted(async () => { await load(); await applyDeepLink(); });
                         <label>Remarks<input v-model="payment.remarks" /></label>
                     </div>
                     <h3>Open Purchase Bills</h3>
-                    <p v-if="billsLoading">Loading open bills…</p>
+                    <AppLoadingState v-if="billsLoading" />
                     <p v-else-if="!openBills.length">{{ payment.supplier_id ? 'No open purchase bills for this supplier.' : 'Select a supplier to view open purchase bills.' }}</p>
                     <div v-else class="table-wrapper"><table><thead><tr><th>Purchase No</th><th>Branch</th><th>Date</th><th>Due Date</th><th>Original Amount</th><th>Paid</th><th>Outstanding</th><th>Allocate Now</th></tr></thead><tbody><tr v-for="bill in openBills" :key="bill.purchase_id"><td>{{ bill.purchase_number }}</td><td>{{ branchName(bill.branch_id) }}</td><td>{{ formatDate(bill.purchase_date) }}</td><td>{{ formatDate(bill.due_date) }}</td><td>{{ money(bill.purchase_amount) }}</td><td>{{ money(bill.paid_amount) }}</td><td>{{ money(bill.outstanding_amount) }}</td><td><input v-model="bill.allocate" :disabled="differentBranch(bill)" :aria-label="`Allocate to ${bill.purchase_number}`" type="number" min="0" :max="bill.outstanding_amount" step="0.01" /></td></tr></tbody></table></div>
                     <div class="totals"><span>Payment: ₹{{ money(payment.amount) }}</span><span>Allocated: ₹{{ money(allocatedCents / 100) }}</span><span>Unallocated: ₹{{ money(remainingCents / 100) }}</span></div>

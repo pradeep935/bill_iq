@@ -37,7 +37,7 @@ class ReservedStockService
                 'ledger' => $filters['tab'] === 'ledger' ? $this->ledger($filters) : $this->emptyPage($filters),
             ],
             'permissions' => $this->permissions(),
-            'stock_rule' => 'Reserved stock reduces available-to-sell only. Physical stock remains unchanged until a real stock ledger transaction is posted from invoice or Stock Outward.',
+            'stock_rule' => 'Reserved stock cannot be sold to others. It leaves your stock only when it is billed or sent.',
         ];
     }
 

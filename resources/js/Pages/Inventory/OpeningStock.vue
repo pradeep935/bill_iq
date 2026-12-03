@@ -1,4 +1,5 @@
 <script setup>
+import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from './InventoryApi';
@@ -23,6 +24,7 @@ const pagination = ref({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0
 const references = ref({ branches: [], warehouses: [] });
 const productSearch = ref('');
 const productResults = ref([]);
+closeSuggestions('.search-results', () => { productResults.value = []; });
 const errors = ref({});
 const highlightedRowUid = ref('');
 const fillingForm = ref(false);

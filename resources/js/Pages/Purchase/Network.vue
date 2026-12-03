@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
@@ -98,7 +99,7 @@ onMounted(load);
                 </section>
                 <section class="panel">
                     <h2>Bills sent to you</h2>
-                    <p v-if="loading" class="muted">Loading…</p>
+                    <AppLoadingState v-if="loading" />
                     <p v-else-if="!data.incoming.length && !isAdmin" class="muted">No bills yet. Ask your supplier to open the sales invoice and click “Send on BillIQ”. Your admin manages the connections.</p>
                     <p v-else-if="!data.incoming.length" class="muted">No bills yet. Connect with your supplier under <button type="button" class="linkish" @click="tab = 'connections'">Connections</button>, then ask them to open the sales invoice and click “Send on BillIQ”.</p>
                     <div v-else class="table-wrapper">

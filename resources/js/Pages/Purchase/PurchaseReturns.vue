@@ -1,4 +1,6 @@
 <script setup>
+import { closeSuggestions } from '../../Support/closeSuggestions.js';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
@@ -15,6 +17,7 @@ const purchaseSearch = ref('');
 const purchaseResults = ref([]);
 const productSearch = ref('');
 const productResults = ref([]);
+closeSuggestions('.search-results', () => { purchaseResults.value = []; productResults.value = []; });
 const loading = ref(false);
 const saving = ref(false);
 const errors = ref({});
@@ -329,11 +332,7 @@ onMounted(async () => { await loadReferences(); await loadReturns(); });
                     <table class="bq-table bq-labeled">
                         <thead><tr><th>Return</th><th>Supplier</th><th>Original purchase</th><th class="num">Amount</th><th>Settlement</th><th>Status</th><th></th></tr></thead>
                         <tbody :class="{ 'is-loading': loading }">
-                            <template v-if="loading">
-                                <tr v-for="index in 4" :key="`return-loading-${index}`" class="loading-row">
-                                    <td v-for="cell in 7" :key="cell"><span class="skeleton-line" :class="`w-${(cell % 4) + 1}`"></span></td>
-                                </tr>
-                            </template>
+                            <tr v-if="loading" class="loading-row"><td colspan="7"><AppLoadingState /></td></tr>
                             <tr v-for="row in returns" :key="row.id">
                                 <td data-label="Return" class="bq-name"><strong>{{ row.voucher_number }}</strong><small>{{ formatDate(row.return_date) }}<template v-if="row.created_by"> &middot; by {{ row.created_by }}</template></small></td>
                                 <td data-label="Supplier">{{ row.supplier }}<small v-if="row.warehouse">{{ row.warehouse }}</small></td>

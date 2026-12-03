@@ -323,8 +323,10 @@ class OpeningStockService
                         $query->orWhere($column, 'like', '%' . $search . '%');
                     }
                 }
+                \App\Support\ProductSearch::orWords($query, $search);
             })
-            ->limit(20)
+            ->tap(fn ($query) => \App\Support\ProductSearch::order($query, $search))
+            ->limit(\App\Support\ProductSearch::LIMIT)
             ->get()
             ->map(fn (Product $product) => [
                 'id' => $product->id,

@@ -23,9 +23,10 @@ class HsnSacSearchService
         $date = $filters['transaction_date'] ?? now()->toDateString();
         $page = max(1, (int) ($filters['page'] ?? 1));
         $limit = min(max((int) ($filters['limit'] ?? 20), 1), 50);
-        $searchText = trim($queryText . ' ' . $productName);
-        $tokens = $this->tokens($searchText);
         $directCodeSearch = preg_match('/^\d{2,8}$/', $queryText) === 1;
+        // A typed code is looked up as a code only; the product name would pull in unrelated lines.
+        $searchText = $directCodeSearch ? $queryText : trim($queryText . ' ' . $productName);
+        $tokens = $this->tokens($searchText);
 
         if ($searchText !== '' && !$tokens && !$directCodeSearch) {
             return [

@@ -2,7 +2,7 @@
   <div class="crud-table-wrap" :class="[wrapClass, { 'crud-cards': mobileCards, 'has-selection': selectable, 'has-actions': showActions, 'is-refreshing': loading && rows.length }]" :aria-busy="loading ? 'true' : 'false'">
     <div v-if="loading && rows.length" class="crud-refresh" role="status">
       <span class="crud-refresh-bar"></span>
-      <span class="crud-refresh-pill"><i class="crud-refresh-spinner"></i>{{ loadingText }}</span>
+      <span class="crud-refresh-pill"><i class="crud-refresh-spinner"></i>Loading…</span>
     </div>
     <table class="crud-table" :class="tableClass">
       <thead>

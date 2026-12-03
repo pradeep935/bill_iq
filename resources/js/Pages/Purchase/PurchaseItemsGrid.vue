@@ -106,6 +106,7 @@ defineExpose({ focusSearch });
                     <tr>
                         <th class="c-no">#</th>
                         <th class="c-item">Item</th>
+                        <th class="c-hsn">HSN</th>
                         <th class="c-num">Qty <b class="req">*</b></th>
                         <th class="c-num">Free</th>
                         <th class="c-unit">Unit</th>
@@ -140,6 +141,10 @@ defineExpose({ focusSearch });
                                     <small v-if="Math.abs(packGap(item)) >= 0.01" class="gap">Amount is Rs {{ money(Math.abs(packGap(item))) }} {{ packGap(item) > 0 ? 'more' : 'less' }} than the {{ item.pack.name }} rate (rounding).</small>
                                 </div>
                             </td>
+                            <td class="c-hsn">
+                                <input v-model.trim="item.hsn_code" inputmode="numeric" maxlength="8" aria-label="HSN code" placeholder="HSN" />
+                                <small v-if="item.product_hsn && item.hsn_code && item.hsn_code !== item.product_hsn" class="hsn-differs">Product has {{ item.product_hsn }}</small>
+                            </td>
                             <td class="c-num"><input v-model="item.quantity" data-cell="quantity" type="number" min="0" step="any" aria-label="Quantity" @input="typedQuantity(item)" @keydown.enter="nextCell" /></td>
                             <td class="c-num"><input v-model="item.free_quantity" data-cell="free" type="number" min="0" step="any" aria-label="Free quantity" @keydown.enter="nextCell" /></td>
                             <td class="c-unit">{{ item.unit || '-' }}</td>
@@ -157,7 +162,7 @@ defineExpose({ focusSearch });
                         </tr>
                         <tr v-if="isOpen(item, index)" class="detail-row">
                             <td></td>
-                            <td colspan="10">
+                            <td colspan="11">
                                 <div class="details">
                                     <label>Sell price<input v-model="item.selling_price" type="number" min="0" step="any" /></label>
                                     <label>MRP<input v-model="item.mrp" type="number" min="0" step="any" /></label>
@@ -174,7 +179,7 @@ defineExpose({ focusSearch });
 
                     <tr v-if="!readonly" class="new-row">
                         <td class="c-no">{{ items.length + 1 }}</td>
-                        <td colspan="10">
+                        <td colspan="11">
                             <div class="finder">
                                 <input ref="searchInput" :value="search" placeholder="Type item name or scan barcode, then press Enter" aria-label="Add item: search by name, SKU or barcode" autocomplete="off" @input="onType" @keydown="onSearchKey" />
                                 <button type="button" class="new-product" @click="emit('new-product')">+ New product</button>
@@ -199,6 +204,7 @@ defineExpose({ focusSearch });
                     <tr>
                         <td></td>
                         <td>Total · {{ items.length }} {{ items.length === 1 ? 'item' : 'items' }}</td>
+                        <td></td>
                         <td class="c-num">{{ sum('quantity') }}</td>
                         <td class="c-num">{{ sum('free_quantity') }}</td>
                         <td colspan="4"></td>
@@ -218,7 +224,7 @@ defineExpose({ focusSearch });
 .grid-scroll{overflow-x:auto;padding-bottom:4px}
 /* leave room for the search results inside the scrolling area */
 .grid-scroll.open{padding-bottom:262px}
-table{width:100%;min-width:980px;border-collapse:collapse}
+table{width:100%;min-width:1070px;border-collapse:collapse}
 th{padding:8px;color:#5b6b84;background:#f6f8fc;border-bottom:1px solid #dfe6ef;font-size:11px;font-weight:800;text-align:left;text-transform:uppercase;white-space:nowrap}
 td{padding:6px 8px;border-bottom:1px solid #eef2f7;color:#27344c;font-size:13px;vertical-align:middle}
 input,select{width:100%;min-width:0;min-height:36px;padding:6px 8px;color:#17233b;background:#fff;border:1px solid #d8e0eb;border-radius:7px;font-size:13px}
@@ -227,6 +233,7 @@ input:focus,select:focus{border-color:#2457d6;outline:2px solid rgba(36,87,214,.
 .c-item{min-width:220px}
 .c-item strong{display:block;font-size:13px}
 .c-num{width:86px}
+.c-hsn{width:96px}.hsn-differs{display:block;margin-top:2px;color:#b45309;font-size:10px;font-weight:700;white-space:nowrap}
 .c-unit{width:56px;color:#667085;font-size:12px}
 .c-rate{width:130px}
 th.c-rate select{display:block;min-height:26px;margin-top:4px;padding:2px 4px;font-size:11px;font-weight:700;text-transform:none}

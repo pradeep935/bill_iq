@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from './InventoryApi';
@@ -522,7 +523,7 @@ onMounted(async () => {
                 <div v-if="filters.view_mode === 'summary'" class="expanded-list">
                     <section v-for="row in rows.filter((item) => expandedProducts[item.product_id])" :key="`expanded-${row.product_id}`" class="expanded-card">
                         <h3>{{ row.product_name }}</h3>
-                        <div v-if="!expandedDetails[row.product_id]" class="detail-empty">Loading breakdown...</div>
+                        <div v-if="!expandedDetails[row.product_id]" class="detail-empty"><AppLoadingState /></div>
                         <div v-else>
                             <div class="mini-row" v-for="(stock, index) in expandedDetails[row.product_id].warehouse_stock" :key="index">
                                 <span>{{ stock.branch }} / {{ stock.warehouse }}</span>

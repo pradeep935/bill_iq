@@ -1,4 +1,6 @@
 <script setup>
+import { closeSuggestions } from '../../Support/closeSuggestions.js';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
@@ -14,6 +16,7 @@ const returns = ref([]);
 const references = ref({ customers: [], branches: [], warehouses: [], payment_methods: [] });
 const invoiceSearch = ref('');
 const invoiceResults = ref([]);
+closeSuggestions('.return-search-results', () => { invoiceResults.value = []; });
 const selectedInvoice = ref(null);
 const invoiceItems = ref([]);
 const returnProductSearch = ref('');
@@ -508,7 +511,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut));
                   </div>
                 </td>
               </tr>
-              <tr v-if="!returns.length"><td colspan="7" class="empty return-empty">{{ loading ? 'Loading returns…' : 'No returns found.' }}</td></tr>
+              <tr v-if="!returns.length"><td colspan="7" class="empty return-empty"><AppLoadingState v-if="loading" /><template v-else>No returns found.</template></td></tr>
             </tbody>
           </table>
         </div>

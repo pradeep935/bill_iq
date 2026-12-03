@@ -36,7 +36,7 @@ class StockOutwardService
                 'ledger' => $filters['tab'] === 'ledger' ? $this->ledger($filters) : $this->emptyPage($filters),
             ],
             'permissions' => $this->permissions(),
-            'stock_rule' => 'Sale-linked dispatch is physical handling only. Posted sales invoices already deduct stock through stock_ledgers.transaction_type = sale, so Stock Outward never deducts those invoice quantities again.',
+            'stock_rule' => 'Stock is reduced when the bill is made. This list does not reduce it again.',
         ];
     }
 

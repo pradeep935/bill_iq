@@ -1,4 +1,6 @@
 <script setup>
+import PartyPicker from '../../Components/Common/PartyPicker.vue';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
@@ -66,7 +68,7 @@ const filteredWarehouses = computed(() => (props.references?.warehouses || []).f
 const qty = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 });
 const money = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const urlWithId = (template, id) => template?.replace('__ID__', id);
-const tabLabel = (tab) => ({ sale_dispatch: 'Sale Dispatch', manual_outward: 'Manual Outward', active: 'Active', expiring: 'Expiring', consumed: 'Consumed', released: 'Released', ledger: 'History' }[tab] || tab.replaceAll('_', ' '));
+const tabLabel = (tab) => ({ sale_dispatch: 'With bill', manual_outward: 'Without bill', active: 'Active', expiring: 'Expiring', consumed: 'Consumed', released: 'Released', ledger: 'History' }[tab] || tab.replaceAll('_', ' '));
 const rowActionId = (row) => `${row.row_type || activeTab.value}-${row.id}`;
 const toggleActionMenu = (row) => {
   const id = rowActionId(row);
@@ -84,70 +86,59 @@ const summaryCards = computed(() => reservedMode.value ? [
   { label: 'Consumed', value: props.summary?.consumed_reservations || 0, tab: 'consumed' },
   { label: 'Released', value: props.summary?.released_reservations || 0, tab: 'released' },
 ] : [
-  { label: 'Sale-Linked Dispatch', value: props.summary?.sale_linked_dispatch || 0, tab: 'sale_dispatch', status: '' },
-  { label: 'Manual Outward', value: props.summary?.manual_outward || 0, tab: 'manual_outward', status: '' },
-  { label: 'Ready / Draft', value: props.summary?.ready_for_dispatch || 0, tab: 'manual_outward', status: 'ready' },
-  { label: 'Pending Pick/Pack', value: props.summary?.pending_dispatch || 0, tab: 'manual_outward', status: 'pending' },
-  { label: 'Outward Posted', value: props.summary?.stock_posted_manual || 0, tab: 'manual_outward', status: 'dispatched' },
+  { label: 'Sent with a bill', value: props.summary?.sale_linked_dispatch || 0, tab: 'sale_dispatch', status: '' },
+  { label: 'Sent without a bill', value: props.summary?.manual_outward || 0, tab: 'manual_outward', status: '' },
   { label: 'Delivered', value: props.summary?.completed_dispatch || 0, tab: 'manual_outward', status: 'delivered' },
 ]);
 
-const dispatchColumns = [
-  { key: 'source_type', label: 'Type' },
-  { key: 'number', label: 'Document No' },
-  { key: 'reference_number', label: 'Reference' },
-  { key: 'customer_name', label: 'Customer' },
-  { key: 'branch_name', label: 'Branch' },
-  { key: 'warehouse_name', label: 'Warehouse' },
-  { key: 'total_lines', label: 'Total Items' },
-  { key: 'total_quantity', label: 'Total Quantity' },
-  { key: 'dispatch_status', label: 'Dispatch Status' },
-  { key: 'stock_status', label: 'Stock Status' },
-  { key: 'stock_policy', label: 'Inventory Rule' },
-  { key: 'date', label: 'Dispatch Date' },
-  { key: 'created_by_name', label: 'Created By' },
-];
-const reservedColumns = [
-  { key: 'reservation_number', label: 'Reservation No' },
-  { key: 'source_number', label: 'Order Number' },
-  { key: 'customer_name', label: 'Customer' },
-  { key: 'branch_name', label: 'Branch' },
-  { key: 'warehouse_name', label: 'Warehouse' },
-  { key: 'product_lines', label: 'Total Items' },
-  { key: 'reserved_quantity', label: 'Reserved Qty' },
-  { key: 'consumed_quantity', label: 'Consumed Qty' },
-  { key: 'released_quantity', label: 'Released Qty' },
-  { key: 'remaining_quantity', label: 'ATS Held Qty' },
-  { key: 'reserved_value', label: 'Reserved Value' },
-  { key: 'expiry', label: 'Expiry' },
-  { key: 'stock_effect', label: 'Stock Effect' },
-  { key: 'status', label: 'Status' },
-];
-const ledgerColumns = [
+// Only what is needed to find an entry; everything else is in Details, Print and Export.
+const date = (value) => String(value || '').replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1') || '-';
+const words = (value) => String(value || '-').replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase());
+// Branch and warehouse are the same on every line when there is only one of each.
+const places = computed(() => [
+  ...((props.references?.branches?.length || 0) > 1 ? [{ key: 'branch_name', label: 'Branch' }] : []),
+  ...((props.references?.warehouses?.length || 0) > 1 ? [{ key: 'warehouse_name', label: 'Warehouse' }] : []),
+]);
+const dispatchColumns = computed(() => [
+  { key: 'number', label: activeTab.value === 'manual_outward' ? 'Challan no.' : 'Bill no.' },
   { key: 'date', label: 'Date' },
-  { key: 'product_name', label: 'Product' },
-  { key: 'sku', label: 'SKU' },
+  { key: 'customer_name', label: 'Customer', wide: true },
+  ...places.value,
+  { key: 'total_lines', label: 'Items', num: true },
+  { key: 'total_quantity', label: 'Qty', num: true },
+  { key: 'dispatch_status', label: 'Status' },
+]);
+const reservedColumns = computed(() => [
+  { key: 'reservation_number', label: 'Reservation no.' },
+  { key: 'source_number', label: 'Order no.' },
+  { key: 'customer_name', label: 'Customer', wide: true },
+  ...places.value,
+  { key: 'reserved_quantity', label: 'Reserved', num: true },
+  { key: 'remaining_quantity', label: 'Still held', num: true },
+  { key: 'reserved_value', label: 'Value', num: true },
+  { key: 'expiry', label: 'Expiry' },
+  { key: 'status', label: 'Status' },
+]);
+const ledgerColumns = computed(() => [
+  { key: 'date', label: 'Date' },
+  { key: 'product_name', label: 'Product', wide: true },
   { key: 'batch_number', label: 'Batch' },
-  { key: 'branch_name', label: 'Branch' },
-  { key: 'warehouse_name', label: 'Warehouse' },
-  { key: 'quantity_out', label: 'Qty Out' },
-  { key: 'transaction_type', label: 'Movement' },
+  ...places.value,
+  { key: 'quantity_out', label: 'Qty out', num: true },
+  { key: 'transaction_type', label: 'Why' },
   { key: 'reference_number', label: 'Reference' },
-  { key: 'created_by_name', label: 'Created By' },
-];
+]);
 const reservationLedgerColumns = [
   { key: 'date', label: 'Date' },
-  { key: 'reservation_number', label: 'Reservation No' },
-  { key: 'product_name', label: 'Product' },
-  { key: 'batch_number', label: 'Batch' },
-  { key: 'warehouse_name', label: 'Warehouse' },
+  { key: 'reservation_number', label: 'Reservation no.' },
+  { key: 'product_name', label: 'Product', wide: true },
   { key: 'action', label: 'Action' },
-  { key: 'quantity', label: 'Quantity' },
-  { key: 'new_remaining', label: 'Remaining Qty' },
+  { key: 'quantity', label: 'Quantity', num: true },
+  { key: 'new_remaining', label: 'Still held', num: true },
   { key: 'reference', label: 'Reference' },
   { key: 'performed_by', label: 'User' },
 ];
-const tableColumns = computed(() => activeTab.value === 'ledger' ? (reservedMode.value ? reservationLedgerColumns : ledgerColumns) : (reservedMode.value || activeTab.value === 'reserved' ? reservedColumns : dispatchColumns));
+const tableColumns = computed(() => activeTab.value === 'ledger' ? (reservedMode.value ? reservationLedgerColumns : ledgerColumns.value) : (reservedMode.value || activeTab.value === 'reserved' ? reservedColumns.value : dispatchColumns.value));
 
 const params = (extra = {}) => Object.fromEntries(Object.entries({ ...filterForm, ...extra }).filter(([, value]) => value !== '' && value !== null && value !== undefined));
 const navigate = (extra = {}, preserveScroll = true) => {
@@ -258,19 +249,19 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
   <Layout :page="page" :title="title">
     <template #topbar-title>
       <div class="bill-page-title">
-        <span>{{ reservedMode ? 'STOCK ALLOCATION' : 'WAREHOUSE DISPATCH' }}</span>
+        <span>{{ reservedMode ? 'STOCK ALLOCATION' : 'GOODS OUT' }}</span>
         <h1>{{ title }}</h1>
-        <p>{{ reservedMode ? 'Allocate stock to orders and customers while keeping physical inventory unchanged until a ledger transaction is posted.' : 'Physical stock movement tracking for invoice dispatch and manual outward without duplicate inventory deduction.' }}</p>
+        <p>{{ reservedMode ? 'Allocate stock to orders and customers while keeping physical inventory unchanged until a ledger transaction is posted.' : 'Goods sent to customers, with a bill or without one.' }}</p>
       </div>
     </template>
 
     <div class="dispatch-page">
       <ActionToolbar>
         <button v-if="reservedMode" type="button" title="Stock is reserved when a sales order is approved" @click="createReservation">New Sales Order</button>
-        <button v-else type="button" title="Send goods without a bill (sample, gift, self use) using a Delivery Challan" @click="createOutward">+ New Outward Entry</button>
+        <button v-else type="button" title="Send goods without a bill (sample, gift, self use) using a Delivery Challan" @click="createOutward">+ Send without bill</button>
         <button type="button" :title="reservedMode ? 'Print reserved stock report' : 'Print selected dispatch report'" @click="printDocument(reservedMode ? 'reservation' : 'dispatch')">Print</button>
         <button type="button" :title="reservedMode ? 'Export reservation data' : 'Export dispatch data'" :disabled="!permissions.export" @click="exportCsv">Export</button>
-        <button type="button" :title="reservedMode ? 'Refresh reservations' : 'Refresh dispatch queue'" :disabled="loading" @click="refresh">{{ loading ? 'Refreshing...' : 'Refresh' }}</button>
+        <button type="button" :title="reservedMode ? 'Refresh reservations' : 'Refresh dispatch queue'" :disabled="loading" @click="refresh">Refresh</button>
       </ActionToolbar>
 
       <SummaryCards :cards="summaryCards" @select="(card) => switchTab(card.tab, card)" />
@@ -281,7 +272,7 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
         <label><span>Date To</span><input v-model="filterForm.date_to" type="date" /></label>
         <label><span>Branch</span><select v-model="filterForm.branch_id"><option value="">All branches</option><option v-for="branch in references.branches" :key="branch.id" :value="branch.id">{{ branch.name }}</option></select></label>
         <label><span>Warehouse</span><select v-model="filterForm.warehouse_id"><option value="">All warehouses</option><option v-for="warehouse in filteredWarehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.name }}</option></select></label>
-        <label><span>Customer</span><select v-model="filterForm.customer_id"><option value="">All customers</option><option v-for="customer in references.customers || []" :key="customer.id" :value="customer.id">{{ customer.customer_name }}</option></select></label>
+        <div class="picker-field"><PartyPicker v-model="filterForm.customer_id" :parties="references.customers || []" label="Customer" empty-label="All customers" /></div>
         <label v-if="!reservedMode"><span>Sales Invoice</span><input v-model="filterForm.sales_invoice" placeholder="Invoice number" /></label>
         <label v-if="!reservedMode"><span>Order Number</span><input v-model="filterForm.order_number" placeholder="Order number" /></label>
         <label><span>{{ reservedMode ? 'Reservation Status' : 'Dispatch Status' }}</span><select v-model="filterForm.status"><option value="">All statuses</option><option v-for="status in references.statuses || []" :key="status" :value="status">{{ status }}</option></select></label>
@@ -294,14 +285,15 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
 
       <section class="bill-ui-card">
         <div class="bill-ui-card-head">
-          <div><span>{{ reservedMode ? 'ALLOCATIONS' : 'QUEUE' }}</span><h2>{{ reservedMode ? 'Reservation Register' : 'Dispatch Queue' }}</h2></div>
+          <div><span>{{ reservedMode ? 'ALLOCATIONS' : 'LIST' }}</span><h2>{{ reservedMode ? 'Reservation Register' : 'Goods Sent' }}</h2></div>
           <div class="dispatch-tabs">
             <button v-for="tab in tabs" :key="tab" type="button" :class="{ active: activeTab === tab }" :title="`Show ${tabLabel(tab)}`" @click="switchTab(tab)">{{ tabLabel(tab) }}</button>
           </div>
         </div>
         <p v-if="message" class="dispatch-message">{{ message }}</p>
         <p class="dispatch-rule">{{ stock_rule }}</p>
-        <DispatchTable :columns="tableColumns" :rows="currentRows" :empty-text="reservedMode ? 'No reserved stock records found for the selected filters.' : 'No dispatch records found for the selected filters.'" @open="openDrawer">
+        <AppLoadingState v-if="loading" />
+        <DispatchTable v-else :columns="tableColumns" :rows="currentRows" :empty-text="reservedMode ? 'No reserved stock records found for the selected filters.' : 'No dispatch records found for the selected filters.'" @open="openDrawer">
           <template #cell-total_quantity="{ value }">{{ qty(value) }}</template>
           <template #cell-reserved_quantity="{ value }">{{ qty(value) }}</template>
           <template #cell-consumed_quantity="{ value }">{{ qty(value) }}</template>
@@ -311,13 +303,17 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
           <template #cell-new_remaining="{ value }">{{ qty(value) }}</template>
           <template #cell-reserved_value="{ value }">Rs. {{ money(value) }}</template>
           <template #cell-quantity_out="{ value }">{{ qty(value) }}</template>
+          <template #cell-date="{ value }">{{ date(value) }}</template>
+          <template #cell-expiry="{ value }">{{ value ? date(value) : '-' }}</template>
+          <template #cell-transaction_type="{ value }">{{ words(value) }}</template>
+          <template #cell-number="{ row, value }"><button type="button" class="dispatch-number" @click.stop="openDrawer(row)">{{ value }}</button></template>
           <template #cell-dispatch_status="{ value }"><StatusBadge :status="value" /></template>
           <template #cell-stock_status="{ value }"><StatusBadge :status="value" /></template>
           <template #cell-status="{ value }"><StatusBadge :status="value" /></template>
           <template #actions="{ row }">
             <div class="row-actions">
-              <RowActionMenu :open="openActionMenuId === rowActionId(row)" :show-view="false" more-label="Actions" more-title="Stock operation actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu">
-                <button v-if="!reservedMode" type="button" title="Open dispatch details" @click="openDrawer(row); closeActionMenu()">Details</button>
+              <button v-if="!reservedMode && activeTab !== 'ledger'" type="button" title="Open dispatch details" @click="openDrawer(row)">Details</button>
+              <RowActionMenu v-if="reservedMode ? ['active','expiring'].includes(activeTab) : activeTab !== 'ledger' && row.row_type === 'challan' && !['delivered','cancelled'].includes(row.dispatch_status)" :open="openActionMenuId === rowActionId(row)" :show-view="false" more-label="More" more-title="Stock operation actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu">
                 <button v-if="reservedMode && ['active','expiring'].includes(activeTab)" type="button" title="Extend reservation expiry" @click="extendReservation(row); closeActionMenu()">Extend</button>
                 <button v-if="reservedMode && ['active','expiring'].includes(activeTab)" type="button" title="Release reservation" @click="releaseReservation(row); closeActionMenu()">Release</button>
                 <button v-if="!reservedMode && row.row_type === 'challan' && ['draft','ready','ready_to_pick','pending'].includes(row.dispatch_status)" type="button" title="Start picking" @click="postWorkflow(row, 'pick', 'Picking started.'); closeActionMenu()">Pick</button>
@@ -337,5 +333,5 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
 </template>
 
 <style scoped>
-.dispatch-page{padding:4px 0 28px}.dispatch-tabs,.row-actions{display:flex;flex-wrap:wrap;gap:8px}.dispatch-tabs{margin-bottom:12px}.dispatch-tabs button,.row-actions button{padding:7px 14px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}.dispatch-tabs button.active{color:#fff;background:#142139;border-color:#142139}.row-actions .danger{color:#d23f49;background:#fff3f4;border-color:#ffd6da}.dispatch-message{margin:0 0 10px;padding:10px;border:1px solid #cfe3ff;border-radius:8px;background:#eef6ff;color:#1d4f8f;font-size:12px;font-weight:850}.dispatch-rule{margin:0 0 12px;padding:10px;border:1px solid #e5eaf2;border-radius:8px;background:#f8fafc;color:#536174;font-size:12px;font-weight:750}.dispatch-pagination{justify-content:flex-end;margin-top:12px}.outward-history{margin-top:14px}@media(max-width:720px){.row-actions{flex-direction:column;align-items:stretch}.row-actions button{width:100%}}
+@media(max-width:720px){.bill-ui-card-head{flex-direction:column;align-items:stretch;gap:10px}.dispatch-tabs{flex-wrap:nowrap;overflow-x:auto}.dispatch-tabs button{flex:1 0 auto}}.dispatch-page{padding:4px 0 28px}.dispatch-tabs,.row-actions{display:flex;flex-wrap:wrap;gap:8px}.dispatch-tabs{margin-bottom:12px}.dispatch-tabs button,.row-actions button{padding:7px 14px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}.dispatch-tabs button.active{color:#fff;background:#142139;border-color:#142139}.row-actions .danger{color:#d23f49;background:#fff3f4;border-color:#ffd6da}.dispatch-message{margin:0 0 10px;padding:10px;border:1px solid #cfe3ff;border-radius:8px;background:#eef6ff;color:#1d4f8f;font-size:12px;font-weight:850}.dispatch-rule{margin:0 0 12px;padding:10px;border:1px solid #e5eaf2;border-radius:8px;background:#f8fafc;color:#536174;font-size:12px;font-weight:750}.dispatch-pagination{justify-content:flex-end;margin-top:12px}.outward-history{margin-top:14px}.dispatch-number{min-height:0;padding:0;color:#2457d6;background:none;border:0;font-size:13px;font-weight:800;cursor:pointer}.row-actions{justify-content:flex-end;flex-wrap:nowrap}
 </style>

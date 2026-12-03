@@ -337,7 +337,7 @@ export const buttonGuides = {
     ]]],
     'inventory-outward': [
         ['Top', [
-            ['+ New Outward Entry', 'Opens the delivery challan screen.', 'To send goods without a bill.'],
+            ['+ Send without bill', 'Opens the delivery challan screen.', 'To send goods without a bill.'],
             ['Print / Export', 'Prints or downloads the list.', ''],
             ['Tabs', 'Dispatch of billed goods, manual outward and history.', ''],
             refresh, clear,
@@ -783,7 +783,7 @@ buttonGuides['inventory-warehouses'] = buttonGuides.masters;
 buttonGuides.employees = buttonGuides.payroll;
 
 buttonGuides.products = [['Small quantity rates', [['+ Add packing rate', 'In the product’s pricing part: sets a rate for quantities up to a limit.', 'When small packets cost more per unit than bulk.']]], ...(buttonGuides.products || [])];
-buttonGuides.pos = [['Packets and loose goods', [['+ Item detail', 'Writes size or packing for that line; it prints under the item name.', 'When the customer needs it on the bill.'], ['Packet buttons', 'Sets that quantity and its rate.', 'On products with packing rates.'], ['Or in g / ml', 'Type grams or millilitres; it becomes KG or litres.', 'For any other quantity.']]], ...(buttonGuides.pos || [])];
+buttonGuides.pos = [['Packets and loose goods', [['Customer box', 'Type part of the name, the mobile number or GSTIN and pick from the list.', 'To choose an old customer quickly.'], ['Remarks', 'A note for the whole bill. It is saved with the bill and seen when you edit it; it is not printed.', 'Delivery day, who collected, and so on.'], ['Scan with camera', 'Opens the camera of the phone or computer; each barcode shown to it is added to the bill. Press Done when finished.', 'When there is no barcode gun. Allow the camera when the browser asks.'], ['+ Item detail', 'Writes size or packing for that line; it prints under the item name.', 'When the customer needs it on the bill.'], ['Packet buttons', 'Sets that quantity and its rate.', 'On products with packing rates.'], ['Or in g / ml', 'Type grams or millilitres; it becomes KG or litres.', 'For any other quantity.']]], ...(buttonGuides.pos || [])];
 
 // Parts that work the same way on many screens: entry forms that open on demand, and folded filters.
 const entryForm = ['Opening a form', [['+ New … button', 'Opens the entry form; the screen first shows the list. “Close” hides the form again.', 'To add a new record.']]];

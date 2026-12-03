@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import PurchaseApi from './PurchaseApi';
@@ -226,17 +227,13 @@ onMounted(async () => { await loadReferences(); await loadSuppliers(); if (new U
                 <div class="bq-chips">
                     <button v-for="option in statusFilters" :key="option.value" type="button" :class="{ active: status === option.value }" :aria-pressed="status === option.value" @click="status = option.value">{{ option.value ? option.label : 'All suppliers' }}</button>
                 </div>
-                <div class="table-wrapper" :class="{ 'is-refreshing': loading }">
+                <div class="table-wrapper" :class="{ 'is-reloading': loading }">
                     <table class="bq-table">
                         <thead>
                             <tr><th>Supplier</th><th>Mobile</th><th>GSTIN</th><th>City</th><th class="num">Opening balance</th><th>Status</th><th></th></tr>
                         </thead>
                         <tbody :class="{ 'is-loading': loading }">
-                            <template v-if="loading">
-                                <tr v-for="index in 4" :key="`supplier-loading-${index}`" class="loading-row">
-                                    <td v-for="cell in 7" :key="cell"><span class="skeleton-line" :class="`w-${(cell % 4) + 1}`"></span></td>
-                                </tr>
-                            </template>
+                            <tr v-if="loading" class="loading-row"><td colspan="7"><AppLoadingState /></td></tr>
                             <tr v-for="supplier in suppliers" :key="supplier.id">
                                 <td data-label="Supplier" class="bq-name"><button v-if="!supplier.deleted_at" type="button" class="bq-link" @click="editSupplier(supplier)">{{ supplier.supplier_name }}</button><template v-else>{{ supplier.supplier_name }}</template><small>{{ supplier.supplier_code }}</small></td>
                                 <td data-label="Mobile">{{ supplier.mobile || '—' }}</td>
@@ -307,11 +304,6 @@ td { padding: 12px 10px; color: #27344c; border-bottom: 1px solid #edf1f5; white
 .error-box { display: grid; gap: 4px; margin-top: 12px; padding: 10px; color: #96333a; background: #fff3f4; border: 1px solid #ffd4d8; border-radius: 8px; font-size: 11px; }
 .is-loading tr:not(.loading-row) { opacity: .38; }
 .loading-row td { padding: 14px 10px; }
-.skeleton-line { display: block; width: 100%; height: 12px; border-radius: 999px; background: linear-gradient(90deg, #eef3fb 25%, #f8fbff 38%, #eef3fb 63%); background-size: 240% 100%; animation: shimmer 1.05s ease-in-out infinite; }
-.skeleton-line.w-1 { width: 46%; }
-.skeleton-line.w-2 { width: 64%; }
-.skeleton-line.w-3 { width: 78%; }
-.skeleton-line.w-4 { width: 92%; }
 @keyframes shimmer { 0% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
 .drawer-backdrop { position: fixed; z-index: 950; inset: 0; display: flex; justify-content: flex-end; background: rgba(15, 23, 42, .38); }
 .drawer-panel { width: min(980px, calc(100vw - 28px)); height: 100vh; overflow: auto; padding: 18px; background: #fff; border-left: 1px solid #dfe6ef; box-shadow: -24px 0 70px rgba(15, 23, 42, .2); }

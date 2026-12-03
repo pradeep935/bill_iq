@@ -51,7 +51,8 @@ class OrderManagementService
     {
         return $this->productQuery()->where(function (Builder $query) use ($q) {
             $query->where('name', 'like', '%' . $q . '%')->orWhere('sku', 'like', '%' . $q . '%')->orWhere('primary_barcode', $q)->orWhere('barcode', $q)->orWhereHas('barcodes', fn (Builder $b) => $b->where('barcode', $q));
-        })->limit(30)->get();
+            \App\Support\ProductSearch::orWords($query, $q);
+        })->tap(fn ($query) => \App\Support\ProductSearch::order($query, $q))->limit(\App\Support\ProductSearch::LIMIT)->get();
     }
 
     public function quotations(array $filters)

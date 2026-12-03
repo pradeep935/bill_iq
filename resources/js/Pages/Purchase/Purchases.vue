@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
@@ -384,6 +385,8 @@ const addProduct = (product) => {
         quantity: suggestedPurchaseQty(product),
         unit: product.unit || '',
         pack: product.pack || null,
+        hsn_code: product.hsn_code || '',
+        product_hsn: product.hsn_code || '',
         pack_qty: '',
         pack_rate: '',
         tax_inclusive: ratesIncludeTax.value,
@@ -745,15 +748,11 @@ onMounted(async () => {
                     <label class="filter-field">To<input v-model="filters.date_to" type="date" @change="loadPurchases(1)" /></label>
                     <div class="bq-filter-actions"><button type="button" class="ghost-action" @click="clearFilters">Clear</button></div>
                 </div>
-                <div class="table-wrapper" :class="{ 'is-refreshing': loading }">
+                <div class="table-wrapper" :class="{ 'is-reloading': loading }">
                     <table class="bq-table">
                         <thead><tr><th>Voucher</th><th>Date</th><th>Supplier</th><th v-if="showLocation">Branch</th><th v-if="showLocation">Warehouse</th><th class="num">Amount</th><th class="num">Due</th><th>Status</th><th v-if="showCreatedBy">Created By</th><th></th></tr></thead>
                         <tbody :class="{ 'is-loading': loading }">
-                            <template v-if="loading">
-                                <tr v-for="index in 4" :key="`purchase-loading-${index}`" class="loading-row">
-                                    <td v-for="cell in columnCount" :key="cell"><span class="skeleton-line" :class="`w-${(cell % 4) + 1}`"></span></td>
-                                </tr>
-                            </template>
+                            <tr v-if="loading" class="loading-row"><td :colspan="columnCount"><AppLoadingState /></td></tr>
                             <tr v-for="purchase in purchases" :key="purchase.id">
                                 <td data-label="Voucher"><button type="button" class="bq-link" @click="viewPurchase(purchase)">{{ purchase.voucher_number }}</button></td>
                                 <td data-label="Date">{{ formatDate(purchase.purchase_date) }}</td>

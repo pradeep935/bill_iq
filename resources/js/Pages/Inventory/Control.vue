@@ -1,4 +1,5 @@
 <script setup>
+import ProductPicker from '../../Components/Common/ProductPicker.vue';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from './InventoryApi';
@@ -1180,7 +1181,7 @@ onMounted(load);
                 </div>
                 <div class="line-head adjustment-head"><span>Product</span><span>Current / Source</span><span>Adjustment Type</span><span>Quantity</span><span>Result</span><span>Cost</span><span>Location</span><span>Condition</span><span>Remove</span></div>
                 <div v-for="(item, i) in adjustment.items" :key="i" class="line-grid adjustment-row">
-                    <label class="line-field product-field"><span>Product</span><select v-model="item.product_id" @change="refreshLineStock(item)"><option value="">Select Product</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }} - {{ p.sku }}</option></select></label>
+                    <div class="line-field product-field picker-field"><ProductPicker v-model="item.product_id" :products="refs.products" label="Product" hide-label @selected="refreshLineStock(item)" /></div>
                     <label v-if="!isConditionTransferLine(item)" class="line-field"><span>Current Stock</span><input :value="item.product_id ? qty(item.current_stock) : ''" disabled placeholder="Current Stock" /></label>
                     <label v-else class="line-field"><span>Source Qty</span><input :value="item.product_id ? qty(lineSourceQty(item)) : ''" disabled placeholder="Source Qty" /></label>
                     <label class="line-field"><span>Adjustment Type</span><select v-model="item.direction" @change="onLineDirectionChange(item)"><option v-for="option in movementOptions" :key="option.value" :value="option.value">{{ adjustmentTypeLabel(option.value) }}</option></select></label>

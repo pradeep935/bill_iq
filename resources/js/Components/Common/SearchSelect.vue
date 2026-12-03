@@ -43,6 +43,7 @@
           <small v-if="optionSubtext(option)">{{ optionSubtext(option) }}</small>
         </button>
         <div v-if="!filteredOptions.length" class="search-select-empty">No results found</div>
+        <div v-if="matches.length > filteredOptions.length" class="search-select-empty">{{ matches.length - filteredOptions.length }} more: type to narrow.</div>
       </div>
     </div>
 
@@ -72,6 +73,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:modelValue', 'selected']);
+defineExpose({ focus: () => inputRef.value?.focus() });
 
 const root = ref(null);
 const inputRef = ref(null);
@@ -87,16 +89,18 @@ const optionSubtext = (option = {}) => props.optionSubtextKey ? (option?.[props.
 
 const selectedOption = computed(() => props.options.find((option) => String(optionValue(option)) === String(props.modelValue)) || null);
 const placeholderText = computed(() => props.disabled ? props.selectPlaceholder : (props.placeholder || props.selectPlaceholder));
-const filteredOptions = computed(() => {
+// A very long list is not drawn at once; typing finds the rest.
+const filteredOptions = computed(() => matches.value.slice(0, 100));
+const matches = computed(() => {
   const term = search.value.trim().toLowerCase();
   if (!term || selectedOption.value?.[props.optionLabelKey] === search.value) return props.options;
 
+  // Words may be apart: "joshi vineeta" finds "Smt Vineeta Joshi".
+  const words = term.split(/\s+/);
   return props.options.filter((option) => {
-    const label = String(optionLabel(option)).toLowerCase();
-    const subtext = String(optionSubtext(option)).toLowerCase();
-    const value = String(optionValue(option)).toLowerCase();
+    const text = `${optionLabel(option)} ${optionSubtext(option)}`.toLowerCase();
 
-    return label.includes(term) || subtext.includes(term) || value.includes(term);
+    return words.every((word) => text.includes(word)) || String(optionValue(option)).toLowerCase() === term;
   });
 });
 const activeOptionId = computed(() => activeIndex.value >= 0 ? `${listboxId}-option-${activeIndex.value}` : undefined);
@@ -112,6 +116,8 @@ const openList = () => {
   if (props.disabled) return;
   open.value = true;
   activeIndex.value = filteredOptions.value.findIndex((option) => isSelected(option));
+  // The chosen name is selected, so that typing starts a new search.
+  if (selectedOption.value) nextTick(() => inputRef.value?.select());
 };
 
 const closeList = () => {

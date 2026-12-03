@@ -1,4 +1,6 @@
 <script setup>
+import PartyPicker from '../../Components/Common/PartyPicker.vue';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate, formatDateField } from '../../Support/dateFormat.js';
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
@@ -84,14 +86,14 @@ onMounted(async () => { await loadRefs(); await load(); });
             <section class="tabs"><button :class="{active:tab==='account'}" @click="changeTab('account')">Account Ledger</button><button :class="{active:tab==='customer'}" @click="changeTab('customer')">Customer Ledger</button><button :class="{active:tab==='supplier'}" @click="changeTab('supplier')">Supplier Ledger</button><button :class="{active:tab==='cashbank'}" @click="changeTab('cashbank')">Cash / Bank Book</button><button :class="{active:tab==='customer_outstanding'}" @click="changeTab('customer_outstanding')">Customer Outstanding</button><button :class="{active:tab==='supplier_outstanding'}" @click="changeTab('supplier_outstanding')">Supplier Outstanding</button></section>
             <section class="panel"><div class="form-grid">
                 <label v-if="['account','cashbank'].includes(tab)">{{ tab === 'cashbank' ? 'Cash/Bank Account' : 'Account' }}<select v-model="filters.account_id"><option value="">{{ tab === 'cashbank' ? 'Select cash/bank account' : 'All accounts' }}</option><option v-for="a in (tab === 'cashbank' ? refs.cash_bank_accounts : refs.accounts)" :key="a.id" :value="a.id">{{ a.account_name }}</option></select></label>
-                <label v-if="['customer','customer_outstanding'].includes(tab)">Customer<select v-model="filters.customer_id"><option value="">{{ outstanding ? 'All customers' : 'Select customer' }}</option><option v-for="c in refs.customers" :key="c.id" :value="c.id">{{ c.customer_name }}</option></select></label>
-                <label v-if="['supplier','supplier_outstanding'].includes(tab)">Supplier<select v-model="filters.supplier_id"><option value="">{{ outstanding ? 'All suppliers' : 'Select supplier' }}</option><option v-for="s in refs.suppliers" :key="s.id" :value="s.id">{{ s.supplier_name || s.name }}</option></select></label>
+                <PartyPicker v-if="['customer','customer_outstanding'].includes(tab)" :key="`Customer-${outstanding}`" v-model="filters.customer_id" :parties="refs.customers || []" label="Customer" :empty-label="outstanding ? 'All customers' : ''" />
+                <PartyPicker v-if="['supplier','supplier_outstanding'].includes(tab)" :key="`Supplier-${outstanding}`" v-model="filters.supplier_id" :parties="refs.suppliers || []" label="Supplier" :empty-label="outstanding ? 'All suppliers' : ''" />
                 <label>Branch<select v-model="filters.branch_id"><option value="">All branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
                 <label v-if="!outstanding">Date From<input v-model="filters.date_from" type="date" /></label>
                 <label v-if="!outstanding">Date To<input v-model="filters.date_to" type="date" /></label>
                 <button @click="load">Apply</button>
             </div></section>
-            <p v-if="loading" role="status">Loading…</p>
+            <AppLoadingState v-if="loading" />
             <p v-else-if="loadError" role="alert">{{ loadError }}</p>
             <p v-else-if="!rows.length" role="status">{{ emptyPrompt || 'No entries found for these filters.' }}</p>
             <div v-if="tab === 'cashbank' && rows.length" class="cashbook-navigation"><span>{{ rows.length }} entries · Oldest first. Scroll inside the table to see later transactions.</span><button type="button" @click="showLatestEntries">Latest entries ↓</button></div>

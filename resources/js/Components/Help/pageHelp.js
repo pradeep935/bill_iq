@@ -147,8 +147,8 @@ export const pageHelp = {
         notes: ['“To collect” is the account balance (opening balance and adjustments included). Payment Reminders lists only unpaid bills, so its total can be smaller.'],
     }),
     'inventory-outward': h('Goods going out: dispatch of billed goods and entries without a bill.', {
-        tabs: [['Sale Dispatch', 'Packing and delivery of billed goods; stock is not reduced again'], ['Manual Outward', 'Goods sent without a bill'], ['History', 'Past stock entries']],
-        steps: ['To send goods without a bill, click “+ New Outward Entry”.', 'Select the party, date, warehouse and reason (Free sample / Gift / Self use).', 'Add the items and quantities, then click “Save & Reduce Stock”.'],
+        tabs: [['With bill', 'Packing and delivery of billed goods; stock is not reduced again'], ['Without bill', 'Goods sent without a bill'], ['History', 'Past stock entries']],
+        steps: ['To send goods without a bill, click “+ Send without bill”.', 'Select the party, date, warehouse and reason (Free sample / Gift / Self use).', 'Add the items and quantities, then click “Save & Reduce Stock”.'],
         notes: ['Do not enter goods here if a sales bill already exists for them; the app warns you.', 'To bill goods sent from here, use Sales Orders & Challans > Challans > “Create Bill”.', 'For self use, create a customer named “Self Use” and choose the reason “Self use”.'],
     }),
     'inventory-reserved': h('Stock held back for orders.', {

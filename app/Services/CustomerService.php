@@ -231,7 +231,9 @@ class CustomerService
                     ->orWhere('email', 'like', $like)
                     ->orWhere('gstin', 'like', $like);
             })
-            ->limit(20)
+            ->orderByRaw('CASE WHEN customer_name LIKE ? THEN 0 ELSE 1 END', [trim($search) . '%'])
+            ->orderBy('customer_name')
+            ->limit(\App\Support\ProductSearch::LIMIT)
             ->get()
             ->map(fn (Customer $customer) => $this->present($customer));
     }
@@ -576,24 +578,33 @@ class CustomerService
         return $data;
     }
 
+    // Names the customer who has the number, and says where to find it.
+    public static function mobileTakenMessage(Customer $owner): string
+    {
+        $where = $owner->trashed() ? 'It is deleted: see the “Deleted” list to restore it.'
+            : ($owner->status === 'active' ? 'Search this number in Customers.' : 'It is not active: see the “Blocked” list in Customers.');
+
+        return "This mobile number already belongs to {$owner->customer_name}. {$where}";
+    }
+
     private function validateDuplicatePolicy(int $businessId, array $data, ?int $ignoreId = null): void
     {
         if (!empty($data['normalized_mobile'])) {
-            $exists = Customer::withTrashed()
+            $owner = Customer::withTrashed()
                 ->where('business_id', $businessId)
                 ->where('normalized_mobile', $data['normalized_mobile'])
                 ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-                ->exists();
+                ->first();
 
-            if ($exists) {
-                throw ValidationException::withMessages(['mobile' => 'Another customer already uses this mobile number.']);
+            if ($owner) {
+                throw ValidationException::withMessages(['mobile' => self::mobileTakenMessage($owner)]);
             }
         }
 
         if (!empty($data['gstin'])) {
-            $exists = Customer::withTrashed()->where('business_id', $businessId)->where('gstin', $data['gstin'])->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))->exists();
-            if ($exists) {
-                throw ValidationException::withMessages(['gstin' => 'Another customer already uses this GSTIN.']);
+            $owner = Customer::withTrashed()->where('business_id', $businessId)->where('gstin', $data['gstin'])->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))->first();
+            if ($owner) {
+                throw ValidationException::withMessages(['gstin' => "This GSTIN already belongs to {$owner->customer_name}. Search it in Customers (also see the Deleted and Blocked lists)."]);
             }
         }
     }

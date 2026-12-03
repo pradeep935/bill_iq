@@ -36,7 +36,7 @@
                   </div>
                 </td>
               </tr>
-              <tr v-if="!filtered.length"><td colspan="7" class="empty">{{ loading ? 'Loading…' : (rows.length ? 'No customer matches.' : 'No pending payments. 🎉') }}</td></tr>
+              <tr v-if="!filtered.length"><td colspan="7" class="empty"><AppLoadingState v-if="loading" /><template v-else>{{ rows.length ? 'No customer matches.' : 'No pending payments. 🎉' }}</template></td></tr>
             </tbody>
           </table>
         </div>
@@ -46,6 +46,7 @@
 </template>
 
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 import Layout from '../Layout.vue';

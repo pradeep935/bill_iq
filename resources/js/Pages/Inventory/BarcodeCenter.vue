@@ -1,4 +1,5 @@
 <script setup>
+import ProductPicker from '../../Components/Common/ProductPicker.vue';
 import FilterFold from '../../Components/Common/FilterFold.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -160,7 +161,7 @@ onMounted(async () => { await loadRefs(); await load(); });
             <template #filters>
                 <BarcodeScannerInput placeholder="Scan barcode, serial or IMEI" @scan="scan" />
                 <input aria-label="Search" v-model="filters.search" placeholder="Search product, SKU or barcode" />
-                <FilterFold :values="filters"><select aria-label="Product" v-model="filters.product_id"><option value="">All Products</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+                <FilterFold :values="filters"><ProductPicker v-model="filters.product_id" :products="refs.products" label="Product" empty-label="All Products" hide-label />
                 <select aria-label="Category" v-model="filters.category_id"><option value="">All Categories</option><option v-for="c in refs.categories" :key="c.id" :value="c.id">{{ c.name }}</option></select>
                 <select aria-label="Brand" v-model="filters.brand_id"><option value="">All Brands</option><option v-for="b in refs.brands" :key="b.id" :value="b.id">{{ b.name }}</option></select>
                 <select aria-label="Type" v-model="filters.barcode_type"><option value="">All Types</option><option v-for="t in refs.types" :key="t">{{ t }}</option></select>
@@ -180,7 +181,7 @@ onMounted(async () => { await loadRefs(); await load(); });
         </InventoryModuleScaffold>
 
         <InventoryModal v-if="modal === 'assign'" title="Assign Barcode" :subtitle="selectedProduct.name" :errors="errors" @close="modal = null">
-            <div class="form-grid"><label class="bq-field"><span>Product</span><select v-model="form.product_id"><option value="">Product</option><option v-for="p in refs.products" :key="p.id" :value="p.id">{{ p.name }}</option></select></label><label class="bq-field"><span>Barcode value</span><input v-model="form.barcode" placeholder="Barcode value" /></label><label class="bq-field"><span>Format</span><select v-model="form.format"><option v-for="f in refs.formats" :key="f">{{ f }}</option></select></label><label class="bq-field"><span>Barcode type</span><select v-model="form.barcode_type"><option v-for="t in refs.types" :key="t">{{ t }}</option></select></label><label><input v-model="form.is_primary" type="checkbox" /> Primary</label><label><input v-model="form.is_active" type="checkbox" /> Active</label></div>
+            <div class="form-grid"><div class="bq-field picker-field"><ProductPicker v-model="form.product_id" :products="refs.products" label="Product" /></div><label class="bq-field"><span>Barcode value</span><input v-model="form.barcode" placeholder="Barcode value" /></label><label class="bq-field"><span>Format</span><select v-model="form.format"><option v-for="f in refs.formats" :key="f">{{ f }}</option></select></label><label class="bq-field"><span>Barcode type</span><select v-model="form.barcode_type"><option v-for="t in refs.types" :key="t">{{ t }}</option></select></label><label><input v-model="form.is_primary" type="checkbox" /> Primary</label><label><input v-model="form.is_active" type="checkbox" /> Active</label></div>
             <BarcodePreview :title="selectedProduct.name" :subtitle="selectedProduct.sku" :value="form.barcode" :size="packSize(selectedProduct.name)" :mrp="selectedProduct.mrp" :price="priceWithTax(selectedProduct)" />
             <footer class="modal-actions"><button @click="modal = null">Cancel</button><button class="primary" :disabled="saving" @click="saveBarcode">Save</button></footer>
         </InventoryModal>

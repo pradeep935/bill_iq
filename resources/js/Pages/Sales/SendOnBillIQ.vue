@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { onMounted, ref } from 'vue';
 import axios from 'axios';
 
@@ -47,7 +48,7 @@ onMounted(load);
             <p class="sb-help">The buyer receives this bill in “Supplier Bills” and can add it to their purchases.</p>
             <p v-if="notice" class="sb-note ok" role="status">{{ notice }}</p>
             <p v-if="error" class="sb-note bad" role="alert">{{ error }}</p>
-            <p v-if="loading" class="sb-help">Loading…</p>
+            <AppLoadingState v-if="loading" />
             <p v-else-if="!businesses.length && !error" class="sb-help">No connected business yet. <a href="/app/purchase/network?tab=connections">Connect with your customer</a> first. They must accept your request.</p>
             <ul v-else>
                 <li v-for="business in businesses" :key="business.id">

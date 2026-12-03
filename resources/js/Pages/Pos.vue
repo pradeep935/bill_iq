@@ -1,4 +1,8 @@
 <script setup>
+import { closeSuggestions } from '../Support/closeSuggestions.js';
+import PartyPicker from '../Components/Common/PartyPicker.vue';
+import { showStockHelp } from '../Support/stockHelp.js';
+import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
@@ -23,9 +27,11 @@ const props = defineProps({
 
 const today = new Date().toISOString().slice(0, 10);
 const scanInput = ref(null);
+const cameraOpen = ref(false);
 const customerSelect = ref(null);
 const search = ref('');
 const productResults = ref([]);
+closeSuggestions('.pos-autocomplete', () => { productResults.value = []; });
 const references = ref({ customers: [], branches: [], warehouses: [], payment_methods: [] });
 const heldBills = ref([...(props.pos.held_bills || [])]);
 const recentProducts = ref([...(props.pos.recent_products || [])]);
@@ -280,7 +286,7 @@ const isStockItem = (item) => item.available_stock !== null && item.available_st
 const validateCartStock = () => {
     for (const item of form.items) {
         if (isStockItem(item) && Number(item.quantity || 0) + Number(item.free_quantity || 0) > Number(item.available_stock || 0)) {
-            showToast(`Insufficient stock for ${item.product}. Available ${item.available_stock}.`, 'error');
+            showStockHelp(`Not enough stock of ${item.product}: ${item.available_stock} available, ${item.quantity} needed.`);
             return false;
         }
         if (item.serial_required && ((item.serials || []).length !== Number(item.quantity) + Number(item.free_quantity || 0) || !Number.isInteger(Number(item.quantity) + Number(item.free_quantity || 0)))) {
@@ -361,6 +367,20 @@ const syncCustomerLookupFromSelection = () => {
     });
 };
 
+// Without this a number one digit short looks as if nothing is happening.
+const mobileDigitsLeft = computed(() => {
+    const digits = customerMobileLookup.value.replace(/\D+/g, '').length;
+    return digits > 0 && digits < 10 ? 10 - digits : 0;
+});
+const quickCustomerName = ref(null);
+// A new number opens the form with the cursor ready on the name.
+watch(showQuickCustomer, async (open) => {
+    if (!open) return;
+    await nextTick();
+    quickCustomerName.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    quickCustomerName.value?.focus({ preventScroll: true });
+});
+
 const resetQuickCustomer = (mobile = customerMobileLookup.value) => {
     Object.assign(quickCustomer, {
         customer_name: '',
@@ -397,6 +417,9 @@ const lookupCustomerByMobile = async () => {
             showToast('Customer found and selected.', 'success');
             return;
         }
+
+        // The form is only for a number nobody has.
+        showQuickCustomer.value = false;
 
         if (response.status === 'new') {
             resetQuickCustomer(response.normalized_mobile || mobile);
@@ -453,11 +476,13 @@ const searchProducts = async () => {
         productResults.value = [];
         return;
     }
-    productResults.value = await SalesApi.searchProducts(q, {
+    const found = await SalesApi.searchProducts(q, {
         branch_id: form.branch_id,
         warehouse_id: form.warehouse_id,
         price_type: priceType.value,
     });
+    // An answer for what was typed a moment ago must not replace the newer one.
+    if (search.value.trim() === q) productResults.value = found;
 };
 
 const addProduct = async (product, fromScan = false) => {
@@ -465,7 +490,7 @@ const addProduct = async (product, fromScan = false) => {
     const available = Number(batch?.available_stock ?? product.available_stock ?? 0);
     const allowNegative = Boolean(product.allow_negative_stock) && !(batch?.id || product.batch_id);
     if (product.product_type !== 'service' && product.item_type !== 'non_stock' && !allowNegative && available <= 0) {
-        showToast(`Insufficient stock for ${product.name}. Available ${available}.`, 'error');
+        showStockHelp(`Not enough stock of ${product.name}: ${Math.max(0, available)} available, 1 needed.`);
         return false;
     }
     const variantId = product.product_variant_id || '';
@@ -474,7 +499,7 @@ const addProduct = async (product, fromScan = false) => {
     let touched = existing;
     if (existing) {
         if (isStockItem(existing) && Number(existing.quantity || 0) + 1 > Number(existing.available_stock || 0)) {
-            showToast('Insufficient stock', 'error');
+            showStockHelp(`Not enough stock of ${existing.product}: ${existing.available_stock} available, ${Number(existing.quantity || 0) + 1} needed.`);
             return false;
         }
         existing.quantity = roundQty(Number(existing.quantity || 0) + 1);
@@ -531,15 +556,16 @@ const addProduct = async (product, fromScan = false) => {
     return true;
 };
 
-const scan = async () => {
-    const barcode = search.value.trim();
-    if (!barcode || scanning.value) return;
+// The scan box passes nothing (or its key event); the camera passes the barcode it read.
+const scan = async (code) => {
+    const barcode = (typeof code === 'string' ? code : search.value).trim();
+    if (!barcode || scanning.value) return { ok: false, text: 'Please scan again.' };
     ensureDefaultCounterScope();
     if (!form.branch_id || !form.warehouse_id) {
         search.value = '';
         productResults.value = [];
         showToast('Please select branch and warehouse before scanning.', 'error');
-        return;
+        return { ok: false, text: 'Please select branch and warehouse first.' };
     }
     scanning.value = true;
     try {
@@ -548,10 +574,13 @@ const scan = async () => {
             warehouse_id: form.warehouse_id,
             price_type: priceType.value,
         });
-        await addProduct(product, true);
+        const added = await addProduct(product, true);
+        return added ? { ok: true, text: `Added: ${product.name}` } : { ok: false, text: `Not enough stock of ${product.name}. Add its stock first.` };
     } catch (error) {
         const serverMessage = error.response?.data?.message || Object.values(error.response?.data?.errors || {})?.[0]?.[0] || '';
-        showToast(serverMessage.includes('Insufficient stock') ? 'Insufficient stock' : serverMessage || 'Product not found', 'error');
+        const problem = serverMessage || 'Product not found';
+        showToast(problem, 'error');
+        return { ok: false, text: problem };
     } finally {
         scanning.value = false;
         search.value = '';
@@ -565,7 +594,7 @@ const smallestQty = (item) => (allowsFraction(item) ? 0.001 : 1);
 const limitToStock = (item) => {
     if (isStockItem(item) && Number(item.quantity || 0) > Number(item.available_stock || 0)) {
         item.quantity = Number(item.available_stock || smallestQty(item));
-        showToast(`Only ${item.available_stock} available for ${item.product}.`, 'error');
+        showStockHelp(`Not enough stock of ${item.product}: only ${item.available_stock} available.`);
     }
 };
 const quantityChanged = (item) => {
@@ -744,6 +773,12 @@ const save = async (status, options = {}) => {
     if (saving.value || !form.items.length) return null;
     ensureDefaultCounterScope();
     if (!validateCartStock() || !validatePaymentBeforeSave(status)) return null;
+    // A name typed for a new customer but not saved would otherwise go on the bill as Walk-in.
+    if (showQuickCustomer.value && quickCustomer.customer_name.trim()) {
+        showToast('Press “Create & Select” to add the new customer first, or clear the name.', 'error');
+        quickCustomerName.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return null;
+    }
     saving.value = true;
     savingAction.value = status;
     message.value = '';
@@ -974,19 +1009,14 @@ onUnmounted(() => {
                             <span>Tax Type</span>
                             <span class="bill-status-badge" :class="form.tax_type">{{ form.tax_type }}</span>
                         </label>
-                        <label class="bill-field pos-customer-field">
-                            <span>Customer</span>
-                            <select ref="customerSelect" v-model="form.customer_id" title="Select invoice customer">
-                                <option value="">Walk-in Customer</option>
-                                <option v-for="customer in customers" :key="customer.id" :value="customer.id">
-                                    {{ customer.customer_name }}{{ customer.gstin ? ` - ${customer.gstin}` : (customer.mobile ? ` - ${customer.mobile}` : '') }}
-                                </option>
-                            </select>
-                        </label>
+                        <div class="bill-field pos-customer-field">
+                            <PartyPicker ref="customerSelect" v-model="form.customer_id" :parties="customers" empty-label="Walk-in Customer" />
+                        </div>
                         <label class="bill-field pos-customer-field">
                             <span>Mobile / WhatsApp Lookup</span>
                             <input v-model="customerMobileLookup" type="search" placeholder="Enter mobile number" />
                         </label>
+                        <div v-if="mobileDigitsLeft && !customerLookup.status" class="pos-customer-lookup">Enter the full 10 digit number ({{ mobileDigitsLeft }} more).</div>
                         <div v-if="customerLookup.status" class="pos-customer-lookup" :class="customerLookup.status">
                             {{ customerLookup.message || (customerLookup.status === 'searching' ? 'Searching customer...' : '') }}
                         </div>
@@ -997,8 +1027,9 @@ onUnmounted(() => {
                             <small>Last Purchase: {{ formatDate(customerInsight.summary.last_purchase_date) }} | Outstanding: {{ formatMoney(customerInsight.summary.outstanding) }}</small>
                             <button type="button" @click="openCustomerHistory">View Purchase History</button>
                         </div>
-                        <div v-if="showQuickCustomer" class="pos-quick-customer">
-                            <label><span>Name</span><input v-model="quickCustomer.customer_name" placeholder="Customer name" /></label>
+                        <div v-if="showQuickCustomer" class="pos-quick-customer" @keydown.enter.prevent="quickCreateCustomer">
+                            <strong class="wide">New customer: fill the name and press “Create &amp; Select”.</strong>
+                            <label><span>Name</span><input ref="quickCustomerName" v-model="quickCustomer.customer_name" placeholder="Customer name" /></label>
                             <label><span>Mobile</span><input v-model="quickCustomer.mobile" placeholder="9876543210" /></label>
                             <label class="check"><input v-model="quickCustomer.whatsapp_same_as_mobile" type="checkbox" /> WhatsApp same as mobile</label>
                             <label v-if="!quickCustomer.whatsapp_same_as_mobile"><span>WhatsApp</span><input v-model="quickCustomer.whatsapp_number" placeholder="WhatsApp number" /></label>
@@ -1013,6 +1044,7 @@ onUnmounted(() => {
 	                    <FilterCard>
 	                        <label class="bill-field pos-product-search">
 	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" placeholder="Scan barcode or search product" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchProducts" />
+                            <button type="button" class="pos-camera-button" title="Scan a barcode with the camera of this phone or computer" @click.prevent="cameraOpen = true">Scan with camera</button>
                             <div v-if="productResults.length" class="pos-autocomplete">
                                 <button v-for="product in productResults" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                     <span class="pos-product-thumb">
@@ -1024,6 +1056,7 @@ onUnmounted(() => {
                                 </button>
                             </div>
                         </label>
+                        <CameraScanner v-if="cameraOpen" :on-code="scan" @close="cameraOpen = false" />
                         <div class="pos-recent-products">
                             <button v-for="product in recentProducts" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                 <span class="pos-product-thumb">
@@ -1058,6 +1091,11 @@ onUnmounted(() => {
 	                            <button type="button" class="pos-clear-cart-button" :disabled="!hasCartItems" @click="form.items = []; syncPaymentAmount()">Clear Cart</button>
 	                        </template>
 	                    </ProductTable>
+
+                    <label class="pos-remarks">
+                        <span>Remarks (saved with the bill, not printed)</span>
+                        <textarea v-model="form.remarks" rows="2" maxlength="2000" placeholder="e.g. delivery on Friday, paid by son"></textarea>
+                    </label>
 
                     <FilterCard v-if="heldBills.length" title="Held Bills" eyebrow="RECALL">
                         <template #actions>
@@ -1322,6 +1360,36 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     background: #f8fafc;
 }
 
+.pos-remarks {
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    background: #fff;
+    border: 1px solid var(--bill-line);
+    border-radius: 8px;
+    color: #536179;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.pos-remarks textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px;
+    border: 1px solid #d8e0eb;
+    border-radius: 8px;
+    color: #26344d;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    resize: vertical;
+}
+
+.pos-quick-customer > strong {
+    color: #1e40af;
+    font-size: 13px !important;
+}
+
 .pos-customer-lookup {
     padding: 9px 10px;
     color: #536179;
@@ -1331,6 +1399,7 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
 .pos-customer-lookup.found { border-color: #bbf7d0; background: #ecfdf5; color: #15803d; }
 .pos-customer-lookup.new { border-color: #bfdbfe; background: #eff6ff; color: #1e40af; }
+.pos-customer-lookup.unavailable,
 .pos-customer-lookup.invalid,
 .pos-customer-lookup.multiple { border-color: #fecdd3; background: #fff1f2; color: #be123c; }
 
@@ -1394,6 +1463,22 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     width: 100%;
 }
 
+.pos-camera-button {
+    min-height: 44px;
+    margin-top: 8px;
+    padding: 8px 16px;
+    color: #2457d6;
+    background: #fff;
+    border: 1px solid #b9cbf5;
+    border-radius: 8px;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+@media (max-width: 720px) {
+    .pos-camera-button { width: 100%; }
+}
+
 .pos-scan-input {
     display: block;
     width: 100% !important;
@@ -1418,7 +1503,7 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     right: 0;
     z-index: 12;
     display: grid;
-    max-height: 260px;
+    max-height: min(420px, 55vh);
     overflow: auto;
     border: 1px solid var(--bill-line);
     border-radius: 8px;
@@ -2020,6 +2105,34 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
     .pos-action {
         width: 100%;
+    }
+
+    /* A phone keeps only the buttons at the bottom, so the bill stays visible. The total is on Complete Sale. */
+    .pos-saas-page {
+        padding-bottom: 130px;
+    }
+
+    :deep(.bill-action-footer) {
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .pos-footer-cart,
+    .pos-footer-metrics {
+        display: none;
+    }
+
+    .pos-footer-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .pos-footer-group {
+        display: contents;
+    }
+
+    .pos-footer-group .pos-action:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
     }
 }
 </style>

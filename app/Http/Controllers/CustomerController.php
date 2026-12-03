@@ -114,6 +114,20 @@ class CustomerController extends Controller
             ]);
         }
 
+        // A blocked or deleted customer still holds the number, so it cannot be added again.
+        $owner = Customer::withTrashed()
+            ->where('business_id', AppController::businessId())
+            ->where('normalized_mobile', $normalized)
+            ->first();
+
+        if ($owner) {
+            return response()->json([
+                'status' => 'unavailable',
+                'normalized_mobile' => $normalized,
+                'message' => CustomerService::mobileTakenMessage($owner),
+            ]);
+        }
+
         return response()->json([
             'status' => 'new',
             'normalized_mobile' => $normalized,

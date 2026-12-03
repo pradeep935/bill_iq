@@ -1,4 +1,6 @@
 <script setup>
+import { closeSuggestions } from '../../Support/closeSuggestions.js';
+import PartyPicker from '../../Components/Common/PartyPicker.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
@@ -29,6 +31,7 @@ const saving = ref('');
 const error = ref('');
 const search = ref('');
 const results = ref([]);
+closeSuggestions('.ei-results', () => { results.value = []; });
 
 const taxFree = computed(() => ['exempt', 'nil_rated'].includes(form.tax_type) || form.invoice_type === 'bill_of_supply');
 const line = (item) => {
@@ -74,6 +77,11 @@ const searchProducts = () => {
         if (search.value.trim() === term) results.value = found.slice(0, 10);
     }, 250);
 };
+// The bill's own customer stays in the list even when it is no longer offered for new bills.
+const customerChoices = computed(() => {
+    const list = props.references.customers || [];
+    return list.some((c) => c.id === props.sale.customer_id) || !props.sale.customer_id ? list : [...list, { id: props.sale.customer_id, customer_name: props.sale.customer }];
+});
 const priceType = () => (props.references.customers || []).find((c) => c.id === form.customer_id)?.price_type || 'retail';
 const addProduct = (product) => {
     results.value = [];
@@ -135,12 +143,7 @@ const save = async (status) => {
             </p>
 
             <div class="ei-grid">
-                <label class="wide">Customer
-                    <select v-model="form.customer_id" :disabled="settled > 0">
-                        <option v-for="c in references.customers" :key="c.id" :value="c.id">{{ c.customer_name }}</option>
-                        <option v-if="!references.customers?.some((c) => c.id === sale.customer_id)" :value="sale.customer_id">{{ sale.customer }}</option>
-                    </select>
-                </label>
+                <div class="wide"><PartyPicker v-model="form.customer_id" :parties="customerChoices" :disabled="settled > 0" /></div>
                 <label>Invoice Date<input v-model="form.invoice_date" type="date" /></label>
                 <label>Due Date<input v-model="form.due_date" type="date" /></label>
                 <label>Sale Type<select v-model="form.sale_type" :disabled="settled > 0"><option value="cash">Cash</option><option value="credit">Credit</option></select></label>

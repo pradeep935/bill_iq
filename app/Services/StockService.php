@@ -197,7 +197,7 @@ class StockService
 
         if ($available < $requiredQuantity) {
             throw ValidationException::withMessages([
-                'quantity' => 'Insufficient stock available.',
+                'quantity' => $this->shortStockMessage($product, $available, $requiredQuantity),
             ]);
         }
     }
@@ -213,10 +213,21 @@ class StockService
         $available = $this->getAvailableToSell($scope, $excludeReservationReferenceId, $lockReservations);
 
         if ($available < $requiredQuantity) {
+            $reserved = $this->getActiveReservedQuantity($scope, $excludeReservationReferenceId);
+
             throw ValidationException::withMessages([
-                'quantity' => 'Insufficient available-to-sell quantity after active reservations.',
+                'quantity' => $this->shortStockMessage($product, $available, $requiredQuantity, $reserved),
             ]);
         }
+    }
+
+    // Says which item is short and by how much, so that the person knows what to do.
+    private function shortStockMessage($product, float $available, float $needed, float $reserved = 0): string
+    {
+        $number = fn (float $value) => rtrim(rtrim(number_format(max(0, $value), 3, '.', ''), '0'), '.');
+        $held = $reserved > 0 ? " ({$number($reserved)} is held for sales orders.)" : '';
+
+        return "Not enough stock of {$product->name}: {$number($available)} available, {$number($needed)} needed.{$held} Add its stock with a Purchase or Opening Stock, then try again.";
     }
 
     public function getAverageCost(array $scope): float

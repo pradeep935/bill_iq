@@ -1864,3 +1864,30 @@ body .bill-app .bill-main .bq-fold > * { min-width: 0; }
 body .bill-app .bill-main .bq-fold > section, body .bill-app .bill-main .bq-fold > .bill-ui-card { grid-column: 1 / -1; margin: 0; }
 /* A panel that only holds a closed entry form needs no box of its own. */
 body .bill-app .bill-main .panel:has(> .bq-entry:only-child:not(.open)) { margin: 0 0 4px; padding: 0; background: none; border: 0; box-shadow: none; }
+
+/* Same loading mark as AppLoadingState, over a table that is being refreshed. */
+.table-wrapper.is-refreshing::after { content: 'Loading…'; position: absolute; left: 50%; top: 64px; z-index: 30; transform: translateX(-50%); box-sizing: border-box; width: 116px; height: 33px; padding: 8px 16px 8px 38px; line-height: 15px; color: #2457d6; background: #fff; border: 1px solid #cfe0ff; border-radius: 999px; box-shadow: 0 10px 28px rgba(36, 87, 214, .18); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.table-wrapper.is-refreshing > table::after { content: ''; position: absolute; left: calc(50% - 41px); top: 73px; z-index: 31; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #cfe0ff; border-top-color: #2457d6; border-radius: 50%; animation: bill-spin .7s linear infinite; }
+@keyframes bill-spin { to { transform: rotate(360deg); } }
+
+/* Phones: summary cards two to a row so the list is reached sooner, toolbar buttons side by side. */
+@media (max-width: 600px) {
+    body .bill-app .bill-main :is(.bq-cards, .si-cards, .cards, .kpis, .kpi-grid, .summary-grid, .dispatch-summary) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+    body .bill-app .bill-main :is(.bq-cards, .si-cards, .cards, .kpis, .kpi-grid, .summary-grid, .dispatch-summary) > * { min-width: 0; min-height: 0; padding: 10px 12px; overflow-wrap: anywhere; }
+    body .bill-app .bill-main :is(.bq-cards, .si-cards, .cards, .kpis, .kpi-grid, .summary-grid, .dispatch-summary) > * strong { font-size: 18px; }
+    body .bill-app .bill-main :is(.bq-cards, .si-cards, .cards, .kpis, .kpi-grid, .summary-grid, .dispatch-summary) > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    /* Keyboard shortcuts mean nothing on a phone. */
+    .bill-main .bill-shortcuts { display: none !important; }
+    .bill-main .tu-head button { white-space: nowrap; }
+}
+@media (max-width: 600px) {
+    /* Dashboard: icon above the words, so an amount stays on one line. */
+    body .bill-app .bill-main .kpis > .kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+    body .bill-app .bill-main .kpis > .kpi strong { font-size: 17px; white-space: nowrap; overflow-wrap: normal; }
+    /* Stock Operations: main button, then scan box, then the two small ones side by side. */
+    body .bill-app .bill-main .inventory-control .page-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    body .bill-app .bill-main .inventory-control .page-toolbar > .primary,
+    body .bill-app .bill-main .inventory-control .page-toolbar > .barcode-capture { grid-column: 1 / -1; }
+    body .bill-app .bill-main .inventory-control .barcode-capture { flex-wrap: nowrap; }
+    body .bill-app .bill-main .inventory-control .barcode-capture input { flex: 1; min-width: 0; }
+}

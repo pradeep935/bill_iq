@@ -40,11 +40,12 @@
       </table>
       <p class="gr-hint">Negative net payable means input credit is higher than output tax and can be carried forward.</p>
     </template>
-    <p v-else-if="loading" class="gr-hint">Loading…</p>
+    <AppLoadingState v-else-if="loading" />
   </div>
 </template>
 
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
 

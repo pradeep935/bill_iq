@@ -49,8 +49,20 @@ class PurchaseProductSearchTest extends TestCase
     public function test_results_are_bounded(): void
     {
         $businessId = $this->signIn();
-        for ($i = 0; $i < 25; $i++) $this->product($businessId);
-        $this->getJson('/app/purchase/bills/products/search?q=honey')->assertOk()->assertJsonCount(20);
+        for ($i = 0; $i < 55; $i++) $this->product($businessId);
+        $this->getJson('/app/purchase/bills/products/search?q=honey')->assertOk()->assertJsonCount(50);
+    }
+
+    public function test_words_may_be_apart_and_names_that_start_with_them_come_first(): void
+    {
+        $businessId = $this->signIn();
+        $inside = $this->product($businessId, ['name' => 'Organic Kodo Millet']);
+        $poha = $this->product($businessId, ['name' => 'KODO MILLET POHA 125gm']);
+        $atta = $this->product($businessId, ['name' => 'Kodo Millet Atta']);
+
+        $ids = fn (string $q) => array_column($this->getJson('/app/purchase/bills/products/search?q='.urlencode($q))->assertOk()->json(), 'id');
+        $this->assertSame([$atta->id, $poha->id, $inside->id], $ids('kodo'));
+        $this->assertSame([$poha->id], $ids('kodo poha'));
     }
 
     public function test_totals_preview_reuses_purchase_calculator_without_saving(): void

@@ -10,7 +10,8 @@ const props = defineProps({
 });
 
 const normalized = computed(() => String(props.status || 'draft').toLowerCase().replaceAll(' ', '_'));
-const label = computed(() => String(props.status || 'Draft').replaceAll('_', ' '));
+const names = { invoice_posted: 'Billed', posted_by_sale: 'Billed', posted_by_outward: 'Sent', dispatched: 'Sent', pending_stock_post: 'Not sent yet' };
+const label = computed(() => names[normalized.value] || String(props.status || 'Draft').replaceAll('_', ' '));
 </script>
 
 <style scoped>

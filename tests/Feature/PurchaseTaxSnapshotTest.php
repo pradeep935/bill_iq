@@ -99,5 +99,16 @@ class PurchaseTaxSnapshotTest extends TestCase
             'hsn_code_snapshot' => '1514',
             'gst_rate' => 18,
         ]);
+
+        // The supplier's bill carries another code: this bill keeps it, the product stays as it was.
+        $this->postJson('/app/purchase/bills', [
+            'branch_id' => $branchId, 'warehouse_id' => $warehouseId, 'supplier_id' => $supplierId,
+            'purchase_date' => now()->toDateString(), 'purchase_type' => 'credit', 'tax_type' => 'intrastate',
+            'paid_amount' => 0, 'status' => 'draft',
+            'items' => [['product_id' => $product->id, 'hsn_code' => '15149120', 'quantity' => 1, 'purchase_rate' => 100, 'gst_rate' => 5, 'cess_rate' => 0]],
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('purchase_items', ['product_id' => $product->id, 'hsn_code_snapshot' => '15149120', 'hsn_description_snapshot' => null]);
+        $this->assertSame('1514', $product->fresh()->hsn_code);
     }
 }

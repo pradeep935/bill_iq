@@ -245,6 +245,7 @@ class PurchaseService
 
             return [
                 'product_id' => $product->id, 'product_name' => $product->name, 'sku' => $product->sku,
+                'hsn_code' => (string) ($product->hsn_code ?: $product->hsn), 'product_hsn' => (string) ($product->hsn_code ?: $product->hsn),
                 'unit' => $product->getRawOriginal('unit'), 'unit_id' => $product->unit_id,
                 'tracking_type' => $product->tracking_type ?: 'none', 'batch_required' => (bool) $product->batch_required, 'expiry_required' => (bool) $product->expiry_required,
                 'product_variant_id' => $item->product_variant_id ?: '', 'batch_id' => $item->batch_id ?: '', 'variants' => [],
@@ -494,10 +495,10 @@ class PurchaseService
                   ->orWhere('sku', 'like', '%' . $search . '%')
                   ->orWhere('primary_barcode', 'like', '%' . $search . '%')
                   ->orWhereHas('barcodes', fn (Builder $barcodeQuery) => $barcodeQuery->where('barcode', 'like', '%' . $search . '%'));
+                \App\Support\ProductSearch::orWords($q, $search);
             })
-            ->orderBy('name')
-            ->orderBy('id')
-            ->limit(20)
+            ->tap(fn ($q) => \App\Support\ProductSearch::order($q, $search))
+            ->limit(\App\Support\ProductSearch::LIMIT)
             ->get()
             ->map(fn (Product $product) => [
                 'id' => $product->id,
@@ -508,6 +509,7 @@ class PurchaseService
                 'unit_id' => $product->unit_id,
                 'unit' => $product->getRawOriginal('unit') ?: 'PCS',
                 'pack' => \App\Support\PackPurchase::of($product),
+                'hsn_code' => (string) ($product->hsn_code ?: $product->hsn),
                 'gst_rate' => (float) $product->gst_rate,
                 'cess_rate' => (float) $product->cess_rate,
                 'purchase_rate' => (float) ($product->cost_price ?: $product->purchase_price ?: $product->default_purchase_price),
@@ -574,6 +576,8 @@ class PurchaseService
                 'id' => $item->id,
                 'product_id' => $item->product_id,
                 'product' => optional($item->product)->name,
+                'hsn_code' => (string) $item->hsn_code_snapshot,
+                'product_hsn' => (string) (optional($item->product)->hsn_code ?: optional($item->product)->hsn),
                 'product_variant_id' => $item->product_variant_id,
                 'batch_id' => $item->batch_id,
                 'quantity' => (float) $item->quantity,
@@ -649,6 +653,13 @@ class PurchaseService
             $product = Product::query()->with(['hsn', 'hsnMaster', 'hsnTaxRate'])->findOrFail($item['product_id']);
             $productHsn = $product->hsnMaster ?: $product->hsn;
             $taxRule = $product->hsnTaxRate;
+            // The supplier's bill may carry a different code from the product: this line keeps what was entered.
+            $productCode = (string) ($product->hsn_code ?: $product->hsn ?: optional($productHsn)->hsn_code);
+            $code = trim((string) ($item['hsn_code'] ?? '')) ?: $productCode;
+            $changed = $code !== $productCode;
+            if ($changed) {
+                $taxRule = null;
+            }
 
             $voucher->items()->create([
                 'product_id' => $product->id,
@@ -657,10 +668,10 @@ class PurchaseService
                 'quantity' => $item['quantity'],
                 'free_quantity' => $item['free_quantity'] ?? 0,
                 'unit_id' => $item['unit_id'] ?? null,
-                'hsn_code_snapshot' => $product->hsn_code ?: $product->hsn ?: optional($productHsn)->hsn_code,
+                'hsn_code_snapshot' => $code ?: null,
                 'hsn_code_type_snapshot' => optional($productHsn)->code_type ?: ($product->product_type === 'service' ? 'SAC' : 'HSN'),
-                'hsn_description_snapshot' => optional($productHsn)->description,
-                'hsn_tax_rate_id' => $product->hsn_tax_rate_id,
+                'hsn_description_snapshot' => $changed ? null : optional($productHsn)->description,
+                'hsn_tax_rate_id' => $changed ? null : $product->hsn_tax_rate_id,
                 'taxability_snapshot' => $product->taxability ?: (((float) $product->gst_rate > 0) ? 'taxable' : 'nil_rated'),
                 'tax_source' => $product->tax_source ?: 'manual_confirmation',
                 'notification_number' => optional($taxRule)->notification_number,

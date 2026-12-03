@@ -6,7 +6,7 @@
           <div><span>DISPATCH DETAILS</span><h2>{{ dispatch?.number || 'Dispatch' }}</h2></div>
           <button type="button" title="Close dispatch details" @click="$emit('close')">Close</button>
         </header>
-        <div v-if="loading" class="drawer-loading">Loading dispatch details...</div>
+        <AppLoadingState v-if="loading" />
         <template v-else-if="dispatch">
           <section class="drawer-card">
             <h3>Customer Information</h3>
@@ -33,6 +33,7 @@
 </template>
 
 <script setup>
+import AppLoadingState from '../Common/AppLoadingState.vue';
 defineProps({ open: Boolean, loading: Boolean, dispatch: { type: Object, default: null } });
 defineEmits(['close']);
 </script>

@@ -25,7 +25,7 @@
               <button v-if="!u.is_owner && u.id !== currentUserId" type="button" @click="toggle(u)">{{ u.is_active ? 'Deactivate' : 'Activate' }}</button>
             </td>
           </tr>
-          <tr v-if="!users.length"><td colspan="6" class="tu-empty">{{ loading ? 'Loading…' : 'No users yet. Click “Add User”.' }}</td></tr>
+          <tr v-if="!users.length"><td colspan="6" class="tu-empty"><AppLoadingState v-if="loading" /><template v-else>No users yet. Click “Add User”.</template></td></tr>
         </tbody>
       </table>
     </div>
@@ -58,6 +58,7 @@
 </template>
 
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { onMounted, reactive, ref } from 'vue';
 import axios from 'axios';
 

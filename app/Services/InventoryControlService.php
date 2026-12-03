@@ -66,7 +66,8 @@ class InventoryControlService
         })->where(function (Builder $query) use ($q) {
             $query->where('name', 'like', '%' . $q . '%')->orWhere('sku', 'like', '%' . $q . '%')->orWhere('primary_barcode', $q)->orWhere('barcode', $q)
                 ->orWhereHas('barcodes', fn (Builder $b) => $b->where('barcode', $q));
-        })->where('status', 'active')->limit(20)->get($this->productReferenceColumns());
+            \App\Support\ProductSearch::orWords($query, $q);
+        })->where('status', 'active')->tap(fn ($query) => \App\Support\ProductSearch::order($query, $q))->limit(\App\Support\ProductSearch::LIMIT)->get($this->productReferenceColumns());
     }
 
     public function reasons(array $filters)

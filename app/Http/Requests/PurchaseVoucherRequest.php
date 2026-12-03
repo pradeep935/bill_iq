@@ -57,6 +57,7 @@ class PurchaseVoucherRequest extends FormRequest
             'items.*.expiry_date' => ['nullable', 'date'],
             'items.*.warehouse_location' => ['nullable', 'string', 'max:255'],
             'items.*.remarks' => ['nullable', 'string', 'max:1000'],
+            'items.*.hsn_code' => ['nullable', 'string', 'max:20'],
         ];
     }
 

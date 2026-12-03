@@ -1,4 +1,5 @@
 <script setup>
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -336,7 +337,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEscape));
                                     </div>
                                 </td>
                             </tr>
-                            <tr v-if="loading && !customers.length"><td colspan="8" class="empty">Loading customers...</td></tr>
+                            <tr v-if="loading && !customers.length"><td colspan="8" class="empty"><AppLoadingState /></td></tr>
                             <tr v-else-if="!customers.length"><td colspan="8" class="empty">No customers found.<template v-if="hasFilters"> <button type="button" class="linklike" @click="clearFilters">Clear search and filters</button></template></td></tr>
                         </tbody>
                     </table>

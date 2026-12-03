@@ -5,6 +5,7 @@ import axios from 'axios';
 import { normalizeAxiosError } from './Support/errorMessages';
 import { installAlertToast } from './Support/toast';
 import { installGoodsConfirm } from './Support/confirmGoods';
+import { installStockHelp } from './Support/stockHelp';
 import watchTables from './Support/mobileTables';
 
 import Header from '@/Components/Common/Header.vue';
@@ -60,6 +61,8 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 installGoodsConfirm(axios);
+// Before the message is rewritten below.
+installStockHelp(axios);
 axios.interceptors.response.use(
   (response) => response,
   normalizeAxiosError

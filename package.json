@@ -29,6 +29,8 @@
         "@vuelidate/core": "^2.0.3",
         "@vuelidate/validators": "^2.0.4",
         "@vuepic/vue-datepicker": "^11.0.2",
+        "@zxing/browser": "^0.2.1",
+        "@zxing/library": "^0.23.0",
         "chart.js": "^4.5.0",
         "cropperjs": "^1.5.13",
         "vee-validate": "^4.15.0",

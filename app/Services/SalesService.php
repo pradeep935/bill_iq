@@ -616,8 +616,10 @@ class SalesService
                     ->orWhere('hsn_code', 'like', $like)
                     ->orWhere('hsn', 'like', $like)
                     ->orWhereHas('barcodes', fn (Builder $b) => $b->where('barcode', 'like', $like));
+                \App\Support\ProductSearch::orWords($q, $search);
             })
-            ->limit(20)
+            ->tap(fn ($q) => \App\Support\ProductSearch::order($q, $search))
+            ->limit(\App\Support\ProductSearch::LIMIT)
             ->get()
             ->map(function (Product $product) use ($businessId, $branchId, $warehouseId, $priceType) {
                 return $this->presentProduct($product, $businessId, $branchId, $warehouseId, $priceType);
@@ -661,7 +663,9 @@ class SalesService
             ->where('status', 'active')
             ->whereNull('deleted_at')
             ->where(function (Builder $q) use ($barcode, $hasExtraBarcodes) {
+                // A label printed for a product without a barcode carries its SKU.
                 $q->where('barcode', $barcode)
+                    ->orWhere('sku', $barcode)
                     ->orWhere('primary_barcode', $barcode)
                     ->orWhereHas('barcodes', function (Builder $b) use ($barcode) {
                         $b->where('barcode', $barcode)
@@ -674,6 +678,8 @@ class SalesService
                     $q->orWhereRaw('FIND_IN_SET(?, REPLACE(COALESCE(extra_barcodes, ""), " ", ""))', [$barcode]);
                 }
             })
+            // A real barcode wins over an SKU that happens to be the same.
+            ->orderByRaw('CASE WHEN sku = ? THEN 1 ELSE 0 END', [$barcode])
             ->first();
 
         if (!$product) {
@@ -695,7 +701,7 @@ class SalesService
         // Products that allow negative stock can be sold at zero / negative stock (same rule as StockService), unless a batch is chosen.
         $negativeOk = (bool) ($product->allow_negative_stock ?? false) && empty($presented['batch_id']);
         if ($this->requiresStock($product) && !$negativeOk && (float) ($presented['available_stock'] ?? 0) <= 0) {
-            throw ValidationException::withMessages(['barcode' => 'Insufficient stock']);
+            throw ValidationException::withMessages(['barcode' => "Not enough stock of {$product->name}: 0 available. Add its stock with a Purchase or Opening Stock, then try again."]);
         }
 
         return $presented;

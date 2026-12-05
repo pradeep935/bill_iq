@@ -232,6 +232,29 @@ export const howTo = [
         notes: ['A newly added product has no stock until you enter it.'],
     },
     {
+        id: 'barcode-labels',
+        title: 'Print barcode labels with dates and your own size',
+        pages: ['products'],
+        steps: [
+            'Tick the products and press “Print Labels”, or use More > Barcode on one product.',
+            'Take a product out of the list with the red × on its label.',
+            'Type the packed (or manufacturing) date and the expiry date if they should print.',
+            'Choose the label size, or “My own size” and type width and height in mm. The size is remembered on this computer.',
+            'Set Copies and press “Print”. In the print window choose your label printer and set margins to None.',
+        ],
+    },
+    {
+        id: 'b2c-to-gst',
+        title: 'A customer who bought without GST now wants a GST bill',
+        pages: ['pos', 'customers'],
+        steps: [
+            'Open Customers, edit that customer, set GST Type to Registered and type the GSTIN. Save.',
+            'In POS choose the customer again: the bill becomes a B2B Tax Invoice by itself.',
+            'Check the state of the customer: another state means IGST, the same state means CGST and SGST.',
+        ],
+        notes: ['Old bills stay as they were. Ask your accountant before changing a bill of a month whose return is already filed.'],
+    },
+    {
         id: 'first-purchase',
         title: 'Enter a purchase bill',
         pages: ['purchases', 'dashboard'],

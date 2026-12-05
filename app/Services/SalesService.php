@@ -829,16 +829,24 @@ class SalesService
             'remarks' => $voucher->remarks,
             'terms_and_conditions' => $voucher->terms_and_conditions,
             'items' => $voucher->items->map(function ($item) use ($includeCost) {
+                $productName = trim((string) $item->product_name_snapshot);
+                $inventoryName = trim((string) ($item->product?->name ?? ''));
+                if (mb_strlen($productName) <= 1 && $inventoryName !== '') {
+                    $productName = $inventoryName;
+                }
+
                 $row = [
                     'id' => $item->id,
                     'product_id' => $item->product_id,
-                    'product' => $item->product_name_snapshot,
+                    'product' => $productName !== '' ? $productName : 'Item',
                     'serials' => $item->serials ?? [],
                     'serial_required' => VoucherSerialService::tracked($item->product),
                     'product_variant_id' => $item->product_variant_id,
                     'batch_id' => $item->batch_id,
                     'unit_id' => $item->unit_id,
-                    'unit' => optional($item->unit)->name ?: optional($item->unit)->unit_name ?: 'PCS',
+                    // Invoices should use the unit code (PKT, PCS, NOS, etc.), not
+                    // the descriptive name (Packet, Pieces, Numbers).
+                    'unit' => optional($item->unit)->code ?: optional($item->unit)->unit_code ?: optional($item->unit)->name ?: optional($item->unit)->unit_name ?: 'PCS',
                     'barcode_snapshot' => $item->barcode_snapshot,
                     'sku_snapshot' => $item->sku_snapshot,
                     'hsn_code_snapshot' => $item->hsn_code_snapshot,

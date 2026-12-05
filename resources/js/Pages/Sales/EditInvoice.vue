@@ -1,6 +1,7 @@
 <script setup>
 import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import PartyPicker from '../../Components/Common/PartyPicker.vue';
+import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
@@ -31,6 +32,8 @@ const saving = ref('');
 const error = ref('');
 const search = ref('');
 const results = ref([]);
+const cameraOpen = ref(false);
+const scanning = ref(false);
 closeSuggestions('.ei-results', () => { results.value = []; });
 
 const taxFree = computed(() => ['exempt', 'nil_rated'].includes(form.tax_type) || form.invoice_type === 'bill_of_supply');
@@ -86,7 +89,8 @@ const priceType = () => (props.references.customers || []).find((c) => c.id === 
 const addProduct = (product) => {
     results.value = [];
     search.value = '';
-    if (product.serial_required) { error.value = `${product.name} needs serial numbers. Bill it from POS Billing.`; return; }
+    if (product.serial_required) { error.value = `${product.name} needs serial numbers. Bill it from POS Billing.`; return false; }
+    error.value = '';
     const batch = (product.batches || []).find((b) => number(b.available_stock) > 0);
     form.items.push({
         product_id: product.id, product: product.name, product_variant_id: product.product_variant_id || null,
@@ -96,6 +100,30 @@ const addProduct = (product) => {
         ...packFields(product, priceType()),
     });
     applyPackRate(form.items[form.items.length - 1]);
+    return true;
+};
+
+const scan = async (code) => {
+    const barcode = (typeof code === 'string' ? code : search.value).trim();
+    if (!barcode || scanning.value) return { ok: false, text: 'Please scan again.' };
+    scanning.value = true;
+    try {
+        const product = await SalesApi.scanProduct(barcode, {
+            branch_id: form.branch_id,
+            warehouse_id: form.warehouse_id,
+            price_type: priceType(),
+        });
+        const added = addProduct(product);
+        return added ? { ok: true, text: `Added: ${product.name}` } : { ok: false, text: error.value };
+    } catch (e) {
+        const message = e.response?.data?.message || Object.values(e.response?.data?.errors || {})[0]?.[0] || 'Product not found';
+        error.value = message;
+        return { ok: false, text: message };
+    } finally {
+        scanning.value = false;
+        search.value = '';
+        results.value = [];
+    }
 };
 
 const addPayment = () => {
@@ -152,11 +180,15 @@ const save = async (status) => {
             </div>
 
             <div class="ei-search">
-                <input v-model="search" type="search" placeholder="Add item: type product name, SKU or barcode" aria-label="Add item" autocomplete="off" @input="searchProducts" />
+                <div class="ei-search-row">
+                    <input v-model="search" type="search" placeholder="Add item: type product name, SKU or barcode" aria-label="Add item" autocomplete="off" @input="searchProducts" @keydown.enter.prevent="scan" />
+                    <button type="button" class="secondary" @click="cameraOpen = true">Scan with camera</button>
+                </div>
                 <div v-if="results.length" class="ei-results">
                     <button v-for="p in results" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · Rs. {{ money(p.selling_rate) }}</small></button>
                 </div>
             </div>
+            <CameraScanner v-if="cameraOpen" :on-code="scan" @close="cameraOpen = false" />
 
             <div class="ei-table">
                 <table>
@@ -244,7 +276,7 @@ label input,label select{width:100%;min-width:0}
 .ei-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .ei-grid .wide{grid-column:span 2}
 .ei-search{position:relative;margin:14px 0 8px}
-.ei-search input{width:100%}
+.ei-search-row{display:flex;gap:8px}.ei-search-row input{width:100%;min-width:0}.ei-search-row button{white-space:nowrap}
 .ei-results{position:absolute;z-index:5;top:calc(100% + 4px);left:0;right:0;display:grid;max-height:240px;overflow:auto;background:#fff;border:1px solid #dce4ef;border-radius:8px;box-shadow:0 12px 30px rgba(15,34,66,.12)}
 .ei-results button{border:0;border-bottom:1px solid #eef2f6;border-radius:0;text-align:left}
 small{color:#758197;font-size:11px}

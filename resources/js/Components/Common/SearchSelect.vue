@@ -19,6 +19,7 @@
         :placeholder="placeholderText"
         :disabled="disabled"
         @focus="openList"
+        @click="openAgain"
         @keydown="handleKeydown"
         @input="handleInput"
       />
@@ -137,6 +138,8 @@ const openList = () => {
   // The chosen name is selected, so that typing starts a new search.
   if (selectedOption.value) nextTick(() => inputRef.value?.select());
 };
+
+const openAgain = () => { if (!open.value) openList(); };
 
 const closeList = () => {
   open.value = false;

@@ -1166,6 +1166,10 @@ const searchHsn = async () => {
     // Words typed to search the list are not an HSN code.
     const directCode = keyword.match(/^\d{2,8}/)?.[0] || '';
     hsnListOpen.value = true;
+    // The rate filled by the master belongs to the old code: for another code the person chooses it.
+    if (directCode !== form.hsn_code && ['master_suggested', 'verified_rule'].includes(form.tax_source) && isTaxable.value) {
+        form.gst_rate = '';
+    }
     form.hsn_code = directCode;
     form.hsn_master_id = '';
     selectedHsnRecord.value = null;

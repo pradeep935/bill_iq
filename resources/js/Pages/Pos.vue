@@ -113,8 +113,8 @@ const hasCustomerGstin = computed(() => Boolean(selectedCustomer.value?.gstin));
 const invoicePartyType = computed(() => form.invoice_type === 'bill_of_supply' ? 'BOS' : (form.invoice_type === 'tax_invoice' ? 'B2B' : 'B2C'));
 const invoicePartyLabel = computed(() => {
     if (invoicePartyType.value === 'BOS') return 'Bill of Supply';
-    if (invoicePartyType.value === 'B2B' && !hasCustomerGstin.value) return 'B2B (GSTIN Required)';
-    return invoicePartyType.value === 'B2B' ? 'B2B (With GSTIN)' : 'B2C (Without GSTIN)';
+    if (invoicePartyType.value === 'B2B') return hasCustomerGstin.value ? 'B2B (With GSTIN)' : 'B2B (GSTIN Optional)';
+    return 'B2C (Without GSTIN)';
 });
 const priceType = computed(() => selectedCustomer.value?.price_type || 'retail');
 const selectedBranch = computed(() => references.value.branches.find((branch) => Number(branch.id) === Number(form.branch_id)));
@@ -269,6 +269,8 @@ const updateCustomerTaxTreatment = () => {
         return;
     }
     form.invoice_type = customer.gstin ? 'tax_invoice' : 'retail_invoice';
+    // Start from the same state, so the last customer's "Interstate" does not carry over.
+    form.tax_type = 'intrastate';
     const sourceStateId = props.context?.branch?.state_id || props.context?.business?.state_id;
     if (customer.state_id && sourceStateId) {
         form.tax_type = Number(customer.state_id) === Number(sourceStateId) ? 'intrastate' : 'interstate';
@@ -306,10 +308,6 @@ const validatePaymentBeforeSave = (status) => {
             return false;
         }
         return true;
-    }
-    if (form.invoice_type === 'tax_invoice' && !hasCustomerGstin.value) {
-        showToast('B2B Tax Invoice requires customer GSTIN. Select B2C Retail or add GSTIN to customer.', 'error');
-        return false;
     }
     const grand = Number(totals.value.grand.toFixed(2));
     if (paymentMode.value === 'credit') return true;
@@ -393,6 +391,12 @@ const resetQuickCustomer = (mobile = customerMobileLookup.value) => {
         billing_address: '',
         shipping_address: '',
     });
+};
+
+const startQuickCustomer = () => {
+    customerLookup.value = { status: '', message: '', normalized_mobile: '' };
+    resetQuickCustomer('');
+    showQuickCustomer.value = true;
 };
 
 const lookupCustomerByMobile = async () => {
@@ -969,7 +973,7 @@ onUnmounted(() => {
                                 <strong>TAX INVOICE</strong>
                                 <span>{{ invoicePartyLabel }}</span>
                             </div>
-                            <small>{{ selectedCustomer?.customer_name || 'Walk-in Customer' }} | {{ selectedCustomer?.gstin || (invoicePartyType === 'B2B' ? 'GSTIN required' : 'No GSTIN') }}</small>
+                            <small>{{ selectedCustomer?.customer_name || 'Walk-in Customer' }} | {{ selectedCustomer?.gstin || (invoicePartyType === 'B2B' ? 'GSTIN optional' : 'No GSTIN') }}</small>
                         </div>
                         <div v-if="!canChangeCounterScope" class="pos-counter-scope">
                             <span>{{ selectedBranch?.name || 'Default Branch' }}</span>
@@ -1010,7 +1014,10 @@ onUnmounted(() => {
                             <span class="bill-status-badge" :class="form.tax_type">{{ form.tax_type }}</span>
                         </label>
                         <div class="bill-field pos-customer-field">
-                            <PartyPicker ref="customerSelect" v-model="form.customer_id" :parties="customers" empty-label="Walk-in Customer" />
+                            <div class="pos-customer-picker-row">
+                                <PartyPicker ref="customerSelect" v-model="form.customer_id" :parties="customers" empty-label="Walk-in Customer" />
+                                <button type="button" class="pos-add-customer" @click="startQuickCustomer">+ New Customer</button>
+                            </div>
                         </div>
                         <label class="bill-field pos-customer-field">
                             <span>Mobile / WhatsApp Lookup</span>
@@ -1350,6 +1357,9 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 .pos-counter-scope span { color: var(--bill-muted); font-size: 11px; font-weight: 850; }
 .pos-counter-scope strong { color: #142139; font-size: 13px; }
 .pos-customer-field { grid-column: span 2; }
+.pos-customer-picker-row { display: flex; align-items: end; gap: 8px; }
+.pos-customer-picker-row :deep(.search-select) { flex: 1; min-width: 0; }
+.pos-add-customer { min-height: 38px; padding: 8px 10px; border: 1px solid #cfe0ff; border-radius: 8px; background: #edf4ff; color: #2457d6; font-size: 12px; font-weight: 800; white-space: nowrap; }
 
 .pos-customer-lookup,
 .pos-customer-insight,

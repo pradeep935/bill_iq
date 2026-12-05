@@ -1891,3 +1891,12 @@ body .bill-app .bill-main .panel:has(> .bq-entry:only-child:not(.open)) { margin
     body .bill-app .bill-main .inventory-control .barcode-capture { flex-wrap: nowrap; }
     body .bill-app .bill-main .inventory-control .barcode-capture input { flex: 1; min-width: 0; }
 }
+
+/* The rule that hides old page headers must not hide the heading and Close button of popups. */
+body:has(.bill-app) .modal-box > header.modal-header.modal-header.modal-header,
+body:has(.bill-app) .feedback-modal > header:not(.bill-topbar):not(.crud-drawer-header):not(.product-drawer-header):not(.x),
+body:has(.bill-app) .dispatch-drawer > header:not(.bill-topbar):not(.crud-drawer-header):not(.product-drawer-header):not(.x),
+body:has(.bill-app) .voucher-detail-panel > header.voucher-detail-header.voucher-detail-header.voucher-detail-header,
+body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-header):not(.product-drawer-header):not(.x) {
+    display: flex !important;
+}

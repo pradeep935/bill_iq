@@ -21,6 +21,18 @@ let busy = false;
 let lastCode = '';
 let lastSeen = 0;
 let audio = null;
+let candidate = '';
+let candidateAt = 0;
+
+// A blurred or half-seen barcode can be read as a wrong number, so one reading is not trusted:
+// the same number must be read twice in a row.
+const sure = (code) => {
+    const now = Date.now();
+    const same = code === candidate && now - candidateAt < 1500;
+    candidate = code;
+    candidateAt = now;
+    return same;
+};
 
 const beep = (ok) => {
     try {
@@ -35,6 +47,7 @@ const beep = (ok) => {
 };
 
 const found = async (code) => {
+    if (!sure(code)) return;
     const now = Date.now();
     // The same label held in front of the camera counts once; take it away and show it again to add one more.
     const repeat = code === lastCode && now - lastSeen < 1500;
@@ -63,7 +76,8 @@ const stop = () => {
 
 // Android and Mac Chrome read barcodes themselves. Others (iPhone, Windows, Firefox) use the ZXing library.
 const read = async () => {
-    const wanted = ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code'];
+    // ITF and Code 39 are left out: they have no check digit and "read" numbers from shadows and patterns.
+    const wanted = ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'];
     let formats = [];
     try { formats = window.BarcodeDetector ? await window.BarcodeDetector.getSupportedFormats() : []; } catch (e) { formats = []; }
     if (formats.includes('code_128') && formats.includes('ean_13')) {
@@ -81,7 +95,9 @@ const read = async () => {
         return;
     }
     const { BrowserMultiFormatReader } = await import('@zxing/browser');
-    const zxing = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 150, delayBetweenScanSuccess: 300 });
+    const { BarcodeFormat, DecodeHintType } = await import('@zxing/library');
+    const hints = new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.QR_CODE]]]);
+    const zxing = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150, delayBetweenScanSuccess: 150 });
     if (closed || !stream) return;
     reader = await zxing.decodeFromVideoElement(video.value, (scan) => { if (scan) found(scan.getText()); });
 };
@@ -103,6 +119,8 @@ const start = async () => {
         await nextTick();
         video.value.srcObject = stream;
         await video.value.play();
+        // Keep a close-up label sharp where the camera allows it.
+        stream.getVideoTracks()[0]?.applyConstraints?.({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         // Camera names are known only after permission is given.
         cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
         cameraId.value = stream.getVideoTracks()[0]?.getSettings().deviceId || cameraId.value;
@@ -137,7 +155,7 @@ onUnmounted(() => { closed = true; window.removeEventListener('keydown', onKey);
                 </div>
                 <p v-if="error" class="cs-result bad" role="alert">{{ error }}</p>
                 <p v-else-if="result" class="cs-result" :class="result.ok ? 'good' : 'bad'" role="status"><strong>{{ result.text }}</strong><small>{{ result.code }}</small></p>
-                <p v-else class="cs-help">Hold the barcode inside the frame, along the red line. Each item is added by itself.</p>
+                <p v-else class="cs-help">Bring the barcode close, so that it fills most of the width, along the red line. Each item is added by itself.</p>
                 <div class="cs-foot">
                     <button v-if="error" type="button" @click="start">Try again</button>
                     <select v-if="cameras.length > 1" v-model="cameraId" aria-label="Camera" @change="start">

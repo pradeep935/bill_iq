@@ -1,6 +1,7 @@
 <script setup>
 import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import { gstTypes, gstTypeForGstin } from '../../Components/Form/gstTypes.js';
+import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
@@ -43,6 +44,8 @@ const adding = reactive({ open: false, customer_name: '', mobile: '', gstin: '',
 watch(() => adding.gstin, (gstin) => { adding.gst_type = gstTypeForGstin(adding.gst_type, gstin); });
 const productTerm = ref('');
 const productResults = ref([]);
+const cameraOpen = ref(false);
+const scanning = ref(false);
 closeSuggestions('.pf-results', () => { customerResults.value = []; productResults.value = []; });
 const searched = ref(false);
 const saving = ref(false);
@@ -124,6 +127,29 @@ const addProduct = (product) => {
     error.value = '';
     dirty.value = true;
     nextTick(() => panel.value?.querySelector('.pf-item:last-of-type [data-qty]')?.select());
+};
+const scanProduct = async (code) => {
+    const barcode = (typeof code === 'string' ? code : productTerm.value).trim();
+    if (!barcode || scanning.value) return { ok: false, text: 'Please scan again.' };
+    scanning.value = true;
+    try {
+        const product = await SalesApi.scanProduct(barcode, {
+            branch_id: form.branch_id || undefined,
+            warehouse_id: warehouseId(),
+            price_type: customer.value?.price_type || 'retail',
+        });
+        addProduct(product);
+        return { ok: true, text: `Added: ${product.name}` };
+    } catch (e) {
+        const message = firstError(e, 'Product not found');
+        error.value = message;
+        return { ok: false, text: message };
+    } finally {
+        scanning.value = false;
+        productTerm.value = '';
+        productResults.value = [];
+        searched.value = false;
+    }
 };
 const setPack = (item, quantity) => {
     item.quantity = quantity;
@@ -278,12 +304,16 @@ onMounted(() => {
                 </article>
 
                 <div class="pf-search">
-                    <input ref="productInput" v-model="productTerm" type="search" placeholder="Add item: type product name, SKU or barcode" aria-label="Add item" autocomplete="off" @input.stop="searchProducts" @keydown.enter.prevent="addFirst" />
+                    <div class="pf-product-search-row">
+                        <input ref="productInput" v-model="productTerm" type="search" placeholder="Scan barcode or search product" aria-label="Add item" autocomplete="off" @input.stop="searchProducts" @keydown.enter.prevent="scanProduct" />
+                        <button type="button" class="secondary" @click="cameraOpen = true">Scan with camera</button>
+                    </div>
                     <div v-if="productResults.length" class="pf-results">
                         <button v-for="p in productResults" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · Rs. {{ money(p.selling_rate) }}</small></button>
                     </div>
                     <p v-else-if="searched" class="pf-none">No product found. Add it in Product Master first.</p>
                 </div>
+                <CameraScanner v-if="cameraOpen" :on-code="scanProduct" @close="cameraOpen = false" />
             </div>
 
             <div class="pf-bottom">
@@ -337,6 +367,7 @@ small{color:#758197;font-size:11px;font-weight:500}
 .pf-chosen{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;background:#f8fafc;border:1px solid #e3e9f2;border-radius:10px}
 .pf-chosen strong{display:block;color:#142139}
 .pf-search{position:relative;display:flex;flex-wrap:wrap;gap:8px}
+.pf-product-search-row{display:flex;flex:1 0 100%;gap:8px}.pf-product-search-row input{flex:1;min-width:0}.pf-product-search-row button{white-space:nowrap}
 .pf-search input{flex:1;min-width:200px;min-height:44px}
 .pf-results{position:absolute;z-index:5;top:calc(100% + 4px);left:0;right:0;display:grid;max-height:240px;overflow:auto;background:#fff;border:1px solid #dce4ef;border-radius:8px;box-shadow:0 12px 30px rgba(15,34,66,.12)}
 .pf-results button{border:0;border-bottom:1px solid #eef2f6;border-radius:0;text-align:left}

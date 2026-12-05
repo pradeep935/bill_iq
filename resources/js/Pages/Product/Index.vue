@@ -5,7 +5,6 @@ import Layout from '../Layout.vue';
 
 import ProductApi from './ProductApi';
 import ProductForm from './ProductForm.vue';
-import BarcodeModal from './BarcodeModal.vue';
 import LabelModal from './LabelModal.vue';
 import CrudTable from '../../Components/Common/CrudTable.vue';
 import RowActionMenu from '../../Components/Common/RowActionMenu.vue';
@@ -69,8 +68,6 @@ const showForm = ref(false);
 const selectedProduct = ref({});
 const viewProduct = ref(null);
 
-const showBarcodeModal = ref(false);
-const barcodeProduct = ref({});
 
 const showLabelModal = ref(false);
 const labelProducts = ref([]);
@@ -566,8 +563,8 @@ const deleteProduct = async (product) => {
 
 const openBarcode = (product) => {
     openActionMenuId.value = null;
-    barcodeProduct.value = { ...product };
-    showBarcodeModal.value = true;
+    labelProducts.value = [{ ...product }];
+    showLabelModal.value = true;
 };
 
 const openSingleLabel = (product) => {
@@ -1065,11 +1062,6 @@ onMounted(() => {
             :references="references"
             :can-edit-gst-rate="[1, 2].includes(Number(role_id))"
             @save="saveProduct"
-        />
-
-        <BarcodeModal
-            v-model="showBarcodeModal"
-            :product="barcodeProduct"
         />
 
         <LabelModal

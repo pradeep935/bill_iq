@@ -19,8 +19,11 @@ class B2cInvoicePrintTest extends TestCase
         $this->assertStringContainsString('<td class="right">Rs. 120.00</td><td class="right">Rs. 105.00</td><td class="right">Rs. 210.00</td>', $html);
         $this->assertStringContainsString('<td class="right">-</td><td class="right">Rs. 118.00</td>', $html);
         // Same HSN at two rates gives two rows.
-        $this->assertStringContainsString('<tr><td>1701</td><td class="right">Rs. 200.00</td><td class="center">2.5%</td><td class="right">Rs. 5.00</td>', $html);
-        $this->assertStringContainsString('<tr><td>1701</td><td class="right">Rs. 100.00</td><td class="center">9%</td><td class="right">Rs. 9.00</td>', $html);
+        $this->assertStringContainsString('<tr><td>1701</td><td class="center">2.5%</td><td class="right">Rs. 5.00</td>', $html);
+        $this->assertStringContainsString('<tr><td>1701</td><td class="center">9%</td><td class="right">Rs. 9.00</td>', $html);
+        // A buyer without GSTIN is not shown taxable amounts; MRP 120 charged 105, twice, is 30 saved.
+        $this->assertStringNotContainsString('Taxable amount', $html);
+        $this->assertStringContainsString('<p class="you-saved">You have saved Rs. 30.00</p>', $html);
         $this->assertStringNotContainsString('Price / Unit', $html);
     }
 
@@ -32,11 +35,13 @@ class B2cInvoicePrintTest extends TestCase
         $html = app(InvoiceDocumentRenderer::class)->renderSalesInvoice($sale);
 
         $this->assertStringContainsString('<tr><td>Sub Total</td><td class="right">Rs. 328.00</td></tr><tr><td>Bill Discount</td><td class="right">Rs. -32.80</td></tr>', $html);
-        $this->assertStringContainsString('<td class="right">Rs. 180.00</td>', $html);
+        $this->assertStringContainsString('<td class="center">2.5%</td><td class="right">Rs. 4.50</td>', $html);
 
         $b2b = app(InvoiceDocumentRenderer::class)->renderSalesInvoice(array_merge($this->sale(), ['customer_gstin' => '05AAAAA0000A1Z5']));
         $this->assertStringContainsString('<th>Price / Unit</th><th>GST</th><th>Amount</th>', $b2b);
         $this->assertStringNotContainsString('<th>MRP</th>', $b2b);
+        $this->assertStringContainsString('<th rowspan="2">Taxable amount</th>', $b2b);
+        $this->assertStringNotContainsString('You have saved', $b2b);
     }
 
     public function test_the_receipt_shows_mrp_price_savings_and_gst_by_hsn(): void
@@ -47,7 +52,8 @@ class B2cInvoicePrintTest extends TestCase
         $this->assertStringContainsString('MRP 120.00 | Price 105.00 | Saved 30.00', $html);
         $this->assertStringContainsString('You saved Rs. 30.00', $html);
         $this->assertStringContainsString('<span>HSN 1701 @5%</span>', $html);
-        $this->assertStringContainsString('<span>Taxable 100.00</span><strong>GST 18.00</strong>', $html);
+        $this->assertStringContainsString('<span>GST</span><strong>18.00</strong>', $html);
+        $this->assertStringNotContainsString('<span>Taxable', $html);
         $this->assertStringContainsString('<span>Subtotal</span><strong>328.00</strong>', $html);
 
         $b2b = app(InvoiceDocumentRenderer::class)->renderThermalReceipt(array_merge($this->sale(), ['customer_gstin' => '05AAAAA0000A1Z5', 'payments' => []]));
@@ -63,7 +69,7 @@ class B2cInvoicePrintTest extends TestCase
         $this->assertStringNotContainsString('display:grid', $html);
         $this->assertStringNotContainsString('display:flex', $html);
         $this->assertStringNotContainsString('Print / Save PDF', $html);
-        foreach (['<th>MRP</th><th>Discounted Price</th>', 'Rupees Three Hundred Twenty Eight Only', '<td>1701</td>', 'Authorized Signatory', 'INV-1'] as $part) {
+        foreach (['You have saved Rs. 30.00', '<th>MRP</th><th>Discounted Price</th>', 'Rupees Three Hundred Twenty Eight Only', '<td>1701</td>', 'Authorized Signatory', 'INV-1'] as $part) {
             $this->assertStringContainsString($part, $html);
         }
         $this->assertStringStartsWith('%PDF', $renderer->salesInvoicePdf($this->sale())->getContent());

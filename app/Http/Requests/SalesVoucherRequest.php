@@ -41,6 +41,7 @@ class SalesVoucherRequest extends FormRequest
             'items.*.product_variant_id' => ['nullable', 'integer'],
             'items.*.batch_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
+            'items.*.hsn_code' => ['nullable', 'string', 'max:20'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
             'items.*.free_quantity' => ['nullable', 'numeric', 'min:0'],
             'items.*.selling_rate' => ['required', 'numeric', 'min:0'],

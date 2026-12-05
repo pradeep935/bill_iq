@@ -753,6 +753,10 @@ const recallBill = async (bill) => {
             available_stock: null,
             batches: [],
         }));
+        // Choosing the customer above sets the bill and tax type by itself; the saved bill's own win.
+        await nextTick();
+        form.invoice_type = sale.invoice_type || 'retail_invoice';
+        form.tax_type = sale.tax_type || 'intrastate';
         invoiceStatus.value = 'hold';
         setPaymentMode(form.sale_type === 'credit' ? 'credit' : 'cash');
         showToast(`Recalled ${sale.invoice_number}.`, 'info');
@@ -924,6 +928,12 @@ onMounted(async () => {
     SalesApi.configure(props.endpoints);
     window.addEventListener('keydown', handleShortcut);
     await loadReferences();
+    // Opened from Sales Invoices > Complete.
+    const bill = Number(new URLSearchParams(window.location.search).get('bill'));
+    if (bill) {
+        await recallBill({ id: bill });
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
 });
 
 onUnmounted(() => {

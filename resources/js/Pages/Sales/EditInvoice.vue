@@ -80,6 +80,7 @@ const searchProducts = () => {
         if (search.value.trim() === term) results.value = found.slice(0, 10);
     }, 250);
 };
+const unitCode = (id) => (props.references.units || []).find((u) => Number(u.id) === Number(id))?.code || '';
 // The bill's own customer stays in the list even when it is no longer offered for new bills.
 const customerChoices = computed(() => {
     const list = props.references.customers || [];
@@ -94,7 +95,7 @@ const addProduct = (product) => {
     const batch = (product.batches || []).find((b) => number(b.available_stock) > 0);
     form.items.push({
         product_id: product.id, product: product.name, product_variant_id: product.product_variant_id || null,
-        batch_id: product.batch_id || batch?.id || null, batches: product.batches || [], unit_id: product.unit_id || null, unit: product.unit || 'PCS',
+        batch_id: product.batch_id || batch?.id || null, batches: product.batches || [], unit_id: product.unit_id || null, unit: product.unit || 'PCS', hsn_code: product.hsn_code || '',
         quantity: 1, free_quantity: 0, selling_rate: number(product.selling_rate), mrp: product.mrp || null,
         discount_type: '', discount_value: 0, gst_rate: number(product.gst_rate), cess_rate: number(product.cess_rate), tax_inclusive: Boolean(product.tax_inclusive),
         ...packFields(product, priceType()),
@@ -192,7 +193,7 @@ const save = async (status) => {
 
             <div class="ei-table">
                 <table>
-                    <thead><tr><th>Item</th><th>Qty</th><th>Free</th><th>Rate</th><th>Discount</th><th>GST %</th><th class="num">Amount</th><th></th></tr></thead>
+                    <thead><tr><th>Item</th><th>HSN</th><th>Unit</th><th>Qty</th><th>Free</th><th>Rate</th><th>Discount</th><th>GST %</th><th class="num">Amount</th><th></th></tr></thead>
                     <tbody>
                         <tr v-for="(item, i) in form.items" :key="i">
                             <td class="name">
@@ -201,6 +202,8 @@ const save = async (status) => {
                                 <small>{{ item.tax_inclusive ? 'rate with tax' : 'rate without tax' }}</small>
                                 <input v-model="item.remarks" class="detail" maxlength="1000" aria-label="Item detail" placeholder="Item detail: size, packing (printed)" />
                             </td>
+                            <td class="hsn"><input v-model.trim="item.hsn_code" inputmode="numeric" maxlength="8" aria-label="HSN code" placeholder="HSN" /></td>
+                            <td class="unit"><select v-model="item.unit_id" aria-label="Unit" @change="item.unit = unitCode(item.unit_id)"><option v-if="!unitCode(item.unit_id)" :value="item.unit_id">{{ item.unit || '-' }}</option><option v-for="u in references.units || []" :key="u.id" :value="u.id">{{ u.code }}</option></select></td>
                             <td><input v-model="item.quantity" type="number" min="0" step="any" aria-label="Quantity" @input="applyPackRate(item)" /></td>
                             <td><input v-model="item.free_quantity" type="number" min="0" step="any" aria-label="Free quantity" /></td>
                             <td><input v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" @input="item.rate_auto = false" /></td>
@@ -273,6 +276,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .ei-note{margin:0 0 12px;padding:10px 12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px}
 label{display:grid;gap:5px;color:#667085;font-size:11px;font-weight:800}
 label input,label select{width:100%;min-width:0}
+.ei-table td.hsn input{width:92px;min-width:92px}.ei-table td.unit select{width:84px;min-width:84px}
 .ei-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .ei-grid .wide{grid-column:span 2}
 .ei-search{position:relative;margin:14px 0 8px}

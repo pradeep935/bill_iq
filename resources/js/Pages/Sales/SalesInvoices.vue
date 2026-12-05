@@ -1,4 +1,5 @@
 <script setup>
+import { router } from '@inertiajs/vue3';
 import { formatDate } from '../../Support/dateFormat.js';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
@@ -120,6 +121,8 @@ const editSale = async (row) => {
     closeActionMenu();
     try { editingSale.value = await SalesApi.getSale(row.id); } catch (error) { alert(error.response?.data?.message || 'Could not open this invoice.'); }
 };
+// An unfinished bill is completed on the same screen it was started on, with scanning and all.
+const completeInPos = (row) => router.visit(`${window.location.pathname.replace(/\/invoices.*$/, '/pos')}?bill=${row.id}`);
 const saleSaved = async (response) => {
     editingSale.value = null;
     alert(response.message || 'Invoice saved.');
@@ -216,7 +219,7 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
                     <td data-label="Due" class="num" :class="{ due: dueOf(row) > 0 }">{{ dueOf(row) > 0 ? formatMoney(dueOf(row)) : '—' }}</td>
                     <td data-label="Status"><span class="badge" :class="stateOf(row).tone">{{ stateOf(row).label }}</span></td>
                     <td class="si-actions"><div class="row-actions">
-                        <button v-if="['draft','hold'].includes(row.status)" type="button" class="primary si-quick" @click="editSale(row)">Complete</button>
+                        <button v-if="['draft','hold'].includes(row.status)" type="button" class="primary si-quick" title="Open this bill in POS to finish it" @click="completeInPos(row)">Complete</button>
                         <button v-else-if="['approved','confirmed'].includes(row.status)" type="button" class="si-quick" @click="printSale(row)">Print</button>
                         <button v-if="canReceive(row)" type="button" class="si-receive" @click="closeActionMenu(); payingSale = row">Receive Payment</button>
                         <RowActionMenu :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Invoice actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="viewSale(row); closeActionMenu()">View</button><button type="button" @click="printSale(row); closeActionMenu()">Print A4</button><button type="button" @click="printSale(row, 'thermal'); closeActionMenu()">Print 80mm</button><button v-if="['approved','confirmed'].includes(row.status)" type="button" @click="sendingSale = row; closeActionMenu()">Send on BillIQ</button><button v-if="canEdit(row)" type="button" @click="editSale(row)">Edit</button><button v-if="['draft','hold'].includes(row.status)" type="button" @click="simpleAction(SalesApi.approveSale,row,'Post invoice?'); closeActionMenu()">Post</button><button type="button" @click="simpleAction(SalesApi.duplicateSale,row); closeActionMenu()">Copy</button><button v-if="['draft','hold'].includes(row.status)" type="button" class="danger" @click="simpleAction(SalesApi.cancelSale,row,'Cancel invoice?'); closeActionMenu()">Cancel</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="reverseSale(row); closeActionMenu()">Reverse</button></RowActionMenu>

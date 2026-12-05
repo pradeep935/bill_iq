@@ -543,13 +543,22 @@ const applySuggestedBarcode = (force = false) => {
     syncPrimaryBarcode();
 };
 
+// What was filled in by itself. Such a field keeps following the name while it is being typed;
+// a field the person wrote is left alone. (Without this, only the first letter of the name was copied.)
+let autoFilled = {};
+const follow = (field, value, force) => {
+    if (!force && form[field] && form[field] !== autoFilled[field]) return;
+    form[field] = value;
+    autoFilled[field] = value;
+};
+
 const fillSmartFields = (force = false) => {
     if (!canSmartFill.value) {
         return;
     }
 
-    if (force || !form.short_name) form.short_name = suggestedShortName.value;
-    if (force || !form.sku) form.sku = suggestedSku.value;
+    follow('short_name', suggestedShortName.value, force);
+    follow('sku', suggestedSku.value, force);
     if (force || !form.brand_id) {
         const matchingBrand = findMatchingOption(brandOptions.value, normalizedProductName.value);
 
@@ -566,9 +575,9 @@ const fillSmartFields = (force = false) => {
             form.category = matchingCategory.label || matchingCategory.name || '';
         }
     }
-    if ((force || !form.variant) && suggestedVariant.value) form.variant = suggestedVariant.value;
-    if (force || !form.description) form.description = suggestedDescription.value;
-    if (force || !form.invoice_description) form.invoice_description = form.short_name || normalizedProductName.value;
+    if (suggestedVariant.value) follow('variant', suggestedVariant.value, force);
+    follow('description', suggestedDescription.value, force);
+    follow('invoice_description', form.short_name || normalizedProductName.value, force);
     applySuggestedBarcode(force);
 
 };
@@ -761,6 +770,7 @@ const fillForm = (product = {}) => {
     images.value = normalizeImages(product);
     hsnSearch.value = product?.hsn_code || '';
     hsnResults.value = [];
+    autoFilled = {};
     selectedHsnRecord.value = (props.references?.hsn_codes || []).find((hsn) => String(hsn.id) === String(product?.hsn_master_id || product?.hsn_id)) || null;
     clientErrors.value = {};
     attemptedSave.value = false;

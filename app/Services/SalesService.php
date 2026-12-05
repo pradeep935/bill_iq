@@ -587,6 +587,7 @@ class SalesService
             'customers' => Customer::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('customer_name')->limit(5000)->get(),
             'branches' => Branch::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
             'warehouses' => Warehouse::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'branch_id', 'name', 'code']),
+            'units' => \App\Models\Unit::query()->where('status', 'active')->orderBy('code')->get(['id', 'code']),
             'payment_methods' => PaymentMethod::query()->where(function (Builder $q) use ($businessId) {
                 $q->whereNull('business_id')->orWhere('business_id', $businessId);
             })->where('status', 'active')->orderBy('name')->get(['id', 'name', 'type']),
@@ -855,6 +856,7 @@ class SalesService
                     'selling_rate' => (float) $item->selling_rate,
                     'mrp' => $item->mrp !== null ? (float) $item->mrp : null,
                     // Older and imported bills did not save these; the printed bill takes them from the product.
+                    'hsn_code' => (string) ($item->hsn_code_snapshot ?: ($item->product?->getAttributes()['hsn_code'] ?? '')),
                     'print_hsn' => $item->hsn_code_snapshot ?: ($item->product?->getAttributes()['hsn_code'] ?? null),
                     'print_mrp' => $this->printedMrp($item),
                     'discount_type' => $item->discount_type === 'fixed' ? 'amount' : $item->discount_type,
@@ -1007,9 +1009,10 @@ class SalesService
                 'batch_id' => $item['batch_id'] ?? null,
                 'unit_id' => $item['unit_id'] ?? $product->unit_id,
                 'barcode_snapshot' => $product->primary_barcode ?: $product->barcode,
-                'product_name_snapshot' => $product->invoice_description ?: $product->name,
+                'product_name_snapshot' => self::printName($product),
                 'sku_snapshot' => $product->sku,
-                'hsn_code_snapshot' => $product->hsn_code ?: $product->hsn ?: optional($productHsn)->hsn_code,
+                // A code typed on the bill is kept; otherwise the product's own.
+                'hsn_code_snapshot' => trim((string) ($item['hsn_code'] ?? '')) ?: ($product->hsn_code ?: $product->hsn ?: optional($productHsn)->hsn_code),
                 'hsn_code_type_snapshot' => optional($productHsn)->code_type ?: ($product->product_type === 'service' ? 'SAC' : 'HSN'),
                 'hsn_description_snapshot' => optional($productHsn)->description,
                 'hsn_tax_rate_id' => $product->hsn_tax_rate_id,
@@ -1042,6 +1045,17 @@ class SalesService
 
             $this->recordHsnUsage($voucher->business_id, $product);
         }
+    }
+
+    // The bill description, unless it is only the first letters of the name (saved so by an old form bug).
+    private static function printName(Product $product): string
+    {
+        $description = trim((string) $product->invoice_description);
+        $name = trim((string) $product->name);
+        $stub = $description !== '' && mb_strlen($description) <= 2 && mb_strlen($name) > 3
+            && mb_stripos($name, $description) === 0;
+
+        return $description === '' || $stub ? $name : $description;
     }
 
     private function recordHsnUsage(int $businessId, Product $product): void

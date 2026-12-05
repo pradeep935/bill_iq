@@ -456,7 +456,11 @@ class ProductMasterService
         }
 
         $this->setProductColumn($product, 'brand_id', $brand?->id);
-        $this->setProductColumn($product, 'unit_id', $data['unit_id'] ?? null);
+        // The unit record follows the unit chosen on the form, or bills and purchases keep the old one.
+        $unitText = strtoupper(trim((string) ($data['unit'] ?? '')));
+        $chosenUnit = $unitText === '' ? null : (\App\Models\Unit::query()->whereRaw('UPPER(code) = ?', [$unitText])->value('id')
+            ?: \App\Models\Unit::query()->create(['code' => $unitText, 'name' => ucfirst(strtolower($unitText)), 'status' => 'active'])->id);
+        $this->setProductColumn($product, 'unit_id', $chosenUnit ?: ($data['unit_id'] ?? null));
         $this->setProductColumn($product, 'hsn_id', $hsnId);
         $this->setProductColumn($product, 'hsn_master_id', $hsnId);
         $this->setProductColumn($product, 'category', $data['category'] ?? null);

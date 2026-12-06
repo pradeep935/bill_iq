@@ -13,6 +13,7 @@ const CODE128_PATTERNS = [
 ];
 
 const START_CODE_B = 104;
+const START_CODE_C = 105;
 const STOP_CODE = 106;
 
 const code128Values = (value) => {
@@ -20,6 +21,16 @@ const code128Values = (value) => {
 
     if (!text) {
         return [];
+    }
+
+    // All digits (like 890064031102): Code C packs two digits per symbol. The bars come out about a third
+    // shorter, so they can be wider on a small label and a phone camera reads them easily.
+    if (/^\d{4,}$/.test(text) && text.length % 2 === 0) {
+        const pairs = [START_CODE_C];
+        for (let i = 0; i < text.length; i += 2) pairs.push(Number(text.slice(i, i + 2)));
+        pairs.push(pairs.reduce((sum, code, index) => sum + (index === 0 ? code : code * index), 0) % 103, STOP_CODE);
+
+        return pairs;
     }
 
     const values = [START_CODE_B];
@@ -40,7 +51,7 @@ const code128Values = (value) => {
 export const code128SvgMarkup = (value, options = {}) => {
     const moduleWidth = Number(options.moduleWidth || 2);
     const height = Number(options.height || 58);
-    const quietZone = Number(options.quietZone || 10);
+    const quietZone = Number(options.quietZone || 24);
     const values = code128Values(value);
 
     if (!values.length) {

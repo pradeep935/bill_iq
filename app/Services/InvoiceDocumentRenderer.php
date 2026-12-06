@@ -97,7 +97,7 @@ class InvoiceDocumentRenderer
             : '';
         $bankLines = $this->bankLines($business);
         $hasBank = $a4Options['show_bank_details'] && $bankLines !== [];
-        $bankBlock = $hasBank ? '<div><h4>Bank Details</h4>' . implode('', array_map(fn ($line) => '<p>' . $line . '</p>', $bankLines)) . '</div>' : '<div></div>';
+        $bankBlock = $hasBank ? '<div><h4>Company\'s Bank Details</h4>' . implode('', array_map(fn ($line) => '<p>' . $line . '</p>', $bankLines)) . '</div>' : '<div></div>';
         // Pay by phone: only while money is due (a proforma asks for its full amount).
         $upiQr = $this->upiQr($business, $sale, $proforma);
         if ($upiQr) {
@@ -115,7 +115,7 @@ class InvoiceDocumentRenderer
 
             return $this->pdfPage($sale, $business, $a4Options, $title, $numberLabel, $proforma, $tables, $upiQr, $terms);
         }
-        $termsBlock = $a4Options['show_terms'] ? '<div><h4>Terms and conditions</h4><p>' . $terms . '</p></div>' : '<div></div>';
+        $termsBlock = $a4Options['show_terms'] ? '<div><h4>Declaration / Terms</h4><p>' . $terms . '</p></div>' : '<div></div>';
         $signatureBlock = $a4Options['show_signature'] ? '<div class="signature"><p>For : ' . e($business['name']) . '</p><strong>Authorized Signatory</strong></div>' : '<div></div>';
 
         return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($sale['invoice_number']) . '</title>' . $this->invoiceCss() . '</head><body>' . $printAction . '<main class="invoice-page">'
@@ -127,6 +127,7 @@ class InvoiceDocumentRenderer
             . $taxSummary
             . $notes
             . '<section class="footer-grid">' . $bankBlock . $termsBlock . $signatureBlock . '</section>'
+            . ($proforma ? '' : '<p class="center" style="margin:6px 0;font-size:11px">This is a Computer Generated Invoice</p>')
             . '</main></body></html>';
     }
 
@@ -285,13 +286,13 @@ class InvoiceDocumentRenderer
 
         $footer = [];
         $bankLines = $this->bankLines($business);
-        $bank = $options['show_bank_details'] && $bankLines ? '<strong>Bank Details</strong><br>' . implode('<br>', $bankLines) : '';
+        $bank = $options['show_bank_details'] && $bankLines ? '<strong>Company\'s Bank Details</strong><br>' . implode('<br>', $bankLines) : '';
         $scan = $upiQr ? '<table class="plain upi"><tr><td style="width:92px"><img src="' . $upiQr['image'] . '" style="width:86px;height:86px" alt=""></td><td><strong>Scan to pay<br>Rs. ' . number_format($upiQr['amount'], 2) . '</strong><br>' . e($business['upi']) . '</td></tr></table>' : '';
         if ($bank !== '' || $scan !== '') {
             $footer[] = $bank . $scan;
         }
         if ($options['show_terms']) {
-            $footer[] = '<strong>Terms and conditions</strong><br>' . $terms;
+            $footer[] = '<strong>Declaration / Terms</strong><br>' . $terms;
         }
         if ($options['show_signature']) {
             $footer[] = '<div class="center">For : ' . e($business['name']) . '<br><br><br><br><strong>Authorized Signatory</strong></div>';
@@ -308,6 +309,7 @@ class InvoiceDocumentRenderer
             . $tables['tax']
             . $tables['notes']
             . $footerTable
+            . ($proforma ? '' : '<p class="center" style="margin:6px 0;font-size:11px">This is a Computer Generated Invoice</p>')
             . '</body></html>';
     }
 

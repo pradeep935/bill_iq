@@ -21,7 +21,7 @@ const codeFor = (p) => {
     return code && code !== '-' ? code : String(p?.sku || '').trim();
 };
 const barUri = (p) => {
-    try { return code128DataUri(codeFor(p), { height: 50, moduleWidth: 2 }); } catch (e) { return ''; }
+    try { return code128DataUri(codeFor(p), { height: 60, moduleWidth: 2 }); } catch (e) { return ''; }
 };
 
 // The list that will print: a product can be taken out without closing the popup.
@@ -66,32 +66,27 @@ onMounted(() => window.addEventListener('keydown', onKey));
 onUnmounted(() => window.removeEventListener('keydown', onKey));
 
 const escape = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const labelHtml = (p) => {
+const labelHtml = (p, wide = false) => {
     const mrp = Number(p.mrp) > 0;
-    return `<article><b class="name">${escape(p.name)}</b>${packSize(p.name) ? `<b>Net Qty: ${escape(packSize(p.name))}</b>` : ''}${barUri(p) ? `<img src="${barUri(p)}" alt="">` : ''}<span>${escape(codeFor(p) || '-')}</span>${mrp ? `<span>MRP: ${escape(rupees(p.mrp))}</span>` : ''}<b class="price">${mrp ? 'Our Price' : 'Price'}: ${escape(rupees(priceWithTax(p)))}</b>${dateLine.value ? `<span class="dates">${escape(dateLine.value)}</span>` : ''}</article>`;
+    const qty = packSize(p.name) ? `Net Qty: ${escape(packSize(p.name))}` : '';
+    const price = `<b class="price">${mrp ? 'Our Price' : 'Price'}: ${escape(rupees(priceWithTax(p)))}</b>`;
+    const dates = dateLine.value ? `<span class="dates">${escape(dateLine.value)}</span>` : '';
+    const bars = barUri(p) ? `<img src="${barUri(p)}" alt="">` : '';
+    // A long, low label (like 104 x 15 mm): words on the left, barcode on the right, so the bars stay tall enough to scan.
+    if (wide) {
+        return `<article class="wide"><div class="txt"><b class="name">${escape(p.name)}</b>${qty ? `<b>${qty}</b>` : ''}${mrp ? `<span>MRP: ${escape(rupees(p.mrp))}</span>` : ''}${price}${dates}</div><div class="bc">${bars}<span>${escape(codeFor(p) || '-')}</span></div></article>`;
+    }
+    return `<article><b class="name">${escape(p.name)}</b>${qty ? `<b>${qty}</b>` : ''}${bars}<span>${escape(codeFor(p) || '-')}</span>${mrp ? `<span>MRP: ${escape(rupees(p.mrp))}</span>` : ''}${price}${dates}</article>`;
 };
 // A page of its own, so that only the labels print and at the chosen size.
 const printHtml = () => {
     const box = mm.value;
-    const font = box ? Math.max(1.8, Math.min(box.h / 13, box.w / 19)) : 2.8;
-    const page = box ? `@page{size:${box.w}mm ${box.h}mm;margin:0}article{width:${box.w}mm;height:${box.h}mm;page-break-after:always}img{height:${(box.h * 0.27).toFixed(1)}mm}`
+    const wide = Boolean(box && box.w / box.h >= 2.2);
+    const font = box ? (wide ? Math.max(1.9, Math.min(box.h / 6.4, 3.2)) : Math.max(1.8, Math.min(box.h / 13, box.w / 19))) : 2.8;
+    const wideCss = wide ? `article.wide{flex-direction:row;align-items:stretch;justify-content:space-between;gap:1.5mm;padding:.8mm 1.5mm;text-align:left}.wide .txt{flex:1 1 45%;display:flex;flex-direction:column;justify-content:center;min-width:0}.wide .name{max-height:2.3em}.wide .bc{flex:1 1 55%;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}.wide .bc img{width:100%;height:${(box.h * 0.66).toFixed(1)}mm}.wide .bc span{font-size:.95em;font-weight:700}` : '';
+    const page = box ? `@page{size:${box.w}mm ${box.h}mm;margin:0}article{width:${box.w}mm;height:${box.h}mm;page-break-after:always}${wide ? '' : `img{height:${(box.h * 0.27).toFixed(1)}mm}`}`
         : '@page{size:A4;margin:8mm}body{display:flex;flex-wrap:wrap;gap:3mm;align-content:flex-start}article{width:60mm;min-height:34mm;border:1px dashed #999;page-break-inside:avoid}img{height:11mm}';
-    return `<!doctype html><html><head><meta charset="utf-8"><title>Barcode labels</title><style>${page}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}article{display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:1mm;text-align:center;font-size:${font.toFixed(2)}mm;line-height:1.12;-webkit-print-color-adjust:exact;print-color-adjust:exact}img{width:94%;object-fit:fill}.name{max-height:2.3em;overflow:hidden}.price{font-size:1.12em}.dates{white-space:pre;font-weight:700}.label-options { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 22px; border-bottom: 1px solid #edf1f5; }
-.label-options label { display: grid; gap: 3px; color: #475569; font-size: 11px; font-weight: 800; }
-.label-options select, .label-options input { min-height: 34px; padding: 4px 8px; border: 1px solid #d8e0eb; border-radius: 8px; font-size: 13px; }
-.label-options input[type="number"] { width: 90px; }
-.date-wrong { flex-basis: 100%; margin: 0; color: #b42318; font-size: 12px; font-weight: 700; }
-.label-remove { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; color: #c4323d; background: #fff3f4; border: 1px solid #ffd6da; border-radius: 7px; font-size: 16px; line-height: 1; cursor: pointer; }
-.label-dates { white-space: pre; }
-.primary-button:disabled { opacity: .5; cursor: default; }
-@media (max-width: 600px) {
-    .modal-backdrop { padding: 8px; }
-    .modal-header, .modal-footer { padding: 12px; }
-    .label-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 12px; }
-    .modal-header p { font-size: 11px; }
-    .label-options input[type="number"] { width: auto; }
-}
-</style></head><body>${labels.value.map(labelHtml).join('')}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Barcode labels</title><style>${page}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}article{display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:1mm;text-align:center;font-size:${font.toFixed(2)}mm;line-height:1.12;-webkit-print-color-adjust:exact;print-color-adjust:exact}img{width:94%;object-fit:fill}.name{max-height:2.3em;overflow:hidden}.price{font-size:1.12em}.dates{white-space:pre;font-weight:700}${wideCss}</style></head><body>${labels.value.map((p) => labelHtml(p, wide)).join('')}</body></html>`;
 };
 const printLabels = () => {
     const win = window.open('', '_blank');

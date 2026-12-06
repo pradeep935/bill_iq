@@ -70,8 +70,8 @@ class WebsiteSignupService
     }
 
     /** Website plan key => [name, price per cycle, months]. Same prices as the website's pricing page. */
-    public const PLANS = ['monthly' => ['Monthly', 349, 1], 'quarterly' => ['Quarterly', 999, 3], 'yearly' => ['Yearly', 3499, 12]];
-    private const TRIAL_DAYS = 7;
+    public const PLANS = PlanCatalog::PLANS;
+    private const TRIAL_DAYS = PlanCatalog::TRIAL_DAYS;
 
     /**
      * Records what the visitor asked for, so the Super Admin can see it: a trial of the plan card they
@@ -83,14 +83,7 @@ class WebsiteSignupService
             return;
         }
         [$label, $price, $months] = self::PLANS[$plan] ?? ['Free Trial', 0, 0];
-        $planId = DB::table('subscription_plans')->whereRaw('lower(name) = ?', [strtolower($label)])->value('id')
-            ?: DB::table('subscription_plans')->insertGetId([
-                'name' => $label,
-                'monthly_price' => $months === 1 ? $price : 0,
-                'yearly_price' => $months === 12 ? $price : 0,
-                'trial_days' => self::TRIAL_DAYS,
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
+        $planId = PlanCatalog::id($label, $price, $months);
         $ends = now()->addDays(self::TRIAL_DAYS)->toDateString();
         DB::table('business_subscriptions')->insert([
             'business_id' => $companyId,

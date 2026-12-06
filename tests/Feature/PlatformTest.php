@@ -19,7 +19,8 @@ class PlatformTest extends TestCase
 
         $this->actingAs($super)->get('/app/platform?view=crm')->assertOk()->assertSee('CRM');
 
-        $this->actingAs($super)->get('/app/platform/plans')->assertOk();
+        $this->actingAs($super)->get('/app/platform/plans')->assertOk()->assertSee('Quarterly')->assertSee('Free Trial');
+        $this->assertSame(4, DB::table('subscription_plans')->count());
         $this->actingAs($super)->post('/app/platform/plans', ['name' => 'Gold', 'status' => 'active'])->assertRedirect();
         $this->assertSame(1, DB::table('subscription_plans')->where('name', 'Gold')->count());
         $this->actingAs($super)->get('/app/setup/saas')->assertRedirect('/app/platform/plans');

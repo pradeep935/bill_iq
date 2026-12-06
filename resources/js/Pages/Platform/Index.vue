@@ -321,21 +321,42 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
           <button v-for="chip in chips" :key="chip.value" type="button" :class="{ active: filter === chip.value }" @click="filter = chip.value">{{ chip.label }}</button>
         </div>
 
-        <div class="co-list">
+        <div class="co-list" :class="{ crm: isCrm }">
+          <div class="co co-head" aria-hidden="true">
+            <span>{{ isCrm ? 'Lead' : 'Company' }}</span><span>Contact</span>
+            <span>{{ isCrm ? 'Last contact' : 'Plan' }}</span><span>{{ isCrm ? 'Stage' : 'Usage' }}</span><span></span>
+          </div>
           <div v-for="c in rows" :key="c.id" :class="['co', { off: c.suspended }]">
-            <div class="co-main">
-              <strong>{{ c.name }}</strong>
-              <small>{{ c.owner?.name || '—' }}<template v-if="c.owner?.email"> · {{ c.owner.email }}</template><template v-if="c.phone"> · {{ c.phone }}</template></small>
-              <small v-if="c.gstin">GSTIN {{ c.gstin }}</small>
+            <div class="co-name">
+              <span class="avatar">{{ (c.name || '?').trim().charAt(0).toUpperCase() }}</span>
+              <span class="co-name-text">
+                <strong>{{ c.name }}</strong>
+                <small>{{ c.gstin ? 'GSTIN ' + c.gstin : 'Joined ' + day(c.created_at) }}</small>
+                <span v-if="c.suspended" class="tag off">Suspended</span>
+              </span>
             </div>
-            <div class="co-info">
-              <span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span>
-              <span v-if="c.suspended" class="tag off">Suspended</span>
-              <small v-if="!isCrm"><b v-if="c.plan_status === 'trial'">Trial · </b>{{ c.plan || 'No plan' }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template><template v-if="c.days_left !== null"> · <b :class="{ bad: c.days_left <= 7 }">{{ left(c) }}</b></template></small>
-              <small v-if="!isCrm">{{ c.users }} user{{ c.users === 1 ? '' : 's' }} · {{ c.invoices }} bills<template v-if="c.last_invoice_at"> · last {{ day(c.last_invoice_at) }}</template></small>
-              <small v-if="c.next_follow_up" :class="{ bad: String(c.next_follow_up).slice(0, 10) <= todayStr }">Follow-up: {{ day(c.next_follow_up) }}</small>
-              <small v-else-if="c.last_contact">Last {{ c.last_channel }} · {{ day(c.last_contact) }}</small>
+            <div class="co-cell">
+              <b>{{ c.owner?.name || '—' }}</b>
+              <small v-if="c.owner?.email || c.email">{{ c.owner?.email || c.email }}</small>
+              <small v-if="c.phone">{{ c.phone }}</small>
             </div>
+            <div v-if="!isCrm" class="co-cell">
+              <span :class="['plan-badge', c.plan_status === 'trial' ? 'trial' : c.plan ? 'paid' : 'none']">{{ c.plan_status === 'trial' ? 'Trial' : c.plan ? 'Active' : 'No plan' }}</span>
+              <b v-if="c.plan">{{ c.plan }}</b>
+              <small v-if="c.plan_ends">till {{ day(c.plan_ends) }}<template v-if="c.days_left !== null"> · <em :class="{ bad: c.days_left <= 7 }">{{ left(c) }}</em></template></small>
+              <small v-else>Give a trial or plan</small>
+            </div>
+            <div v-else class="co-cell">
+              <b>{{ c.last_contact ? day(c.last_contact) : 'Not contacted' }}</b>
+              <small v-if="c.last_channel">via {{ c.last_channel }}</small>
+              <small v-if="c.next_follow_up" :class="{ bad: String(c.next_follow_up).slice(0, 10) <= todayStr }">Next: {{ day(c.next_follow_up) }}</small>
+            </div>
+            <div v-if="!isCrm" class="co-cell">
+              <b>{{ c.users }} user{{ c.users === 1 ? '' : 's' }}</b>
+              <small>{{ c.invoices }} bills</small>
+              <small v-if="c.last_invoice_at">last {{ day(c.last_invoice_at) }}</small>
+            </div>
+            <div v-else class="co-cell"><span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span></div>
             <div class="co-actions">
               <button type="button" class="mini wa" :disabled="!c.phone" :title="c.phone ? 'Message on WhatsApp' : 'No mobile number'" @click="whatsapp(c)">WhatsApp</button>
               <div class="menu-wrap">
@@ -422,14 +443,24 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .chip-row button.active{color:#fff;background:#142139;border-color:#142139}
 
 .co-list{display:grid}
-.co{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #eef2f7}
+.co{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.8fr) minmax(0,1.1fr) minmax(0,.8fr) 215px;align-items:center;gap:16px;padding:16px 8px;border-bottom:1px solid #eef2f7}
+.co-list.crm .co{grid-template-columns:minmax(0,1.3fr) minmax(0,1.8fr) minmax(0,1.1fr) minmax(0,.7fr) 215px}
+.co:not(.co-head):hover{background:#f8fbff}
 .co:last-child{border-bottom:0}
 .co.off{opacity:.65}
-.co-main,.co-info{display:grid;gap:3px;min-width:0}
-.co-main strong{font-size:14px}
+.co-head{padding:6px 8px 8px;color:#8592ad;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #e3e9f2}
+.co-name{display:flex;align-items:center;gap:12px;min-width:0}
+.avatar{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;color:#2457d6;background:#eaf1ff;border-radius:12px;font-size:16px;font-weight:800}
+.co-name-text{display:grid;gap:2px;min-width:0}
+.co-name-text strong{font-size:14px;overflow-wrap:anywhere}
+.co-cell{display:grid;gap:3px;justify-items:start;min-width:0}
+.co-cell b{font-size:13px;font-weight:700;overflow-wrap:anywhere}
 .co small{color:#758197;font-size:12px;overflow-wrap:anywhere}
-.co small b.bad,.co small.bad{color:#dc2626;font-weight:800}
-.co-info .tag{justify-self:start}
+.co small.bad,.co small em.bad{color:#dc2626;font-weight:800}
+.co small em{font-style:normal}
+.plan-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800}
+.plan-badge.trial{color:#b45309;background:#fff3e0}.plan-badge.paid{color:#168757;background:#eaf8f1}.plan-badge.none{color:#64748b;background:#eef2f7}
+
 .co-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .mini{min-height:32px;padding:5px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}
 .mini:hover{border-color:#2457d6;color:#2457d6}
@@ -456,6 +487,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .hist{margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px}
 .hist p{margin:6px 0}.hist span{display:block;color:#758197}
 
-@media (max-width:1100px){.columns{grid-template-columns:minmax(0,1fr)}.co{grid-template-columns:minmax(0,1fr)}.co-actions{justify-content:flex-start;max-width:none}}
+@media (max-width:1100px){.columns{grid-template-columns:minmax(0,1fr)}.co,.co-list.crm .co{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.co-head{display:none}.co-actions{grid-column:1/-1;justify-content:flex-start}}
+@media (max-width:600px){.co,.co-list.crm .co{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){.kpis{grid-template-columns:1fr}.actions-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

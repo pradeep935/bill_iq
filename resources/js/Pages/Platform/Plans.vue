@@ -55,6 +55,12 @@ const save = () => {
   if (id) router.put(`/app/platform/plans/${id}`, body, opts);
   else router.post('/app/platform/plans', body, opts);
 };
+const priceLine = (p) => {
+  const f = typeof p.feature_limits === 'string' ? JSON.parse(p.feature_limits || 'null') : p.feature_limits;
+  if (f && f.months) return `${money(f.price)} / ${f.months} months`;
+  if (!Number(p.monthly_price) && !Number(p.yearly_price)) return 'Free';
+  return [Number(p.monthly_price) ? `${money(p.monthly_price)} / month` : '', Number(p.yearly_price) ? `${money(p.yearly_price)} / year` : ''].filter(Boolean).join(' · ');
+};
 const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
 </script>
 
@@ -100,7 +106,7 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
           <div v-for="p in plans" :key="p.id" :class="['row', { off: p.status !== 'active' }]">
             <div class="main"><strong>{{ p.name }}</strong><small>{{ p.companies }} compan{{ p.companies === 1 ? 'y' : 'ies' }} on this plan</small></div>
             <div class="info">
-              <small>{{ money(p.monthly_price) }} / month · {{ money(p.yearly_price) }} / year</small>
+              <small>{{ priceLine(p) }}</small>
               <small>Users {{ limit(p.user_limit) }} · Branches {{ limit(p.branch_limit) }} · Warehouses {{ limit(p.warehouse_limit) }} · Invoices {{ limit(p.invoice_limit) }}</small>
             </div>
             <div class="acts"><span :class="['tag', p.status === 'active' ? 'ok' : 'off']">{{ p.status }}</span><button type="button" class="mini" @click="openForm(p)">Edit</button></div>

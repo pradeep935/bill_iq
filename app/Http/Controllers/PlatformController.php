@@ -244,6 +244,10 @@ class PlatformController extends Controller
     public function plans(Request $request)
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
+        // The website's plans show up here by themselves the first time.
+        if (DB::table('subscription_plans')->count() === 0) {
+            \App\Services\PlanCatalog::ensure();
+        }
 
         $subs = DB::table('business_subscriptions')
             ->join('companies', 'companies.id', '=', 'business_subscriptions.business_id')

@@ -209,7 +209,7 @@ export const pageHelp = {
     'inventory-audit': h('Physically count warehouse stock and compare it with the system.', { steps: ['Create a “New Stock Count”.', 'Enter the counted quantities.', 'Check the differences and approve.'] }),
     'inventory-allocation': h('View batch and serial number allocation.', { steps: ['Review the allocations and their status.'] }),
 
-    accounts: h('Ledger accounts and default accounts used for posting.', { steps: ['Click “+ New Account”, fill it in and save. To change an account, click Edit on it.', 'The default accounts are under “+ Change default accounts”; change them only if needed.'], notes: ['Ask your accountant before changing default accounts.'] }),
+    accounts: h('Ledger accounts and default accounts used for posting.', { steps: ['Click “+ New Account”, fill it in and save. To change an account, click Edit on it.', 'The default accounts are under “+ Set default accounts”; change them only if needed.'], notes: ['Ask your accountant before changing default accounts.'] }),
     vouchers: h('Money entries: Receipt, Payment, Contra and Journal.', {
         tabs: [['Receipt', 'Money received from a customer'], ['Payment', 'Money paid to a supplier'], ['Contra', 'Cash to bank or bank to cash'], ['Journal', 'Other adjustment entries']],
         steps: ['Choose the voucher type.', 'Enter the party, bill, amount and bank or cash account.', 'Post the voucher.'],

@@ -23,6 +23,6 @@ class WelcomeAccountMail extends Mailable
 
     public function content(): Content
     {
-        return new Content(view: 'emails.welcome-account');
+        return new Content(view: 'emails.welcome-account', text: 'emails.welcome-account-text');
     }
 }

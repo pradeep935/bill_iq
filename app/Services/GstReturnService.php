@@ -56,19 +56,24 @@ class GstReturnService
             ->groupBy(fn ($r) => $r['pos'] . '|' . $r['supply'] . '|' . $r['rate'])
             ->map(fn ($g) => ['pos' => $g[0]['pos'], 'supply' => $g[0]['supply'], 'rate' => $g[0]['rate']] + $this->sum($g))->values();
 
-        $hsn = $items->groupBy(fn ($r) => ($r->hsn ?: 'NA') . '|' . ($r->uqc ?: 'NOS') . '|' . (string) (float) $r->gst_rate)->map(fn ($g) => [
+        // The portal wants HSN split into supplies to registered (B2B) and unregistered (B2C) buyers.
+        $segment = fn ($r) => trim((string) $r->customer_gstin_snapshot) !== '' ? 'b2b' : 'b2c';
+        $hsn = $items->groupBy(fn ($r) => ($r->hsn ?: 'NA') . '|' . ($r->uqc ?: 'NOS') . '|' . (string) (float) $r->gst_rate . '|' . $segment($r))->map(fn ($g) => [
             'hsn' => $g[0]->hsn ?: 'NA', 'description' => $g[0]->pname, 'uqc' => strtoupper($g[0]->uqc ?: 'NOS'), 'rate' => (float) $g[0]->gst_rate,
+            'segment' => $segment($g[0]),
             'quantity' => round((float) $g->sum('quantity'), 3),
         ] + $this->sum($g->map(fn ($r) => ['taxable' => $r->taxable_amount, 'cgst' => $r->cgst_amount, 'sgst' => $r->sgst_amount, 'igst' => $r->igst_amount, 'cess' => $r->cess_amount])))->values();
 
         $credit = DB::table('sales_return_vouchers as r')
             ->leftJoin('customers as c', 'c.id', '=', 'r.customer_id')
             ->where('r.business_id', $businessId)->where('r.status', 'approved')->whereBetween('r.return_date', [$from, $to])
-            ->get(['r.credit_note_number', 'r.voucher_number', 'r.return_date', 'r.grand_total', 'r.taxable_amount', 'r.cgst_amount', 'r.sgst_amount', 'r.igst_amount', 'r.cess_amount', 'c.customer_name', 'c.gstin'])
+            ->get(['r.id', 'r.place_of_supply_state_id', 'r.credit_note_number', 'r.voucher_number', 'r.return_date', 'r.grand_total', 'r.taxable_amount', 'r.cgst_amount', 'r.sgst_amount', 'r.igst_amount', 'r.cess_amount', 'c.customer_name', 'c.gstin'])
             ->map(fn ($r) => [
                 'note_number' => $r->credit_note_number ?: $r->voucher_number, 'note_date' => $r->return_date, 'customer' => $r->customer_name, 'gstin' => strtoupper((string) $r->gstin),
                 'value' => round((float) $r->grand_total, 2), 'taxable' => round((float) $r->taxable_amount, 2), 'cgst' => round((float) $r->cgst_amount, 2),
                 'sgst' => round((float) $r->sgst_amount, 2), 'igst' => round((float) $r->igst_amount, 2), 'cess' => round((float) $r->cess_amount, 2),
+                'pos' => str_pad((string) ($states[$r->place_of_supply_state_id] ?? substr((string) $r->gstin, 0, 2) ?: $homeState), 2, '0', STR_PAD_LEFT),
+                'rates' => $this->returnRates((int) $r->id),
             ])->values();
 
         $purchase = DB::table('purchase_vouchers')->where('business_id', $businessId)->where('status', 'approved')->whereBetween('purchase_date', [$from, $to])
@@ -87,6 +92,7 @@ class GstReturnService
             'gstr1' => [
                 'b2b' => $b2b, 'b2cl' => $b2cl, 'b2cs' => $b2cs, 'cdn' => $credit, 'hsn' => $hsn,
                 'counts' => ['invoices' => $invoices->count(), 'b2b' => $b2b->count(), 'b2cl' => $b2cl->count(), 'b2cs_rows' => $b2cs->count(), 'credit_notes' => $credit->count()],
+                'docs' => $this->documentSeries($businessId, $from, $to),
                 'missing_hsn' => $items->filter(fn ($r) => !$r->hsn)->pluck('vid')->unique()->count(),
                 'odd_rates' => $items->pluck('gst_rate')->map(fn ($r) => (float) $r)->unique()->reject(fn ($r) => in_array($r, [0.0, 0.1, 0.25, 1.5, 3.0, 5.0, 6.0, 7.5, 12.0, 18.0, 28.0, 40.0], true))->sort()->values()->all(),
             ],
@@ -110,6 +116,40 @@ class GstReturnService
         ];
     }
 
+    /** Rate-wise lines of one credit note, from its own items. */
+    private function returnRates(int $returnId): array
+    {
+        if (! Schema::hasTable('sales_return_items')) {
+            return [];
+        }
+        $lines = DB::table('sales_return_items')->where('sales_return_voucher_id', $returnId)->get(['taxable_amount', 'gst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount', 'cess_amount']);
+
+        return $this->byRate($lines);
+    }
+
+    /** "Documents issued" table: invoice and credit-note number ranges per series, as the portal asks. */
+    private function documentSeries(int $businessId, string $from, string $to): array
+    {
+        $series = function ($numbers) {
+            return collect($numbers)->filter()->groupBy(fn ($n) => preg_replace('/\d+$/', '', (string) $n))->map(function ($g) {
+                $sorted = $g->sortBy(fn ($n) => preg_match('/(\d+)$/', (string) $n, $m) ? (int) $m[1] : 0)->values();
+                return ['from' => $sorted->first(), 'to' => $sorted->last(), 'totnum' => $sorted->count(), 'cancel' => 0, 'net_issue' => $sorted->count()];
+            })->values()->all();
+        };
+        $docs = [];
+        $inv = DB::table('sales_vouchers')->where('business_id', $businessId)->where('status', 'approved')->whereBetween('invoice_date', [$from, $to])->pluck('invoice_number');
+        if ($inv->isNotEmpty()) {
+            $docs[] = ['doc_num' => 1, 'docs' => $series($inv)];
+        }
+        $cn = DB::table('sales_return_vouchers')->where('business_id', $businessId)->where('status', 'approved')->whereBetween('return_date', [$from, $to])
+            ->get(['credit_note_number', 'voucher_number'])->map(fn ($r) => $r->credit_note_number ?: $r->voucher_number);
+        if ($cn->isNotEmpty()) {
+            $docs[] = ['doc_num' => 5, 'docs' => $series($cn)];
+        }
+
+        return $docs;
+    }
+
     /** GSTR-1 JSON in the shape of the GST offline tool. Always verify in the tool before uploading. */
     public function gstr1Json(array $d): array
     {
@@ -121,11 +161,24 @@ class GstReturnService
             'itms' => collect($i['rates'])->values()->map(fn ($r, $k) => $itm($r, $k + 1))->all(),
         ])->values()->all()])->values()->all();
 
+        $hsnRows = fn (string $segment) => collect($g['hsn'])->where('segment', $segment)->values()->map(fn ($h, $k) => [
+            'num' => $k + 1, 'hsn_sc' => $h['hsn'], 'desc' => '', 'user_desc' => mb_substr((string) $h['description'], 0, 100), 'uqc' => $h['uqc'], 'qty' => $h['quantity'],
+            'rt' => $h['rate'], 'txval' => $h['taxable'], 'iamt' => $h['igst'], 'camt' => $h['cgst'], 'samt' => $h['sgst'], 'csamt' => $h['cess'],
+        ])->all();
+
         return array_filter([
             'gstin' => $d['business']['gstin'], 'fp' => $fp, 'version' => 'GST3.0.4', 'hash' => 'hash',
             'b2b' => $b2b,
             'b2cs' => collect($g['b2cs'])->map(fn ($r) => ['sply_ty' => $r['supply'], 'rt' => $r['rate'], 'typ' => 'OE', 'pos' => $r['pos'], 'txval' => $r['taxable'], 'iamt' => $r['igst'], 'camt' => $r['cgst'], 'samt' => $r['sgst'], 'csamt' => $r['cess']])->all(),
-            'hsn' => ['data' => collect($g['hsn'])->values()->map(fn ($h, $k) => ['num' => $k + 1, 'hsn_sc' => $h['hsn'], 'desc' => mb_substr((string) $h['description'], 0, 30), 'uqc' => $h['uqc'], 'qty' => $h['quantity'], 'rt' => $h['rate'], 'txval' => $h['taxable'], 'iamt' => $h['igst'], 'camt' => $h['cgst'], 'samt' => $h['sgst'], 'csamt' => $h['cess']])->all()],
-        ], fn ($v) => $v !== [] && $v !== ['data' => []]);
+            'cdnr' => collect($g['cdn'])->filter(fn ($n) => $n['gstin'] !== '')->groupBy('gstin')->map(fn ($notes, $ctin) => ['ctin' => $ctin, 'nt' => $notes->map(fn ($n) => [
+                'ntty' => 'C', 'nt_num' => $n['note_number'], 'nt_dt' => date('d-m-Y', strtotime($n['note_date'])), 'val' => $n['value'], 'pos' => $n['pos'], 'rchrg' => 'N', 'inv_typ' => 'R',
+                'itms' => collect($n['rates'])->values()->map(fn ($r, $k) => $itm($r, $k + 1))->all(),
+            ])->values()->all()])->values()->all(),
+            'hsn' => array_filter([
+                'hsn_b2b' => $hsnRows('b2b'),
+                'hsn_b2c' => $hsnRows('b2c'),
+            ], fn ($v) => $v !== []),
+            'doc_issue' => ['doc_det' => collect($g['docs'])->map(fn ($d) => ['doc_num' => $d['doc_num'], 'docs' => collect($d['docs'])->values()->map(fn ($x, $k) => ['num' => $k + 1] + $x)->all()])->all()],
+        ], fn ($v) => $v !== [] && $v !== ['doc_det' => []]);
     }
 }

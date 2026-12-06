@@ -43,5 +43,22 @@ class GstRatePerLineTest extends TestCase
         $ret = app(GstReturnService::class)->build($biz, date('Y-m-01'), date('Y-m-t'));
         $this->assertSame([], $ret['gstr1']['odd_rates']);
         $this->assertEqualsCanonicalizing([5.0, 18.0], collect($ret['gstr1']['hsn'])->pluck('rate')->all());
+        // The portal file also needs HSN split by buyer type, the document series and credit notes.
+        $json = app(GstReturnService::class)->gstr1Json($ret);
+        $this->assertCount(2, $json['hsn']['hsn_b2c']);
+        $this->assertArrayNotHasKey('hsn_b2b', $json['hsn']);
+        $this->assertSame(1, $json['doc_issue']['doc_det'][0]['doc_num']);
+        $this->assertSame(1, $json['doc_issue']['doc_det'][0]['docs'][0]['totnum']);
+        $this->assertSame('INV-2026-00001', $json['doc_issue']['doc_det'][0]['docs'][0]['from']);
+
+        $cust = DB::table('customers')->insertGetId(['business_id' => $biz, 'company_id' => $biz, 'name' => 'Reg Buyer', 'customer_name' => 'Reg Buyer', 'gstin' => '05BBBBB1111B1Z5', 'created_at' => now(), 'updated_at' => now()]);
+        $rid = DB::table('sales_return_vouchers')->insertGetId(['business_id' => $biz, 'branch_id' => $branch, 'warehouse_id' => $wh, 'customer_id' => $cust, 'voucher_number' => 'SRT-1', 'credit_note_number' => 'CN-0001',
+            'return_date' => date('Y-m-d'), 'taxable_amount' => 100, 'cgst_amount' => 9, 'sgst_amount' => 9, 'grand_total' => 118, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('sales_return_items')->insert(['sales_return_voucher_id' => $rid, 'sales_item_id' => DB::table('sales_items')->value('id'), 'product_id' => $soap->id, 'product_name_snapshot' => 'Haldi Soap', 'quantity' => 1, 'selling_rate' => 100, 'taxable_amount' => 100, 'gst_rate' => 18, 'cgst_amount' => 9, 'sgst_amount' => 9, 'line_total' => 118, 'created_at' => now(), 'updated_at' => now()]);
+        $json = app(GstReturnService::class)->gstr1Json(app(GstReturnService::class)->build($biz, date('Y-m-01'), date('Y-m-t')));
+        $this->assertSame('05BBBBB1111B1Z5', $json['cdnr'][0]['ctin']);
+        $this->assertSame('CN-0001', $json['cdnr'][0]['nt'][0]['nt_num']);
+        $this->assertSame(18.0, (float) $json['cdnr'][0]['nt'][0]['itms'][0]['itm_det']['rt']);
+        $this->assertSame(5, collect($json['doc_issue']['doc_det'])->last()['doc_num']);
     }
 }

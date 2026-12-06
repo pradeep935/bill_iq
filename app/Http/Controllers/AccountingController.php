@@ -178,7 +178,7 @@ class AccountingController extends Controller
     public function expenses()
     {
         if ($redirect = AppController::guardPage('expenses')) return $redirect;
-        return Inertia::render('Accounting/Expenses', ['page' => 'expenses', 'title' => 'Expenses, Income and Bank Reconciliation', 'role_id' => AppController::roleId()]);
+        return Inertia::render('Accounting/Expenses', ['page' => 'expenses', 'title' => 'Expenses & Income', 'role_id' => AppController::roleId()]);
     }
 
     public function expenseReferences()

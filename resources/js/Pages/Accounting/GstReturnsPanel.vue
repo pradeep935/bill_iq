@@ -10,6 +10,14 @@
       <a class="gr-dl alt" :href="url('json')">⬇ GSTR-1 JSON</a>
     </div>
 
+    <div class="gr-due">
+      <div v-for="x in dues" :key="x.name" :class="['due', x.tone]">
+        <span>{{ x.name }} for {{ periodLabel }}</span>
+        <strong>Due {{ x.dateLabel }}</strong>
+        <small>{{ x.note }}</small>
+      </div>
+    </div>
+    <p class="gr-hint">Regular monthly dates are shown. Quarterly (QRMP) filers file GSTR-1 by the 13th and GSTR-3B by the 22nd or 24th after the quarter. The government sometimes extends dates by notification, so check the notice on gst.gov.in before you file.</p>
     <p v-if="error" class="gr-warn">{{ error }}</p>
     <p class="gr-hint">Working figures from approved invoices, credit notes and purchases. Please verify in the GST portal / offline tool before filing.</p>
 
@@ -62,6 +70,22 @@ const range = computed(() => {
   return { from: `${month.value}-01`, to: `${month.value}-${String(last).padStart(2, '0')}` };
 });
 const url = (format) => `/app/accounting/gst-returns/export?format=${format}&from=${range.value.from}&to=${range.value.to}`;
+const periodLabel = computed(() => {
+  const [y, m] = month.value.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+});
+const dues = computed(() => {
+  const [y, m] = month.value.split('-').map(Number);
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const one = (name, day) => {
+    const due = new Date(y, m, day); // the month after the return period
+    const left = Math.round((due - start) / 86400000);
+    const tone = left < 0 ? 'late' : left <= 5 ? 'soon' : 'ok';
+    const note = left < 0 ? `Overdue by ${-left} day${left === -1 ? '' : 's'}: late fee and interest may apply` : left === 0 ? 'Due today' : `${left} day${left === 1 ? '' : 's'} left`;
+    return { name, tone, note, dateLabel: due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) };
+  };
+  return [one('GSTR-1', 11), one('GSTR-3B', 20)];
+});
 const f = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const rows = computed(() => d.value ? [
   { label: '3.1(a) Outward taxable supplies', v: d.value.gstr3b.outward },
@@ -85,6 +109,15 @@ onMounted(load);
 .gr h3 { margin: 18px 0 8px; font-size: 14px; color: #142139; }
 .gr-bar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .gr-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 800; color: #69758a; }
+.gr-bar input[type=month], .gr-bar > button { min-height: 38px; padding: 8px 12px; color: #344159; background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; font: inherit; font-size: 13px; font-weight: 700; }
+.gr-bar > button { cursor: pointer; }
+.gr-due { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+.due { display: grid; gap: 2px; padding: 12px 14px; background: #fff; border: 1px solid #dfe6ef; border-left: 4px solid #16a34a; border-radius: 10px; }
+.due span { color: #5f6d82; font-size: 12px; font-weight: 800; }
+.due strong { color: #142139; font-size: 16px; }
+.due small { color: #16a34a; font-size: 12px; font-weight: 700; }
+.due.soon { border-left-color: #f59e0b; }.due.soon small { color: #b45309; }
+.due.late { border-left-color: #dc2626; background: #fef2f2; }.due.late small { color: #b91c1c; }
 .gr-spacer { flex: 1; }
 .gr-dl { background: #2563eb; color: #fff; text-decoration: none; border-radius: 8px; padding: 10px 14px; font-size: 12px; font-weight: 800; }
 .gr-dl.alt { background: #142139; }

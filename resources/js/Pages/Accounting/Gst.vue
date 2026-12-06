@@ -47,8 +47,7 @@ onMounted(load);
     <Layout :page="page" :title="title">
         <template #topbar-title><div class="bill-page-title"><span>ACCOUNTING</span><h1>{{ title }}</h1><p>GST summary and return figures from posted sales and purchase vouchers.</p></div></template>
         <InventoryModuleScaffold :title="title" :cards="tab === 'returns' ? [] : cards" :loading="loading" :initial-loaded="loaded" :pagination="{ current_page: 1, last_page: 1, total: rows.length, from: rows.length ? 1 : 0, to: rows.length }">
-            <template #toolbar><button @click="load">Refresh</button><button @click="window.print()">PDF / Print</button></template>
-            <template #section-actions><div class="tabs"><button :class="{ active: tab === 'summary' }" @click="tab = 'summary'">summary</button><button :class="{ active: tab === 'returns' }" @click="tab = 'returns'">returns</button></div></template>
+            <template v-if="tab === 'summary'" #toolbar><button @click="load">Refresh</button><button @click="window.print()">PDF / Print</button></template>
             <template v-if="tab === 'summary'" #filters><label class="bq-field"><span>From date</span><input v-model="filters.from_date" type="date" @change="load" /></label><label class="bq-field"><span>To date</span><input v-model="filters.to_date" type="date" @change="load" /></label><button class="clear-btn" @click="filters.from_date = ''; filters.to_date = ''; load()">Clear</button></template>
             <GstReturnsPanel v-if="tab === 'returns'" />
             <InventoryTable v-else :columns="[{key:'section',label:'Section'},{key:'taxable',label:'Taxable'},{key:'cgst',label:'CGST'},{key:'sgst',label:'SGST'},{key:'igst',label:'IGST'},{key:'total',label:'GST Total'}]" :rows="rows">

@@ -60,6 +60,26 @@ axios.interceptors.request.use((config) => {
   if (csrfToken) config.headers['X-CSRF-TOKEN'] = csrfToken;
   return config;
 });
+// "CSRF token mismatch" (419): the page was opened before the session changed (another tab logged in,
+// or the tab sat open for hours). Fetch the current token once and repeat the request, so the person
+// does not lose what they typed. If the session is really gone, the original error is shown as before.
+axios.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error?.config;
+    if (error?.response?.status !== 419 || !config || config.__csrfRetried) return Promise.reject(error);
+    try {
+      const fresh = await axios.get('/app/csrf-token', { headers: { Accept: 'application/json' }, __csrfRetried: true });
+      if (!fresh?.data?.token) return Promise.reject(error);
+      csrfToken = fresh.data.token;
+      config.__csrfRetried = true;
+      config.headers = { ...(config.headers || {}), 'X-CSRF-TOKEN': csrfToken };
+      return axios.request(config);
+    } catch {
+      return Promise.reject(error);
+    }
+  }
+);
 installGoodsConfirm(axios);
 // Before the message is rewritten below.
 installStockHelp(axios);

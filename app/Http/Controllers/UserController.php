@@ -74,6 +74,12 @@ class UserController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
+        // The login page is a normal page, not an Inertia page. For a click inside the app, ask
+        // the browser to leave with a full page load, or the login screen opens inside a pop-up.
+        if ($request->header('X-Inertia')) {
+            return Inertia::location(url('/'));
+        }
+
         return Redirect::to('/');
     }
 

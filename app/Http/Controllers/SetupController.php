@@ -46,6 +46,8 @@ class SetupController extends Controller
     {
         // Subscription / SaaS admin stays Super Admin only (company admins can open Users and Settings).
         if (!$request->user()?->isSuperAdmin()) return redirect(AppController::roleHome());
+        // The platform owner manages plans on the Platform pages, not on a business's setup screen.
+        return redirect('/app/platform/plans');
 
         return Inertia::render('Setup/Workspace', array_merge([
             'page' => 'saas',

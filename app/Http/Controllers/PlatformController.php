@@ -206,4 +206,66 @@ class PlatformController extends Controller
 
         return ['labels' => $labels, 'signups' => $counts];
     }
+
+    public function plans(Request $request)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+
+        $subs = DB::table('business_subscriptions')
+            ->join('companies', 'companies.id', '=', 'business_subscriptions.business_id')
+            ->leftJoin('subscription_plans', 'subscription_plans.id', '=', 'business_subscriptions.subscription_plan_id')
+            ->select('business_subscriptions.*', 'companies.name as company', 'subscription_plans.name as plan')
+            ->orderByDesc('business_subscriptions.id')->get();
+        // Only the newest subscription of a company is its current one.
+        $current = $subs->unique('business_id')->values();
+        $today = now()->toDateString();
+        $soon = now()->addDays(30)->toDateString();
+        $count = fn ($plan) => $current->where('subscription_plan_id', $plan)->count();
+
+        return Inertia::render('Platform/Plans', [
+            'page' => 'platform-plans',
+            'title' => 'Plans',
+            'plans' => DB::table('subscription_plans')->orderBy('id')->get()->map(fn ($p) => (array) $p + ['companies' => $count($p->id)])->values(),
+            'subscriptions' => $current->map(function ($r) use ($today) {
+                $end = $r->ends_at ?? $r->trial_ends_at;
+                return [
+                    'id' => $r->id, 'company_id' => $r->business_id, 'company' => $r->company, 'plan' => $r->plan,
+                    'cycle' => $r->billing_cycle, 'status' => $r->status, 'amount' => (float) $r->amount,
+                    'starts_at' => $r->starts_at, 'ends_at' => $end,
+                    'days_left' => $end ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($end)->startOfDay(), false) : null,
+                ];
+            })->values(),
+            'stats' => [
+                'plans' => DB::table('subscription_plans')->where('status', 'active')->count(),
+                'active' => $current->where('status', 'active')->count(),
+                'trials' => $current->where('status', 'trial')->count(),
+                'expiring' => $current->filter(fn ($r) => ($r->ends_at ?? $r->trial_ends_at) && ($r->ends_at ?? $r->trial_ends_at) <= $soon)->count(),
+            ],
+        ]);
+    }
+
+    public function savePlan(Request $request, ?int $id = null)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'monthly_price' => ['nullable', 'numeric', 'min:0'],
+            'yearly_price' => ['nullable', 'numeric', 'min:0'],
+            'trial_days' => ['nullable', 'integer', 'min:0'],
+            'user_limit' => ['nullable', 'integer', 'min:0'],
+            'branch_limit' => ['nullable', 'integer', 'min:0'],
+            'warehouse_limit' => ['nullable', 'integer', 'min:0'],
+            'invoice_limit' => ['nullable', 'integer', 'min:0'],
+            'status' => ['required', 'in:active,inactive'],
+        ]);
+        $row = collect($data)->map(fn ($v, $k) => $k === 'name' || $k === 'status' ? $v : ($v ?? 0))->all();
+        if ($id) {
+            abort_unless(DB::table('subscription_plans')->where('id', $id)->exists(), 404);
+            DB::table('subscription_plans')->where('id', $id)->update($row + ['updated_at' => now()]);
+        } else {
+            DB::table('subscription_plans')->insert($row + ['created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return back()->with('success', 'Plan saved.');
+    }
 }

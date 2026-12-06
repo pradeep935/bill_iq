@@ -206,7 +206,7 @@ const canReports = computed(() => roleId.value !== 1 && !departmentPages.value &
 const platformTabs = [
   { page: 'platform', label: 'Companies', icon: 'building-2', href: '/app/platform' },
   { page: 'platform-crm', label: 'CRM', icon: 'users', href: '/app/platform?view=crm' },
-  { page: 'saas', label: 'Plans', icon: 'cloud-cog', href: '/app/setup/saas' },
+  { page: 'platform-plans', label: 'Plans', icon: 'cloud-cog', href: '/app/platform/plans' },
 ];
 const tabs = computed(() => roleId.value === 1 ? platformTabs : [
   !departmentPages.value && { page: 'dashboard', label: 'Home', icon: 'layout-dashboard', href: routeUrl('business.dashboard', '/business-dashboard') },
@@ -417,7 +417,7 @@ const platformSections = [
     items: [
       { group: 'Platform', label: 'Companies & Users', page: 'platform', href: '/app/platform', icon: 'building-2' },
       { group: 'Platform', label: 'CRM & Follow-ups', page: 'platform-crm', href: '/app/platform?view=crm', icon: 'users' },
-      { group: 'Platform', label: 'Plans & Subscriptions', page: 'saas', href: routeUrl('app.setup.saas', '/app/setup/saas'), icon: 'cloud-cog' },
+      { group: 'Platform', label: 'Plans & Subscriptions', page: 'platform-plans', href: '/app/platform/plans', icon: 'cloud-cog' },
     ],
   },
 ];

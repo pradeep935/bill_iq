@@ -1,13 +1,17 @@
 {
-  "_AccountingApi-BFnrQQ9z.js": {
-    "file": "assets/AccountingApi-BFnrQQ9z.js",
+  "_AccountingApi-Dr1GEr6g.js": {
+    "file": "assets/AccountingApi-Dr1GEr6g.js",
     "name": "AccountingApi",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_AppLoadingState-B03Y3Eas.js": {
-    "file": "assets/AppLoadingState-B03Y3Eas.js",
+  "_AppLoadingState-BdvRT5Cp.css": {
+    "file": "assets/AppLoadingState-BdvRT5Cp.css",
+    "src": "_AppLoadingState-BdvRT5Cp.css"
+  },
+  "_AppLoadingState-DUvW_wrq.js": {
+    "file": "assets/AppLoadingState-DUvW_wrq.js",
     "name": "AppLoadingState",
     "imports": [
       "resources/js/app.js"
@@ -16,16 +20,8 @@
       "assets/AppLoadingState-BdvRT5Cp.css"
     ]
   },
-  "_AppLoadingState-BdvRT5Cp.css": {
-    "file": "assets/AppLoadingState-BdvRT5Cp.css",
-    "src": "_AppLoadingState-BdvRT5Cp.css"
-  },
-  "_AppToast-CJ9-lWCB.css": {
-    "file": "assets/AppToast-CJ9-lWCB.css",
-    "src": "_AppToast-CJ9-lWCB.css"
-  },
-  "_AppToast-Ut-6kgJC.js": {
-    "file": "assets/AppToast-Ut-6kgJC.js",
+  "_AppToast-BQxzbt9m.js": {
+    "file": "assets/AppToast-BQxzbt9m.js",
     "name": "AppToast",
     "imports": [
       "resources/js/app.js"
@@ -34,12 +30,16 @@
       "assets/AppToast-CJ9-lWCB.css"
     ]
   },
+  "_AppToast-CJ9-lWCB.css": {
+    "file": "assets/AppToast-CJ9-lWCB.css",
+    "src": "_AppToast-CJ9-lWCB.css"
+  },
   "_CameraScanner-BFfL9piO.css": {
     "file": "assets/CameraScanner-BFfL9piO.css",
     "src": "_CameraScanner-BFfL9piO.css"
   },
-  "_CameraScanner-CDylyjF-.js": {
-    "file": "assets/CameraScanner-CDylyjF-.js",
+  "_CameraScanner-CjE2pdBw.js": {
+    "file": "assets/CameraScanner-CjE2pdBw.js",
     "name": "CameraScanner",
     "imports": [
       "resources/js/app.js"
@@ -52,12 +52,8 @@
       "assets/CameraScanner-BFfL9piO.css"
     ]
   },
-  "_CrudDrawer-CwSQfRqr.css": {
-    "file": "assets/CrudDrawer-CwSQfRqr.css",
-    "src": "_CrudDrawer-CwSQfRqr.css"
-  },
-  "_CrudDrawer-M9ch5lvU.js": {
-    "file": "assets/CrudDrawer-M9ch5lvU.js",
+  "_CrudDrawer-BxTRQ_tV.js": {
+    "file": "assets/CrudDrawer-BxTRQ_tV.js",
     "name": "CrudDrawer",
     "imports": [
       "resources/js/app.js"
@@ -66,23 +62,31 @@
       "assets/CrudDrawer-CwSQfRqr.css"
     ]
   },
+  "_CrudDrawer-CwSQfRqr.css": {
+    "file": "assets/CrudDrawer-CwSQfRqr.css",
+    "src": "_CrudDrawer-CwSQfRqr.css"
+  },
   "_CrudTable-8nx0pj_o.css": {
     "file": "assets/CrudTable-8nx0pj_o.css",
     "src": "_CrudTable-8nx0pj_o.css"
   },
-  "_CrudTable-C_bU69Tp.js": {
-    "file": "assets/CrudTable-C_bU69Tp.js",
+  "_CrudTable-B0ZqSpeq.js": {
+    "file": "assets/CrudTable-B0ZqSpeq.js",
     "name": "CrudTable",
     "imports": [
-      "_TableLoadingState-B6i9SE-y.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "resources/js/app.js"
     ],
     "css": [
       "assets/CrudTable-8nx0pj_o.css"
     ]
   },
-  "_DrawerField-BZ4KvW6I.js": {
-    "file": "assets/DrawerField-BZ4KvW6I.js",
+  "_DrawerField-C7eB3Teq.css": {
+    "file": "assets/DrawerField-C7eB3Teq.css",
+    "src": "_DrawerField-C7eB3Teq.css"
+  },
+  "_DrawerField-DWuRyYAj.js": {
+    "file": "assets/DrawerField-DWuRyYAj.js",
     "name": "DrawerField",
     "imports": [
       "resources/js/app.js"
@@ -91,40 +95,40 @@
       "assets/DrawerField-C7eB3Teq.css"
     ]
   },
-  "_DrawerField-C7eB3Teq.css": {
-    "file": "assets/DrawerField-C7eB3Teq.css",
-    "src": "_DrawerField-C7eB3Teq.css"
-  },
-  "_FilterFold-V8dmzqvr.js": {
-    "file": "assets/FilterFold-V8dmzqvr.js",
+  "_FilterFold-DkCGqBgB.js": {
+    "file": "assets/FilterFold-DkCGqBgB.js",
     "name": "FilterFold",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_InventoryApi-BvD5KLIx.js": {
-    "file": "assets/InventoryApi-BvD5KLIx.js",
+  "_InventoryApi-D5lzlchv.js": {
+    "file": "assets/InventoryApi-D5lzlchv.js",
     "name": "InventoryApi",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_NewEntry-CUpx1Kn1.js": {
-    "file": "assets/NewEntry-CUpx1Kn1.js",
+  "_NewEntry-DHUTKU99.js": {
+    "file": "assets/NewEntry-DHUTKU99.js",
     "name": "NewEntry",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_OrderApi-dWbX2eyl.js": {
-    "file": "assets/OrderApi-dWbX2eyl.js",
+  "_OrderApi-BXmpk1J-.js": {
+    "file": "assets/OrderApi-BXmpk1J-.js",
     "name": "OrderApi",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_PackEntry-B6EqmEc9.js": {
-    "file": "assets/PackEntry-B6EqmEc9.js",
+  "_PackEntry-BGaUyWSl.css": {
+    "file": "assets/PackEntry-BGaUyWSl.css",
+    "src": "_PackEntry-BGaUyWSl.css"
+  },
+  "_PackEntry-wl0Z9NIX.js": {
+    "file": "assets/PackEntry-wl0Z9NIX.js",
     "name": "PackEntry",
     "imports": [
       "resources/js/app.js"
@@ -133,15 +137,11 @@
       "assets/PackEntry-BGaUyWSl.css"
     ]
   },
-  "_PackEntry-BGaUyWSl.css": {
-    "file": "assets/PackEntry-BGaUyWSl.css",
-    "src": "_PackEntry-BGaUyWSl.css"
-  },
-  "_PartyPicker-BfAj0Zx7.js": {
-    "file": "assets/PartyPicker-BfAj0Zx7.js",
+  "_PartyPicker-CJ1cYn08.js": {
+    "file": "assets/PartyPicker-CJ1cYn08.js",
     "name": "PartyPicker",
     "imports": [
-      "_SearchSelect-Di7y-Zz4.js",
+      "_SearchSelect-CvIdICla.js",
       "resources/js/app.js"
     ],
     "css": [
@@ -152,8 +152,12 @@
     "file": "assets/PartyPicker-CwXq6Z-Q.css",
     "src": "_PartyPicker-CwXq6Z-Q.css"
   },
-  "_ProductForm-D3SMNAa5.js": {
-    "file": "assets/ProductForm-D3SMNAa5.js",
+  "_ProductForm-DN1qV_ti.css": {
+    "file": "assets/ProductForm-DN1qV_ti.css",
+    "src": "_ProductForm-DN1qV_ti.css"
+  },
+  "_ProductForm-vMMGvU-p.js": {
+    "file": "assets/ProductForm-vMMGvU-p.js",
     "name": "ProductForm",
     "isDynamicEntry": true,
     "imports": [
@@ -164,15 +168,11 @@
       "assets/ProductForm-DN1qV_ti.css"
     ]
   },
-  "_ProductForm-DN1qV_ti.css": {
-    "file": "assets/ProductForm-DN1qV_ti.css",
-    "src": "_ProductForm-DN1qV_ti.css"
-  },
-  "_ProductPicker-Kvc_Qrp4.js": {
-    "file": "assets/ProductPicker-Kvc_Qrp4.js",
+  "_ProductPicker-BVg_hfNE.js": {
+    "file": "assets/ProductPicker-BVg_hfNE.js",
     "name": "ProductPicker",
     "imports": [
-      "_SearchSelect-Di7y-Zz4.js",
+      "_SearchSelect-CvIdICla.js",
       "resources/js/app.js"
     ],
     "css": [
@@ -183,15 +183,19 @@
     "file": "assets/ProductPicker-P5DvaTQy.css",
     "src": "_ProductPicker-P5DvaTQy.css"
   },
-  "_PurchaseApi-DY1V-IcQ.js": {
-    "file": "assets/PurchaseApi-DY1V-IcQ.js",
+  "_PurchaseApi-OzPP3KO9.js": {
+    "file": "assets/PurchaseApi-OzPP3KO9.js",
     "name": "PurchaseApi",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_RowActionMenu-4zTY3PlR.js": {
-    "file": "assets/RowActionMenu-4zTY3PlR.js",
+  "_RowActionMenu-CXCMm6Kr.css": {
+    "file": "assets/RowActionMenu-CXCMm6Kr.css",
+    "src": "_RowActionMenu-CXCMm6Kr.css"
+  },
+  "_RowActionMenu-u1RsE75e.js": {
+    "file": "assets/RowActionMenu-u1RsE75e.js",
     "name": "RowActionMenu",
     "imports": [
       "resources/js/app.js"
@@ -200,23 +204,15 @@
       "assets/RowActionMenu-CXCMm6Kr.css"
     ]
   },
-  "_RowActionMenu-CXCMm6Kr.css": {
-    "file": "assets/RowActionMenu-CXCMm6Kr.css",
-    "src": "_RowActionMenu-CXCMm6Kr.css"
-  },
-  "_SalesApi-O_gIE3mG.js": {
-    "file": "assets/SalesApi-O_gIE3mG.js",
+  "_SalesApi-D6_q1Dsv.js": {
+    "file": "assets/SalesApi-D6_q1Dsv.js",
     "name": "SalesApi",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_SearchSelect-DSzbgzhl.css": {
-    "file": "assets/SearchSelect-DSzbgzhl.css",
-    "src": "_SearchSelect-DSzbgzhl.css"
-  },
-  "_SearchSelect-Di7y-Zz4.js": {
-    "file": "assets/SearchSelect-Di7y-Zz4.js",
+  "_SearchSelect-CvIdICla.js": {
+    "file": "assets/SearchSelect-CvIdICla.js",
     "name": "SearchSelect",
     "imports": [
       "resources/js/app.js"
@@ -225,8 +221,12 @@
       "assets/SearchSelect-DSzbgzhl.css"
     ]
   },
-  "_SerialAssignment-BDx7hkUW.js": {
-    "file": "assets/SerialAssignment-BDx7hkUW.js",
+  "_SearchSelect-DSzbgzhl.css": {
+    "file": "assets/SearchSelect-DSzbgzhl.css",
+    "src": "_SearchSelect-DSzbgzhl.css"
+  },
+  "_SerialAssignment-CJumGxzR.js": {
+    "file": "assets/SerialAssignment-CJumGxzR.js",
     "name": "SerialAssignment",
     "imports": [
       "resources/js/app.js"
@@ -239,18 +239,18 @@
     "file": "assets/SerialAssignment-CuCGUzIQ.css",
     "src": "_SerialAssignment-CuCGUzIQ.css"
   },
-  "_SummaryCard-DPbXEodh.js": {
-    "file": "assets/SummaryCard-DPbXEodh.js",
+  "_SummaryCard-b_Tse8iZ.js": {
+    "file": "assets/SummaryCard-b_Tse8iZ.js",
     "name": "SummaryCard",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_TableLoadingState-B6i9SE-y.js": {
-    "file": "assets/TableLoadingState-B6i9SE-y.js",
+  "_TableLoadingState-5OBcgwd1.js": {
+    "file": "assets/TableLoadingState-5OBcgwd1.js",
     "name": "TableLoadingState",
     "imports": [
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/app.js"
     ]
   },
@@ -258,8 +258,8 @@
     "file": "assets/barcodeRenderer-B8mP14bF.js",
     "name": "barcodeRenderer"
   },
-  "_closeSuggestions-BDDAHo_U.js": {
-    "file": "assets/closeSuggestions-BDDAHo_U.js",
+  "_closeSuggestions-DOgxgtHt.js": {
+    "file": "assets/closeSuggestions-DOgxgtHt.js",
     "name": "closeSuggestions",
     "imports": [
       "resources/js/app.js"
@@ -273,8 +273,8 @@
     "file": "assets/gstTypes-BnT9ATVV.js",
     "name": "gstTypes"
   },
-  "_index-DNkuzXHd.js": {
-    "file": "assets/index-DNkuzXHd.js",
+  "_index-CZDTzS9O.js": {
+    "file": "assets/index-CZDTzS9O.js",
     "name": "index",
     "imports": [
       "resources/js/app.js"
@@ -309,44 +309,44 @@
     "isEntry": true
   },
   "resources/js/Pages/Accounting/Accounts.vue": {
-    "file": "assets/Accounts-DxqcQ0ec.js",
+    "file": "assets/Accounts-CXt9nlX8.js",
     "name": "Accounts",
     "src": "resources/js/Pages/Accounting/Accounts.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue",
-      "_AccountingApi-BFnrQQ9z.js"
+      "_AccountingApi-Dr1GEr6g.js"
     ],
     "css": [
       "assets/Accounts-CgQNyWCV.css"
     ]
   },
   "resources/js/Pages/Accounting/CategoryManager.vue": {
-    "file": "assets/CategoryManager-DwtnNuki.js",
+    "file": "assets/CategoryManager-q7QroIgw.js",
     "name": "CategoryManager",
     "src": "resources/js/Pages/Accounting/CategoryManager.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AccountingApi-BFnrQQ9z.js"
+      "_AccountingApi-Dr1GEr6g.js"
     ],
     "css": [
       "assets/CategoryManager-DhNawp66.css"
     ]
   },
   "resources/js/Pages/Accounting/Expenses.vue": {
-    "file": "assets/Expenses-CqlMRPaS.js",
+    "file": "assets/Expenses-hKRNcoGq.js",
     "name": "Expenses",
     "src": "resources/js/Pages/Accounting/Expenses.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue",
-      "_AccountingApi-BFnrQQ9z.js",
-      "_SearchSelect-Di7y-Zz4.js",
+      "_AccountingApi-Dr1GEr6g.js",
+      "_SearchSelect-CvIdICla.js",
       "resources/js/Pages/Accounting/CategoryManager.vue"
     ],
     "css": [
@@ -354,7 +354,7 @@
     ]
   },
   "resources/js/Pages/Accounting/Gst.vue": {
-    "file": "assets/Gst-CGJVOAcc.js",
+    "file": "assets/Gst-BryJV9X8.js",
     "name": "Gst",
     "src": "resources/js/Pages/Accounting/Gst.vue",
     "isDynamicEntry": true,
@@ -364,44 +364,44 @@
       "resources/js/Pages/Accounting/GstReturnsPanel.vue",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/Gst-DHBI_F6c.css"
     ]
   },
   "resources/js/Pages/Accounting/GstReturnsPanel.vue": {
-    "file": "assets/GstReturnsPanel-DKJvzaS_.js",
+    "file": "assets/GstReturnsPanel-BQtNHzTQ.js",
     "name": "GstReturnsPanel",
     "src": "resources/js/Pages/Accounting/GstReturnsPanel.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/GstReturnsPanel-CodVPmm5.css"
     ]
   },
   "resources/js/Pages/Accounting/Ledgers.vue": {
-    "file": "assets/Ledgers-C5dbIHvt.js",
+    "file": "assets/Ledgers-BmmFK-YQ.js",
     "name": "Ledgers",
     "src": "resources/js/Pages/Accounting/Ledgers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_AccountingApi-BFnrQQ9z.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_AccountingApi-Dr1GEr6g.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Ledgers-0CGbWhrf.css"
     ]
   },
   "resources/js/Pages/Accounting/TallyIntegration.vue": {
-    "file": "assets/TallyIntegration-DlHxVm1c.js",
+    "file": "assets/TallyIntegration-C2UUHnmf.js",
     "name": "TallyIntegration",
     "src": "resources/js/Pages/Accounting/TallyIntegration.vue",
     "isDynamicEntry": true,
@@ -414,24 +414,24 @@
     ]
   },
   "resources/js/Pages/Accounting/Vouchers.vue": {
-    "file": "assets/Vouchers-wt2YpTUx.js",
+    "file": "assets/Vouchers-gYhPt9kM.js",
     "name": "Vouchers",
     "src": "resources/js/Pages/Accounting/Vouchers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_AccountingApi-BFnrQQ9z.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_AccountingApi-Dr1GEr6g.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Vouchers-Ce1KLZAc.css"
     ]
   },
   "resources/js/Pages/Admin/Onboarding/Index.vue": {
-    "file": "assets/Index-Din3NKof.js",
+    "file": "assets/Index-DADYwILT.js",
     "name": "Index",
     "src": "resources/js/Pages/Admin/Onboarding/Index.vue",
     "isDynamicEntry": true,
@@ -444,30 +444,30 @@
     ]
   },
   "resources/js/Pages/Crm/Index.vue": {
-    "file": "assets/Index-CEMHrHQ2.js",
+    "file": "assets/Index-CIhKAD_C.js",
     "name": "Index",
     "src": "resources/js/Pages/Crm/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_ProductPicker-Kvc_Qrp4.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_FilterFold-V8dmzqvr.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_ProductPicker-BVg_hfNE.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_FilterFold-DkCGqBgB.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Index-C-duegUe.css"
     ]
   },
   "resources/js/Pages/Dashboard.vue": {
-    "file": "assets/Dashboard-C4GdTmYj.js",
+    "file": "assets/Dashboard-tBqObrPQ.js",
     "name": "Dashboard",
     "src": "resources/js/Pages/Dashboard.vue",
     "isDynamicEntry": true,
     "imports": [
-      "_index-DNkuzXHd.js",
+      "_index-CZDTzS9O.js",
       "resources/js/Pages/Layout.vue",
       "resources/js/app.js"
     ],
@@ -476,23 +476,23 @@
     ]
   },
   "resources/js/Pages/FixedAssets/Index.vue": {
-    "file": "assets/Index-C46C9oOr.js",
+    "file": "assets/Index-CNNUNvVc.js",
     "name": "Index",
     "src": "resources/js/Pages/FixedAssets/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Index-TpRKyXbI.css"
     ]
   },
   "resources/js/Pages/GST/ImportWorkspace.vue": {
-    "file": "assets/ImportWorkspace-34Zpxp7l.js",
+    "file": "assets/ImportWorkspace-C6VF-YP2.js",
     "name": "ImportWorkspace",
     "src": "resources/js/Pages/GST/ImportWorkspace.vue",
     "isDynamicEntry": true,
@@ -505,18 +505,18 @@
     ]
   },
   "resources/js/Pages/Inventory/BarcodeCenter.vue": {
-    "file": "assets/BarcodeCenter-1B4Mmq4S.js",
+    "file": "assets/BarcodeCenter-DUH_avd3.js",
     "name": "BarcodeCenter",
     "src": "resources/js/Pages/Inventory/BarcodeCenter.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_ProductPicker-Kvc_Qrp4.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_ProductPicker-BVg_hfNE.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_TableLoadingState-B6i9SE-y.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_AppToast-BQxzbt9m.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue",
       "resources/js/Pages/Inventory/Shared/InventoryModal.vue",
@@ -524,125 +524,125 @@
       "_labelInfo-D0-EWWbc.js",
       "resources/js/Pages/Inventory/Shared/BarcodeScannerInput.vue",
       "_barcodeRenderer-B8mP14bF.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/BarcodeCenter-EOtUeduO.css"
     ]
   },
   "resources/js/Pages/Inventory/BatchExpiry.vue": {
-    "file": "assets/BatchExpiry-C4n3bTot.js",
+    "file": "assets/BatchExpiry-1qPyTxpD.js",
     "name": "BatchExpiry",
     "src": "resources/js/Pages/Inventory/BatchExpiry.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_TableLoadingState-B6i9SE-y.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_CrudTable-C_bU69Tp.js",
-      "_CrudDrawer-M9ch5lvU.js",
-      "_DrawerField-BZ4KvW6I.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_AppToast-BQxzbt9m.js",
+      "_SearchSelect-CvIdICla.js",
+      "_TableLoadingState-5OBcgwd1.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_CrudDrawer-BxTRQ_tV.js",
+      "_DrawerField-DWuRyYAj.js",
       "resources/js/Pages/Inventory/Shared/InventoryModal.vue",
       "_formatters-BR38gNjS.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/BatchExpiry-pRBnxbHm.css"
     ]
   },
   "resources/js/Pages/Inventory/Control.vue": {
-    "file": "assets/Control-na4HsNjR.js",
+    "file": "assets/Control-CmvZRqG-.js",
     "name": "Control",
     "src": "resources/js/Pages/Inventory/Control.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_ProductPicker-Kvc_Qrp4.js",
+      "_ProductPicker-BVg_hfNE.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_TableLoadingState-B6i9SE-y.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_AppToast-BQxzbt9m.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "_formatters-BR38gNjS.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_SearchSelect-CvIdICla.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/Control-Br4_BGV7.css"
     ]
   },
   "resources/js/Pages/Inventory/Manufacturing.vue": {
-    "file": "assets/Manufacturing-CrYwu8vn.js",
+    "file": "assets/Manufacturing-DFYcjNJl.js",
     "name": "Manufacturing",
     "src": "resources/js/Pages/Inventory/Manufacturing.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_TableLoadingState-B6i9SE-y.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_AppToast-BQxzbt9m.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue",
       "resources/js/Pages/Inventory/Shared/InventoryModal.vue",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/Manufacturing-BhkNEpiH.css"
     ]
   },
   "resources/js/Pages/Inventory/OpeningStock.vue": {
-    "file": "assets/OpeningStock-Wa6ftikX.js",
+    "file": "assets/OpeningStock-DpNIt--s.js",
     "name": "OpeningStock",
     "src": "resources/js/Pages/Inventory/OpeningStock.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
+      "_closeSuggestions-DOgxgtHt.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_SerialAssignment-BDx7hkUW.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_CrudTable-C_bU69Tp.js",
-      "_DrawerField-BZ4KvW6I.js",
-      "_RowActionMenu-4zTY3PlR.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_SerialAssignment-CJumGxzR.js",
+      "_AppToast-BQxzbt9m.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_DrawerField-DWuRyYAj.js",
+      "_RowActionMenu-u1RsE75e.js",
       "_formatters-BR38gNjS.js",
-      "_TableLoadingState-B6i9SE-y.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_TableLoadingState-5OBcgwd1.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/OpeningStock-B04SnBHK.css"
     ]
   },
   "resources/js/Pages/Inventory/SerialNumbers.vue": {
-    "file": "assets/SerialNumbers-DZOtuGCF.js",
+    "file": "assets/SerialNumbers-DL69ScbH.js",
     "name": "SerialNumbers",
     "src": "resources/js/Pages/Inventory/SerialNumbers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_ProductPicker-Kvc_Qrp4.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_ProductPicker-BVg_hfNE.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_TableLoadingState-B6i9SE-y.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_AppToast-BQxzbt9m.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue",
       "resources/js/Pages/Inventory/Shared/InventoryModal.vue",
       "resources/js/Pages/Inventory/Shared/BarcodeScannerInput.vue",
       "resources/js/Pages/Inventory/Shared/BarcodePreview.vue",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "_barcodeRenderer-B8mP14bF.js"
     ],
     "css": [
@@ -650,7 +650,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Shared/BarcodePreview.vue": {
-    "file": "assets/BarcodePreview-vIGLu5-d.js",
+    "file": "assets/BarcodePreview-CvpnTaLA.js",
     "name": "BarcodePreview",
     "src": "resources/js/Pages/Inventory/Shared/BarcodePreview.vue",
     "isDynamicEntry": true,
@@ -663,7 +663,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Shared/BarcodeScannerInput.vue": {
-    "file": "assets/BarcodeScannerInput-DNxAqvfX.js",
+    "file": "assets/BarcodeScannerInput-BEULrfFK.js",
     "name": "BarcodeScannerInput",
     "src": "resources/js/Pages/Inventory/Shared/BarcodeScannerInput.vue",
     "isDynamicEntry": true,
@@ -672,7 +672,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Shared/InventoryModal.vue": {
-    "file": "assets/InventoryModal-CUe5fkNx.js",
+    "file": "assets/InventoryModal-DmJeFvmO.js",
     "name": "InventoryModal",
     "src": "resources/js/Pages/Inventory/Shared/InventoryModal.vue",
     "isDynamicEntry": true,
@@ -684,7 +684,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue": {
-    "file": "assets/InventoryModuleScaffold-DNV191XZ.js",
+    "file": "assets/InventoryModuleScaffold-rLIElYa3.js",
     "name": "InventoryModuleScaffold",
     "src": "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
     "isDynamicEntry": true,
@@ -696,7 +696,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Shared/InventoryTable.vue": {
-    "file": "assets/InventoryTable-CNkEO3pb.js",
+    "file": "assets/InventoryTable-Bg4XpgQ0.js",
     "name": "InventoryTable",
     "src": "resources/js/Pages/Inventory/Shared/InventoryTable.vue",
     "isDynamicEntry": true,
@@ -708,19 +708,19 @@
     ]
   },
   "resources/js/Pages/Inventory/StockSummary.vue": {
-    "file": "assets/StockSummary-Dmj3h4SO.js",
+    "file": "assets/StockSummary-6nucGxIW.js",
     "name": "StockSummary",
     "src": "resources/js/Pages/Inventory/StockSummary.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
-      "_CrudTable-C_bU69Tp.js",
-      "_CrudDrawer-M9ch5lvU.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_TableLoadingState-B6i9SE-y.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_CrudDrawer-BxTRQ_tV.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_TableLoadingState-5OBcgwd1.js",
       "_formatters-BR38gNjS.js"
     ],
     "css": [
@@ -728,7 +728,7 @@
     ]
   },
   "resources/js/Pages/Layout.vue": {
-    "file": "assets/Layout-D0PLBhjJ.js",
+    "file": "assets/Layout-CZk5eSGo.js",
     "name": "Layout",
     "src": "resources/js/Pages/Layout.vue",
     "isDynamicEntry": true,
@@ -740,31 +740,31 @@
     ]
   },
   "resources/js/Pages/Orders/Management.vue": {
-    "file": "assets/Management--JizGZR6.js",
+    "file": "assets/Management-COfQR-8s.js",
     "name": "Management",
     "src": "resources/js/Pages/Orders/Management.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_ProductPicker-Kvc_Qrp4.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_NewEntry-CUpx1Kn1.js",
-      "_OrderApi-dWbX2eyl.js",
+      "_ProductPicker-BVg_hfNE.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_NewEntry-DHUTKU99.js",
+      "_OrderApi-BXmpk1J-.js",
       "resources/js/Pages/Layout.vue",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Management-BxCiiwYI.css"
     ]
   },
   "resources/js/Pages/Payroll/Index.vue": {
-    "file": "assets/Index-fjHf6MXN.js",
+    "file": "assets/Index-1-IDEVHo.js",
     "name": "Index",
     "src": "resources/js/Pages/Payroll/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
@@ -772,7 +772,7 @@
     ]
   },
   "resources/js/Pages/Placeholder.vue": {
-    "file": "assets/Placeholder-BCTzKT-v.js",
+    "file": "assets/Placeholder-BsDCp5sV.js",
     "name": "Placeholder",
     "src": "resources/js/Pages/Placeholder.vue",
     "isDynamicEntry": true,
@@ -782,84 +782,97 @@
     ]
   },
   "resources/js/Pages/Platform/Index.vue": {
-    "file": "assets/Index-EqHvy975.js",
+    "file": "assets/Index-CSoRgb6L.js",
     "name": "Index",
     "src": "resources/js/Pages/Platform/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_index-DNkuzXHd.js",
+      "_index-CZDTzS9O.js",
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
-      "assets/Index-CECXi7-1.css"
+      "assets/Index-Cb6pnh1Y.css"
+    ]
+  },
+  "resources/js/Pages/Platform/Plans.vue": {
+    "file": "assets/Plans-BRRbqXsN.js",
+    "name": "Plans",
+    "src": "resources/js/Pages/Platform/Plans.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "resources/js/app.js",
+      "resources/js/Pages/Layout.vue"
+    ],
+    "css": [
+      "assets/Plans-RgBbMtIG.css"
     ]
   },
   "resources/js/Pages/Pos.vue": {
-    "file": "assets/Pos-DnNWZ2Ld.js",
+    "file": "assets/Pos-B2QiqFPY.js",
     "name": "Pos",
     "src": "resources/js/Pages/Pos.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_CameraScanner-CDylyjF-.js",
+      "_closeSuggestions-DOgxgtHt.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_CameraScanner-CjE2pdBw.js",
       "_gstTypes-BnT9ATVV.js",
       "_packRates-D1RCt6nd.js",
       "resources/js/Pages/Layout.vue",
-      "_SalesApi-O_gIE3mG.js",
-      "_SerialAssignment-BDx7hkUW.js",
-      "_SummaryCard-DPbXEodh.js",
-      "_AppToast-Ut-6kgJC.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SalesApi-D6_q1Dsv.js",
+      "_SerialAssignment-CJumGxzR.js",
+      "_SummaryCard-b_Tse8iZ.js",
+      "_AppToast-BQxzbt9m.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Pos-C26X7sFb.css"
     ]
   },
   "resources/js/Pages/Product/HsnMaster.vue": {
-    "file": "assets/HsnMaster-LpAeyupm.js",
+    "file": "assets/HsnMaster-COXUezNc.js",
     "name": "HsnMaster",
     "src": "resources/js/Pages/Product/HsnMaster.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
-      "_CrudDrawer-M9ch5lvU.js",
-      "_CrudTable-C_bU69Tp.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_TableLoadingState-B6i9SE-y.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_CrudDrawer-BxTRQ_tV.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_TableLoadingState-5OBcgwd1.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/HsnMaster-Cs30W13d.css"
     ]
   },
   "resources/js/Pages/Product/Index.vue": {
-    "file": "assets/Index-CtI0GB99.js",
+    "file": "assets/Index-BHv_Baiu.js",
     "name": "Index",
     "src": "resources/js/Pages/Product/Index.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_ProductForm-D3SMNAa5.js",
+      "_ProductForm-vMMGvU-p.js",
       "resources/js/Pages/Product/LabelModal.vue",
-      "_CrudTable-C_bU69Tp.js",
-      "_RowActionMenu-4zTY3PlR.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_RowActionMenu-u1RsE75e.js",
       "_packRates-D1RCt6nd.js",
       "_barcodeRenderer-B8mP14bF.js",
       "_labelInfo-D0-EWWbc.js",
-      "_TableLoadingState-B6i9SE-y.js"
+      "_TableLoadingState-5OBcgwd1.js"
     ],
     "css": [
       "assets/Index-qxKx9kbt.css"
     ]
   },
   "resources/js/Pages/Product/LabelModal.vue": {
-    "file": "assets/LabelModal-B3JnqMP8.js",
+    "file": "assets/LabelModal-CBNgW2wl.js",
     "name": "LabelModal",
     "src": "resources/js/Pages/Product/LabelModal.vue",
     "isDynamicEntry": true,
@@ -873,7 +886,7 @@
     ]
   },
   "resources/js/Pages/Profile/Edit.vue": {
-    "file": "assets/Edit-DoZYl9sH.js",
+    "file": "assets/Edit-CtWDX0WN.js",
     "name": "Edit",
     "src": "resources/js/Pages/Profile/Edit.vue",
     "isDynamicEntry": true,
@@ -883,32 +896,32 @@
     ]
   },
   "resources/js/Pages/Purchase/InventoryOrders.vue": {
-    "file": "assets/InventoryOrders-kh7fuFXk.js",
+    "file": "assets/InventoryOrders-CXlkVirQ.js",
     "name": "InventoryOrders",
     "src": "resources/js/Pages/Purchase/InventoryOrders.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_PurchaseApi-DY1V-IcQ.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_PackEntry-B6EqmEc9.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_PurchaseApi-OzPP3KO9.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_PackEntry-wl0Z9NIX.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/InventoryOrders-Ddfoxm1Z.css"
     ]
   },
   "resources/js/Pages/Purchase/Network.vue": {
-    "file": "assets/Network-t3-QdiTG.js",
+    "file": "assets/Network-CjYTX2EV.js",
     "name": "Network",
     "src": "resources/js/Pages/Purchase/Network.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
@@ -916,20 +929,20 @@
     ]
   },
   "resources/js/Pages/Purchase/NetworkImport.vue": {
-    "file": "assets/NetworkImport-CYRufDOM.js",
+    "file": "assets/NetworkImport-BrSeaLUv.js",
     "name": "NetworkImport",
     "src": "resources/js/Pages/Purchase/NetworkImport.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PurchaseApi-DY1V-IcQ.js"
+      "_PurchaseApi-OzPP3KO9.js"
     ],
     "css": [
       "assets/NetworkImport-E_UM5nph.css"
     ]
   },
   "resources/js/Pages/Purchase/PurchaseItemsGrid.vue": {
-    "file": "assets/PurchaseItemsGrid-Dj__ktRx.js",
+    "file": "assets/PurchaseItemsGrid-B8LbCWSM.js",
     "name": "PurchaseItemsGrid",
     "src": "resources/js/Pages/Purchase/PurchaseItemsGrid.vue",
     "isDynamicEntry": true,
@@ -941,35 +954,35 @@
     ]
   },
   "resources/js/Pages/Purchase/PurchaseReturns.vue": {
-    "file": "assets/PurchaseReturns-CPA-hnNZ.js",
+    "file": "assets/PurchaseReturns-DVPe1kGX.js",
     "name": "PurchaseReturns",
     "src": "resources/js/Pages/Purchase/PurchaseReturns.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_closeSuggestions-DOgxgtHt.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_PurchaseApi-DY1V-IcQ.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_PurchaseApi-OzPP3KO9.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/PurchaseReturns-Dsi4ZbU_.css"
     ]
   },
   "resources/js/Pages/Purchase/Purchases.vue": {
-    "file": "assets/Purchases-CXjei6xu.js",
+    "file": "assets/Purchases-Br6gHDwx.js",
     "name": "Purchases",
     "src": "resources/js/Pages/Purchase/Purchases.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_PurchaseApi-DY1V-IcQ.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js",
+      "_PurchaseApi-OzPP3KO9.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js",
       "resources/js/Pages/Purchase/PurchaseItemsGrid.vue",
       "resources/js/Pages/Purchase/NetworkImport.vue",
       "_gstTypes-BnT9ATVV.js"
@@ -979,62 +992,62 @@
     ]
   },
   "resources/js/Pages/Purchase/ReorderSuggestions.vue": {
-    "file": "assets/ReorderSuggestions-f5v-zhPO.js",
+    "file": "assets/ReorderSuggestions-DaDnFO95.js",
     "name": "ReorderSuggestions",
     "src": "resources/js/Pages/Purchase/ReorderSuggestions.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_PurchaseApi-DY1V-IcQ.js",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_PurchaseApi-OzPP3KO9.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/ReorderSuggestions-DNO5Y7Nx.css"
     ]
   },
   "resources/js/Pages/Purchase/Suppliers.vue": {
-    "file": "assets/Suppliers-BUVxEIKl.js",
+    "file": "assets/Suppliers--Abx0RyN.js",
     "name": "Suppliers",
     "src": "resources/js/Pages/Purchase/Suppliers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_PurchaseApi-DY1V-IcQ.js",
-      "_RowActionMenu-4zTY3PlR.js",
+      "_PurchaseApi-OzPP3KO9.js",
+      "_RowActionMenu-u1RsE75e.js",
       "_gstTypes-BnT9ATVV.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Suppliers-DBCKhlji.css"
     ]
   },
   "resources/js/Pages/Purchase/Workflow.vue": {
-    "file": "assets/Workflow-CmJdGl_o.js",
+    "file": "assets/Workflow-BCMxxKIT.js",
     "name": "Workflow",
     "src": "resources/js/Pages/Purchase/Workflow.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_NewEntry-CUpx1Kn1.js",
-      "_PackEntry-B6EqmEc9.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_NewEntry-DHUTKU99.js",
+      "_PackEntry-wl0Z9NIX.js",
       "resources/js/Pages/Layout.vue",
-      "_OrderApi-dWbX2eyl.js",
-      "_InventoryApi-BvD5KLIx.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_OrderApi-BXmpk1J-.js",
+      "_InventoryApi-D5lzlchv.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Workflow-DZfwr338.css"
     ]
   },
   "resources/js/Pages/Reports/Financial.vue": {
-    "file": "assets/Financial-PeIyD2RB.js",
+    "file": "assets/Financial-BL0lJf0E.js",
     "name": "Financial",
     "src": "resources/js/Pages/Reports/Financial.vue",
     "isDynamicEntry": true,
@@ -1047,14 +1060,14 @@
     ]
   },
   "resources/js/Pages/Reports/InventoryReports.vue": {
-    "file": "assets/InventoryReports-BFeNdWb6.js",
+    "file": "assets/InventoryReports-DgXtngST.js",
     "name": "InventoryReports",
     "src": "resources/js/Pages/Reports/InventoryReports.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
+      "_InventoryApi-D5lzlchv.js",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue"
     ],
@@ -1063,49 +1076,49 @@
     ]
   },
   "resources/js/Pages/Sales/Customers.vue": {
-    "file": "assets/Customers-B7AJWn9z.js",
+    "file": "assets/Customers-DOG_NR6U.js",
     "name": "Customers",
     "src": "resources/js/Pages/Sales/Customers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_SalesApi-O_gIE3mG.js",
-      "_RowActionMenu-4zTY3PlR.js",
+      "_SalesApi-D6_q1Dsv.js",
+      "_RowActionMenu-u1RsE75e.js",
       "_gstTypes-BnT9ATVV.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/Customers-DAOnlVD_.css"
     ]
   },
   "resources/js/Pages/Sales/EditInvoice.vue": {
-    "file": "assets/EditInvoice-DCAs5Jue.js",
+    "file": "assets/EditInvoice-DGFsLWd4.js",
     "name": "EditInvoice",
     "src": "resources/js/Pages/Sales/EditInvoice.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_CameraScanner-CDylyjF-.js",
-      "_SalesApi-O_gIE3mG.js",
+      "_closeSuggestions-DOgxgtHt.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_CameraScanner-CjE2pdBw.js",
+      "_SalesApi-D6_q1Dsv.js",
       "_packRates-D1RCt6nd.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/EditInvoice-BRt45h3r.css"
     ]
   },
   "resources/js/Pages/Sales/PaymentReminders.vue": {
-    "file": "assets/PaymentReminders-DLrBrUQQ.js",
+    "file": "assets/PaymentReminders-DRc3mEwB.js",
     "name": "PaymentReminders",
     "src": "resources/js/Pages/Sales/PaymentReminders.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
@@ -1113,7 +1126,7 @@
     ]
   },
   "resources/js/Pages/Sales/Proforma.vue": {
-    "file": "assets/Proforma-CSzF3bGO.js",
+    "file": "assets/Proforma-DX_304IE.js",
     "name": "Proforma",
     "src": "resources/js/Pages/Sales/Proforma.vue",
     "isDynamicEntry": true,
@@ -1121,11 +1134,11 @@
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
       "resources/js/Pages/Sales/ProformaForm.vue",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_closeSuggestions-BDDAHo_U.js",
+      "_RowActionMenu-u1RsE75e.js",
+      "_closeSuggestions-DOgxgtHt.js",
       "_gstTypes-BnT9ATVV.js",
-      "_CameraScanner-CDylyjF-.js",
-      "_SalesApi-O_gIE3mG.js",
+      "_CameraScanner-CjE2pdBw.js",
+      "_SalesApi-D6_q1Dsv.js",
       "_packRates-D1RCt6nd.js"
     ],
     "css": [
@@ -1133,16 +1146,16 @@
     ]
   },
   "resources/js/Pages/Sales/ProformaForm.vue": {
-    "file": "assets/ProformaForm-KvjeB2xl.js",
+    "file": "assets/ProformaForm-BeByf_5r.js",
     "name": "ProformaForm",
     "src": "resources/js/Pages/Sales/ProformaForm.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
+      "_closeSuggestions-DOgxgtHt.js",
       "_gstTypes-BnT9ATVV.js",
-      "_CameraScanner-CDylyjF-.js",
-      "_SalesApi-O_gIE3mG.js",
+      "_CameraScanner-CjE2pdBw.js",
+      "_SalesApi-D6_q1Dsv.js",
       "_packRates-D1RCt6nd.js"
     ],
     "css": [
@@ -1150,7 +1163,7 @@
     ]
   },
   "resources/js/Pages/Sales/ReceivePayment.vue": {
-    "file": "assets/ReceivePayment-DXiwbMml.js",
+    "file": "assets/ReceivePayment-C6hJxmD5.js",
     "name": "ReceivePayment",
     "src": "resources/js/Pages/Sales/ReceivePayment.vue",
     "isDynamicEntry": true,
@@ -1162,23 +1175,23 @@
     ]
   },
   "resources/js/Pages/Sales/SalesInvoices.vue": {
-    "file": "assets/SalesInvoices-CoB7lFdY.js",
+    "file": "assets/SalesInvoices-DYXpNyAZ.js",
     "name": "SalesInvoices",
     "src": "resources/js/Pages/Sales/SalesInvoices.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
-      "_SalesApi-O_gIE3mG.js",
-      "_RowActionMenu-4zTY3PlR.js",
+      "_SalesApi-D6_q1Dsv.js",
+      "_RowActionMenu-u1RsE75e.js",
       "resources/js/Pages/Sales/SendOnBillIQ.vue",
       "resources/js/Pages/Sales/EditInvoice.vue",
       "resources/js/Pages/Sales/ReceivePayment.vue",
-      "_AppLoadingState-B03Y3Eas.js",
-      "_closeSuggestions-BDDAHo_U.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_SearchSelect-Di7y-Zz4.js",
-      "_CameraScanner-CDylyjF-.js",
+      "_AppLoadingState-DUvW_wrq.js",
+      "_closeSuggestions-DOgxgtHt.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_SearchSelect-CvIdICla.js",
+      "_CameraScanner-CjE2pdBw.js",
       "_packRates-D1RCt6nd.js"
     ],
     "css": [
@@ -1186,56 +1199,56 @@
     ]
   },
   "resources/js/Pages/Sales/SalesReturns.vue": {
-    "file": "assets/SalesReturns-CP7QMXlS.js",
+    "file": "assets/SalesReturns-CGJrwdtj.js",
     "name": "SalesReturns",
     "src": "resources/js/Pages/Sales/SalesReturns.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_closeSuggestions-BDDAHo_U.js",
-      "_AppLoadingState-B03Y3Eas.js",
+      "_closeSuggestions-DOgxgtHt.js",
+      "_AppLoadingState-DUvW_wrq.js",
       "resources/js/Pages/Layout.vue",
-      "_SalesApi-O_gIE3mG.js",
-      "_SummaryCard-DPbXEodh.js",
-      "_RowActionMenu-4zTY3PlR.js"
+      "_SalesApi-D6_q1Dsv.js",
+      "_SummaryCard-b_Tse8iZ.js",
+      "_RowActionMenu-u1RsE75e.js"
     ],
     "css": [
       "assets/SalesReturns-CuGaZe-w.css"
     ]
   },
   "resources/js/Pages/Sales/SendOnBillIQ.vue": {
-    "file": "assets/SendOnBillIQ-qY3Uxloe.js",
+    "file": "assets/SendOnBillIQ-42BKcAqW.js",
     "name": "SendOnBillIQ",
     "src": "resources/js/Pages/Sales/SendOnBillIQ.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/SendOnBillIQ-Elh6EPOJ.css"
     ]
   },
   "resources/js/Pages/Sales/StockOperations.vue": {
-    "file": "assets/StockOperations-g-DxWnHV.js",
+    "file": "assets/StockOperations-Dhviin_f.js",
     "name": "StockOperations",
     "src": "resources/js/Pages/Sales/StockOperations.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_PartyPicker-BfAj0Zx7.js",
-      "_AppLoadingState-B03Y3Eas.js",
-      "_FilterFold-V8dmzqvr.js",
+      "_PartyPicker-CJ1cYn08.js",
+      "_AppLoadingState-DUvW_wrq.js",
+      "_FilterFold-DkCGqBgB.js",
       "resources/js/Pages/Layout.vue",
-      "_RowActionMenu-4zTY3PlR.js",
-      "_SearchSelect-Di7y-Zz4.js"
+      "_RowActionMenu-u1RsE75e.js",
+      "_SearchSelect-CvIdICla.js"
     ],
     "css": [
       "assets/StockOperations-CnqCNZgM.css"
     ]
   },
   "resources/js/Pages/Setup/CompanyOnboarding.vue": {
-    "file": "assets/CompanyOnboarding-Da-WAa21.js",
+    "file": "assets/CompanyOnboarding-BCIgiPK1.js",
     "name": "CompanyOnboarding",
     "src": "resources/js/Pages/Setup/CompanyOnboarding.vue",
     "isDynamicEntry": true,
@@ -1248,39 +1261,39 @@
     ]
   },
   "resources/js/Pages/Setup/Masters.vue": {
-    "file": "assets/Masters-Brv9gPGt.js",
+    "file": "assets/Masters-BvEFl5Tp.js",
     "name": "Masters",
     "src": "resources/js/Pages/Setup/Masters.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_CrudDrawer-M9ch5lvU.js",
-      "_CrudTable-C_bU69Tp.js",
-      "_DrawerField-BZ4KvW6I.js",
-      "_SearchSelect-Di7y-Zz4.js",
+      "_CrudDrawer-BxTRQ_tV.js",
+      "_CrudTable-B0ZqSpeq.js",
+      "_DrawerField-DWuRyYAj.js",
+      "_SearchSelect-CvIdICla.js",
       "resources/js/Pages/Layout.vue",
-      "_TableLoadingState-B6i9SE-y.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_TableLoadingState-5OBcgwd1.js",
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/Masters-BqbbCb5u.css"
     ]
   },
   "resources/js/Pages/Setup/TeamUsers.vue": {
-    "file": "assets/TeamUsers-Dd-4kDKv.js",
+    "file": "assets/TeamUsers-D6_wMkfr.js",
     "name": "TeamUsers",
     "src": "resources/js/Pages/Setup/TeamUsers.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/TeamUsers-7ORpx5rK.css"
     ]
   },
   "resources/js/Pages/Setup/Workspace.vue": {
-    "file": "assets/Workspace-7t25Jim0.js",
+    "file": "assets/Workspace-BiKBRIw7.js",
     "name": "Workspace",
     "src": "resources/js/Pages/Setup/Workspace.vue",
     "isDynamicEntry": true,
@@ -1288,14 +1301,14 @@
       "resources/js/app.js",
       "resources/js/Pages/Layout.vue",
       "resources/js/Pages/Setup/TeamUsers.vue",
-      "_AppLoadingState-B03Y3Eas.js"
+      "_AppLoadingState-DUvW_wrq.js"
     ],
     "css": [
       "assets/Workspace-B6BsGNhn.css"
     ]
   },
   "resources/js/Pages/Staff/Workspace.vue": {
-    "file": "assets/Workspace-DBqMGdve.js",
+    "file": "assets/Workspace-DM9c48ND.js",
     "name": "Workspace",
     "src": "resources/js/Pages/Staff/Workspace.vue",
     "isDynamicEntry": true,
@@ -1308,15 +1321,15 @@
     ]
   },
   "resources/js/Pages/Warehouse/Operations.vue": {
-    "file": "assets/Operations-_SoCvXdC.js",
+    "file": "assets/Operations-axtBf5kq.js",
     "name": "Operations",
     "src": "resources/js/Pages/Warehouse/Operations.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_NewEntry-CUpx1Kn1.js",
+      "_NewEntry-DHUTKU99.js",
       "resources/js/Pages/Layout.vue",
-      "_InventoryApi-BvD5KLIx.js",
+      "_InventoryApi-D5lzlchv.js",
       "resources/js/Pages/Inventory/Shared/InventoryModuleScaffold.vue",
       "resources/js/Pages/Inventory/Shared/InventoryTable.vue"
     ],
@@ -1325,7 +1338,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-D9CiuKgK.js",
+    "file": "assets/app-0btfVqve.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -1360,11 +1373,12 @@
       "resources/js/Pages/Payroll/Index.vue",
       "resources/js/Pages/Placeholder.vue",
       "resources/js/Pages/Platform/Index.vue",
+      "resources/js/Pages/Platform/Plans.vue",
       "resources/js/Pages/Pos.vue",
       "resources/js/Pages/Product/HsnMaster.vue",
       "resources/js/Pages/Product/Index.vue",
       "resources/js/Pages/Product/LabelModal.vue",
-      "_ProductForm-D3SMNAa5.js",
+      "_ProductForm-vMMGvU-p.js",
       "resources/js/Pages/Profile/Edit.vue",
       "resources/js/Pages/Purchase/InventoryOrders.vue",
       "resources/js/Pages/Purchase/Network.vue",

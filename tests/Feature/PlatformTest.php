@@ -19,8 +19,14 @@ class PlatformTest extends TestCase
 
         $this->actingAs($super)->get('/app/platform?view=crm')->assertOk()->assertSee('CRM');
 
+        $this->actingAs($super)->get('/app/platform/plans')->assertOk();
+        $this->actingAs($super)->post('/app/platform/plans', ['name' => 'Gold', 'status' => 'active'])->assertRedirect();
+        $this->assertSame(1, DB::table('subscription_plans')->where('name', 'Gold')->count());
+        $this->actingAs($super)->get('/app/setup/saas')->assertRedirect('/app/platform/plans');
+
         $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
         $this->actingAs($owner)->get('/app/platform')->assertForbidden();
+        $this->actingAs($owner)->get('/app/platform/plans')->assertForbidden();
     }
 
     public function test_super_admin_can_add_edit_and_suspend_company(): void

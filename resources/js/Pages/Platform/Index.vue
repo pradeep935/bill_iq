@@ -161,7 +161,7 @@ const pending = computed(() => [
 const quick = computed(() => [
   { label: 'Add company', icon: 'building', run: () => openForm(null), main: true },
   { label: 'Leads & follow-ups', icon: 'users', href: '/app/platform?view=crm' },
-  { label: 'Plans', icon: 'cloud', href: '/app/setup/saas' },
+  { label: 'Plans', icon: 'cloud', href: '/app/platform/plans' },
   { label: 'Companies', icon: 'building', href: '/app/platform' },
 ]);
 const recent = computed(() => [...props.companies].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 6));

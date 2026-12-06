@@ -138,7 +138,7 @@ const isReadOnly = computed(() => form.id && form.status !== 'draft');
 
 const itemValueFor = (item, column) => {
     if (column.key === 'line_total') {
-        return `Rs. ${formatMoney(Number(item.quantity || 0) * Number(item.purchase_cost || 0))}`;
+        return `₹${formatMoney(Number(item.quantity || 0) * Number(item.purchase_cost || 0))}`;
     }
 
     return item[column.key] || '-';
@@ -150,7 +150,7 @@ const voucherValueFor = (voucher, column) => {
     }
 
     if (column.key === 'total_value') {
-        return `Rs. ${formatMoney(voucher.total_value)}`;
+        return `₹${formatMoney(voucher.total_value)}`;
     }
 
     return voucher[column.key] || '-';
@@ -604,7 +604,7 @@ onMounted(async () => {
                 </div>
                 <div class="summary-card">
                     <span>Total Stock Value</span>
-                    <strong>Rs. {{ formatMoney(totalValue) }}</strong>
+                    <strong>₹{{ formatMoney(totalValue) }}</strong>
                 </div>
             </div>
 
@@ -854,7 +854,7 @@ onMounted(async () => {
                     <div><span>Warehouse</span><strong>{{ detailVoucher.warehouse || 'Default' }}</strong></div>
                     <div><span>Items</span><strong>{{ detailVoucher.items_count || 0 }}</strong></div>
                     <div><span>Quantity</span><strong>{{ formatQty(detailVoucher.total_quantity) }}</strong></div>
-                    <div><span>Value</span><strong>Rs. {{ formatMoney(detailVoucher.total_value) }}</strong></div>
+                    <div><span>Value</span><strong>₹{{ formatMoney(detailVoucher.total_value) }}</strong></div>
                     <div><span>Posted By</span><strong>{{ detailVoucher.posted_by || '-' }}</strong></div>
                 </div>
 
@@ -886,10 +886,10 @@ onMounted(async () => {
                                 <td>{{ item.variant || 'Default' }}</td>
                                 <td>{{ item.batch_no || '-' }}</td>
                                 <td>{{ formatQty(item.quantity) }} {{ item.unit || 'PCS' }}</td>
-                                <td>Rs. {{ formatMoney(item.purchase_cost) }}</td>
-                                <td>{{ item.mrp !== null && item.mrp !== undefined ? `Rs. ${formatMoney(item.mrp)}` : '-' }}</td>
+                                <td>₹{{ formatMoney(item.purchase_cost) }}</td>
+                                <td>{{ item.mrp !== null && item.mrp !== undefined ? `₹${formatMoney(item.mrp)}` : '-' }}</td>
                                 <td>{{ item.warehouse_location || '-' }}</td>
-                                <td>Rs. {{ formatMoney(item.stock_value || Number(item.quantity || 0) * Number(item.purchase_cost || 0)) }}</td>
+                                <td>₹{{ formatMoney(item.stock_value || Number(item.quantity || 0) * Number(item.purchase_cost || 0)) }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -931,14 +931,14 @@ onMounted(async () => {
                         <td>{{ item.unit || 'PCS' }}</td>
                         <td>{{ item.batch_no || '-' }}</td>
                         <td>{{ formatDateTime(item.expiry_date) }}</td>
-                        <td>Rs. {{ formatMoney(item.purchase_cost) }}</td>
-                        <td>Rs. {{ formatMoney(item.stock_value || Number(item.quantity || 0) * Number(item.purchase_cost || 0)) }}</td>
+                        <td>₹{{ formatMoney(item.purchase_cost) }}</td>
+                        <td>₹{{ formatMoney(item.stock_value || Number(item.quantity || 0) * Number(item.purchase_cost || 0)) }}</td>
                     </tr>
                 </tbody>
             </table>
             <footer>
                 <span>Total Quantity: <strong>{{ formatQty(printableVoucher.total_quantity) }}</strong></span>
-                <span>Total Stock Value: <strong>Rs. {{ formatMoney(printableVoucher.total_value) }}</strong></span>
+                <span>Total Stock Value: <strong>₹{{ formatMoney(printableVoucher.total_value) }}</strong></span>
             </footer>
         </section>
     </Layout>

@@ -9,7 +9,7 @@ import { formatDate } from '../../Support/dateFormat.js';
 defineProps({ page: { type: String, default: 'proforma' }, title: { type: String, default: 'Proforma Invoices' } });
 
 const base = () => `${window.location.pathname.split('/sales')[0]}/sales`;
-const money = (value) => `Rs. ${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const rows = ref([]);
 const cards = ref({});

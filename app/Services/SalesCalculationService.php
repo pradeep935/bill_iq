@@ -70,7 +70,8 @@ class SalesCalculationService
             'sgst_rate' => $taxType === 'intrastate' ? round($gstRate / 2, 2) : 0,
             'igst_rate' => $taxType === 'interstate' ? $gstRate : 0,
             'cgst_amount' => $taxType === 'intrastate' ? round($gstAmount / 2, 2) : 0,
-            'sgst_amount' => $taxType === 'intrastate' ? round($gstAmount / 2, 2) : 0,
+            // SGST takes what CGST left, so the two halves always add up to the line's GST to the paisa.
+            'sgst_amount' => $taxType === 'intrastate' ? round($gstAmount - round($gstAmount / 2, 2), 2) : 0,
             'igst_amount' => $taxType === 'interstate' ? $gstAmount : 0,
             'cess_rate' => $cessRate,
             'cess_amount' => $cessAmount,

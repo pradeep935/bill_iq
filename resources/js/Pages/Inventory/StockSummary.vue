@@ -168,7 +168,7 @@ const valueFor = (row, column) => {
         'lost_quantity',
     ].includes(column.key)) return formatQty(row[column.key]);
     if (column.key === 'branch_count') return row.branch_count || '-';
-    if (['average_cost', 'stock_value'].includes(column.key)) return `Rs. ${formatMoney(row[column.key])}`;
+    if (['average_cost', 'stock_value'].includes(column.key)) return `₹${formatMoney(row[column.key])}`;
     if (column.key === 'last_updated') return formatDate(row.last_updated);
     return row[column.key] || '-';
 };
@@ -356,7 +356,7 @@ const rowConditionMetrics = (row, includeValue = false) => {
     metrics.push({ label: 'Available', value: formatQty(row.available_quantity ?? row.quantity_available) });
 
     if (includeValue) {
-        metrics.push({ label: 'Value', value: `Rs. ${formatMoney(row.value ?? row.stock_value)}` });
+        metrics.push({ label: 'Value', value: `₹${formatMoney(row.value ?? row.stock_value)}` });
     }
 
     return metrics;
@@ -394,7 +394,7 @@ onMounted(async () => {
 
         <div class="stock-page">
             <div class="bq-cards">
-                <button type="button" class="bq-card" @click="quickFilter('')"><span>Stock value</span><strong>Rs. {{ formatMoney(dashboard.inventory_value) }}</strong><small>{{ dashboard.total_products || 0 }} products, {{ formatQty(dashboard.saleable_quantity) }} qty for sale</small></button>
+                <button type="button" class="bq-card" @click="quickFilter('')"><span>Stock value</span><strong>₹{{ formatMoney(dashboard.inventory_value) }}</strong><small>{{ dashboard.total_products || 0 }} products, {{ formatQty(dashboard.saleable_quantity) }} qty for sale</small></button>
                 <button type="button" class="bq-card draft" @click="quickFilter('low')"><span>Low stock</span><strong>{{ dashboard.low_stock_products || 0 }}</strong><small>Time to order again</small></button>
                 <button type="button" class="bq-card due" @click="quickFilter('out')"><span>Out of stock</span><strong>{{ dashboard.out_of_stock_products || 0 }}</strong><small>Nothing left to sell</small></button>
             </div>
@@ -492,7 +492,7 @@ onMounted(async () => {
                     </template>
 
                     <template #cell-stock_value="{ row }">
-                        <strong>Rs. {{ formatMoney(row.stock_value) }}</strong>
+                        <strong>₹{{ formatMoney(row.stock_value) }}</strong>
                     </template>
 
                     <template #cell-last_updated="{ row }">
@@ -596,7 +596,7 @@ onMounted(async () => {
                         <div><span>Reserved Qty</span><strong>{{ formatQty(selectedDetail.valuation.reserved) }}</strong></div>
                         <div><span>Available for Sale</span><strong>{{ formatQty(selectedDetail.valuation.available) }}</strong></div>
                         <div><span>Non-Saleable Qty</span><strong>{{ formatQty(selectedDetail.valuation.non_saleable_quantity) }}</strong></div>
-                        <div><span>Saleable Value</span><strong>Rs. {{ formatMoney(selectedDetail.valuation.value) }}</strong></div>
+                        <div><span>Saleable Value</span><strong>₹{{ formatMoney(selectedDetail.valuation.value) }}</strong></div>
                     </div>
                     <div class="detail-grid">
                         <div><strong>Last Movement</strong><span>{{ formatDateTime(selectedDetail.last_movement) }}</span></div>

@@ -81,7 +81,7 @@ const closeActionMenu = () => {
 const summaryCards = computed(() => reservedMode.value ? [
   { label: 'Active Reservations', value: props.summary?.active_reservations || 0, tab: 'active' },
   { label: 'Reserved Qty', value: qty(props.summary?.reserved_quantity || 0), tab: 'active' },
-  { label: 'Reserved Value', value: `Rs. ${money(props.summary?.reserved_value || 0)}`, tab: 'active' },
+  { label: 'Reserved Value', value: `₹${money(props.summary?.reserved_value || 0)}`, tab: 'active' },
   { label: 'Expiring Soon', value: props.summary?.expiring_soon || 0, tab: 'expiring' },
   { label: 'Consumed', value: props.summary?.consumed_reservations || 0, tab: 'consumed' },
   { label: 'Released', value: props.summary?.released_reservations || 0, tab: 'released' },
@@ -301,7 +301,7 @@ watch(() => [filterForm.per_page, filterForm.date_from, filterForm.date_to, filt
           <template #cell-remaining_quantity="{ value }">{{ qty(value) }}</template>
           <template #cell-quantity="{ value }">{{ qty(value) }}</template>
           <template #cell-new_remaining="{ value }">{{ qty(value) }}</template>
-          <template #cell-reserved_value="{ value }">Rs. {{ money(value) }}</template>
+          <template #cell-reserved_value="{ value }">₹{{ money(value) }}</template>
           <template #cell-quantity_out="{ value }">{{ qty(value) }}</template>
           <template #cell-date="{ value }">{{ date(value) }}</template>
           <template #cell-expiry="{ value }">{{ value ? date(value) : '-' }}</template>

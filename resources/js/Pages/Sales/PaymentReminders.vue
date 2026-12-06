@@ -66,7 +66,7 @@ const chips = [{ value: 'all', label: 'All dues' }, { value: 'overdue', label: '
 const sending = ref(null);
 const notice = ref('');
 
-const money = (v) => 'Rs. ' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const filtered = computed(() => rows.value.filter((r) => {
   if (show.value === 'overdue' && !(r.overdue_due > 0)) return false;
   const q = search.value.trim().toLowerCase();

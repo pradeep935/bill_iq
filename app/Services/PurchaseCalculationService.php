@@ -29,7 +29,7 @@ class PurchaseCalculationService
         $sgstRate = $taxType === 'intrastate' ? round($gstRate / 2, 2) : 0;
         $igstRate = $taxType === 'interstate' ? $gstRate : 0;
         $cgstAmount = $taxType === 'intrastate' ? round($gstAmount / 2, 2) : 0;
-        $sgstAmount = $taxType === 'intrastate' ? round($gstAmount / 2, 2) : 0;
+        $sgstAmount = $taxType === 'intrastate' ? round($gstAmount - $cgstAmount, 2) : 0;
         $igstAmount = $taxType === 'interstate' ? $gstAmount : 0;
 
         if ($taxType === 'exempt') {

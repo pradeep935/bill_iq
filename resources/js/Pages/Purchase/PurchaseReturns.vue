@@ -337,7 +337,7 @@ onMounted(async () => { await loadReferences(); await loadReturns(); });
                                 <td data-label="Return" class="bq-name"><strong>{{ row.voucher_number }}</strong><small>{{ formatDate(row.return_date) }}<template v-if="row.created_by"> &middot; by {{ row.created_by }}</template></small></td>
                                 <td data-label="Supplier">{{ row.supplier }}<small v-if="row.warehouse">{{ row.warehouse }}</small></td>
                                 <td data-label="Original purchase">{{ row.purchase_number || 'Direct return' }}</td>
-                                <td data-label="Amount" class="num">Rs. {{ formatMoney(row.grand_total) }}</td>
+                                <td data-label="Amount" class="num">₹{{ formatMoney(row.grand_total) }}</td>
                                 <td data-label="Settlement">{{ labelFrom(settlementTypes, row.settlement_type) }}</td>
                                 <td data-label="Status"><span class="bq-badge" :class="statusTone(row.status)">{{ statusLabel(row.status) }}</span></td>
                                 <td class="bq-actions">

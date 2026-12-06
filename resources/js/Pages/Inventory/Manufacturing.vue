@@ -61,7 +61,7 @@ const cards = computed(() => tab.value === 'bom' ? [
     { label: 'Completed Today', value: dashboard.value.production?.completed_today || 0, tone: 'good' },
     { label: 'Material Shortage', value: dashboard.value.production?.material_shortage || 0, tone: 'bad' },
     { label: 'Produced Quantity', value: qty(dashboard.value.production?.produced_quantity), tone: 'money' },
-    { label: 'Production Value', value: `Rs. ${money(dashboard.value.production?.production_value)}`, tone: 'money' },
+    { label: 'Production Value', value: `₹${money(dashboard.value.production?.production_value)}`, tone: 'money' },
 ]);
 const currentRows = computed(() => tab.value === 'bom' ? boms.value : orders.value);
 const currentPagination = computed(() => tab.value === 'bom' ? pagination.value : orderPagination.value);
@@ -91,7 +91,7 @@ const displayRows = computed(() => currentRows.value.map((row) => {
         planned_quantity: qty(row.planned_quantity),
         produced_quantity: qty(row.produced_quantity),
         material_status: row.items?.some((i) => i.availability_status === 'shortage') ? 'shortage' : 'available',
-        production_cost: `Rs. ${money(row.production_cost)}`,
+        production_cost: `₹${money(row.production_cost)}`,
     };
 }));
 

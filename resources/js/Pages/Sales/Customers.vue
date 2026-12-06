@@ -209,7 +209,7 @@ const createInvoice = (customer) => { window.location.href = `/app/sales/pos?cus
 const createReturn = (customer) => { window.location.href = `/app/sales/returns/create?customer_id=${customer.id}`; };
 const receivePayment = (customer) => { window.location.href = `/app/accounting/vouchers?type=receipt&customer_id=${customer.id}`; };
 const openInvoicePrint = (id) => { window.open(`/app/sales/invoices/${id}/print`, '_blank', 'noopener'); };
-const formatMoney = (value) => `Rs. ${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatMoney = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 watch(sameAsBilling, (checked) => { if (checked) form.shipping_address = form.billing_address; });
 watch(() => form.billing_address, (value) => { if (sameAsBilling.value) form.shipping_address = value; });

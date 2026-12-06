@@ -310,7 +310,7 @@ onMounted(() => {
                 <article v-for="(item, index) in form.items" :key="item.key" class="pf-item">
                     <div class="pf-item-head">
                         <strong>{{ index + 1 }}. {{ item.product }}</strong>
-                        <b>Rs. {{ money(line(item).total) }}</b>
+                        <b>₹{{ money(line(item).total) }}</b>
                         <button type="button" class="danger" :aria-label="`Remove ${item.product}`" @click="remove(index)">×</button>
                     </div>
                     <label class="pf-detail">Item detail (size, packing) — printed under the item name
@@ -335,7 +335,7 @@ onMounted(() => {
                         <button type="button" class="secondary" @click="cameraOpen = true">Scan with camera</button>
                     </div>
                     <div v-if="productResults.length" class="pf-results">
-                        <button v-for="p in productResults" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · Rs. {{ money(p.selling_rate) }}</small></button>
+                        <button v-for="p in productResults" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · ₹{{ money(p.selling_rate) }}</small></button>
                     </div>
                     <p v-else-if="searched" class="pf-none">No product found. Add it in Product Master first.</p>
                 </div>
@@ -357,7 +357,7 @@ onMounted(() => {
                     <dt>GST</dt><dd>{{ money(totals.tax) }}</dd>
                     <template v-if="number(form.shipping_amount)"><dt>Shipping</dt><dd>{{ money(form.shipping_amount) }}</dd></template>
                     <dt>Round off</dt><dd>{{ money(totals.roundOff) }}</dd>
-                    <dt class="grand">Total</dt><dd class="grand">Rs. {{ money(totals.grand) }}</dd>
+                    <dt class="grand">Total</dt><dd class="grand">₹{{ money(totals.grand) }}</dd>
                 </dl>
             </div>
 

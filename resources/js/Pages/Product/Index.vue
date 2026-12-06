@@ -178,8 +178,8 @@ const productColumns = computed(() => {
 const productValueFor = (product, column) => {
     const values = {
         barcode: primaryBarcode(product),
-        selling_price: `Rs. ${formatPrice(product.selling_price)}`,
-        mrp: product.mrp ? `Rs. ${formatPrice(product.mrp)}` : '-',
+        selling_price: `₹${formatPrice(product.selling_price)}`,
+        mrp: product.mrp ? `₹${formatPrice(product.mrp)}` : '-',
         gst_rate: `${Number(product.gst_rate || 0)}%`,
     };
 
@@ -978,7 +978,7 @@ onMounted(() => {
 
                     <template #cell-selling_price="{ row: product }">
                         <button v-if="!Number(product.selling_price)" type="button" class="price-missing" title="No selling price yet. Click to set it." @click="editProduct(product)">Set price</button>
-                        <span v-else>Rs. {{ formatPrice(product.selling_price) }}</span>
+                        <span v-else>₹{{ formatPrice(product.selling_price) }}</span>
                     </template>
 
                     <template #cell-gst_rate="{ row: product }">
@@ -1116,11 +1116,11 @@ onMounted(() => {
                     </div>
                     <div>
                         <label>Selling Price</label>
-                        <strong>Rs. {{ formatPrice(viewProduct.selling_price) }}</strong>
+                        <strong>₹{{ formatPrice(viewProduct.selling_price) }}</strong>
                     </div>
                     <div>
                         <label>MRP</label>
-                        <strong>{{ viewProduct.mrp ? `Rs. ${formatPrice(viewProduct.mrp)}` : '-' }}</strong>
+                        <strong>{{ viewProduct.mrp ? `₹${formatPrice(viewProduct.mrp)}` : '-' }}</strong>
                     </div>
                 </div>
             </aside>

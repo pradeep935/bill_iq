@@ -635,10 +635,10 @@ onMounted(async () => {
                         <button type="button" @click="closePurchaseDrawer">Close</button>
                     </div>
 
-                    <p v-if="editingPosted && !viewOnly" class="edit-note">{{ editingReversed ? 'This purchase was reversed.' : 'This purchase is already posted.' }} Change anything you need and click <strong>Save Changes</strong> &mdash; stock and accounts are corrected automatically and the voucher number stays the same.<template v-if="settledAmount > 0"> Rs. {{ formatMoney(settledAmount) }} is paid by payment voucher and stays on this bill; Paid Amount includes it.</template></p>
+                    <p v-if="editingPosted && !viewOnly" class="edit-note">{{ editingReversed ? 'This purchase was reversed.' : 'This purchase is already posted.' }} Change anything you need and click <strong>Save Changes</strong> &mdash; stock and accounts are corrected automatically and the voucher number stays the same.<template v-if="settledAmount > 0"> ₹{{ formatMoney(settledAmount) }} is paid by payment voucher and stays on this bill; Paid Amount includes it.</template></p>
                     <p v-if="form.goods_receipt_id && !viewOnly" class="edit-note">Made from goods receipt {{ receiptNumber }}. Its stock is already added; posting this bill counts the same goods only once. Check the rates, then click <strong>Confirm &amp; Post</strong>.</p>
-                    <p v-if="form.network_source && !viewOnly" :class="['edit-note', { 'amount-differs': supplierTotalDiffers }]">Filled from the supplier's bill of Rs. {{ formatMoney(form.supplier_total) }}.
-                        <template v-if="supplierTotalDiffers"><strong>This purchase totals Rs. {{ formatMoney(totals.grand_total) }}.</strong> Please check the items before saving.</template>
+                    <p v-if="form.network_source && !viewOnly" :class="['edit-note', { 'amount-differs': supplierTotalDiffers }]">Filled from the supplier's bill of ₹{{ formatMoney(form.supplier_total) }}.
+                        <template v-if="supplierTotalDiffers"><strong>This purchase totals ₹{{ formatMoney(totals.grand_total) }}.</strong> Please check the items before saving.</template>
                         <template v-else>Check it, then click <strong>Confirm &amp; Post</strong>.</template></p>
                     <div class="bill-head" :inert="viewOnly">
                         <div class="head-supplier">
@@ -647,7 +647,7 @@ onMounted(async () => {
                                 <button type="button" class="secondary-action add-supplier-btn" @click="openSupplierCreate">Add Supplier</button>
                             </div>
                             <p v-if="selectedSupplier" class="supplier-note">
-                                <span :class="['chip', { due: Number(selectedSupplier.due) > 0 }]">{{ Number(selectedSupplier.due) > 0 ? `To pay Rs. ${formatMoney(selectedSupplier.due)}` : 'Nothing pending' }}</span>
+                                <span :class="['chip', { due: Number(selectedSupplier.due) > 0 }]">{{ Number(selectedSupplier.due) > 0 ? `To pay ₹${formatMoney(selectedSupplier.due)}` : 'Nothing pending' }}</span>
                                 <span v-if="selectedSupplier.mobile">{{ selectedSupplier.mobile }}</span>
                                 <span v-if="selectedSupplier.gstin">GSTIN {{ selectedSupplier.gstin }}</span>
                             </p>
@@ -690,7 +690,7 @@ onMounted(async () => {
                             </dl>
                         </section>
                     </div>
-                    <p v-if="editingPosted && !viewOnly && totals && Math.abs(Number(totals.grand_total) - originalTotal) >= 0.01" class="edit-note amount-differs" role="status">Total will change from Rs. {{ formatMoney(originalTotal) }} to Rs. {{ formatMoney(totals.grand_total) }}. Check it before saving.</p>
+                    <p v-if="editingPosted && !viewOnly && totals && Math.abs(Number(totals.grand_total) - originalTotal) >= 0.01" class="edit-note amount-differs" role="status">Total will change from ₹{{ formatMoney(originalTotal) }} to ₹{{ formatMoney(totals.grand_total) }}. Check it before saving.</p>
                     <div v-if="errorList.length" class="error-box" role="alert"><span v-for="message in errorList" :key="message">{{ message }}</span></div>
                     <div class="actions purchase-footer"><button type="button" @click="closePurchaseDrawer">{{ viewOnly ? 'Close' : 'Cancel' }}</button><template v-if="!viewOnly"><button v-if="!editingPosted" :disabled="saving" @click="savePurchase('draft')">Save Draft</button><button class="primary" :disabled="saving" @click="savePurchase('approved')">{{ saving ? 'Saving...' : (editingPosted ? 'Save Changes' : 'Confirm & Post') }}</button></template></div>
                 </aside>
@@ -725,8 +725,8 @@ onMounted(async () => {
             </div>
 
             <section class="bq-cards" aria-label="Summary">
-                <button type="button" class="bq-card" @click="quickFilter('today')"><span>Today’s Purchases</span><strong>Rs. {{ formatMoney(cards.today_total) }}</strong><small>{{ cards.today_count || 0 }} bills · tap to see</small></button>
-                <button type="button" class="bq-card due" @click="quickFilter('due')"><span>To Pay</span><strong>Rs. {{ formatMoney(cards.to_pay) }}</strong><small>{{ cards.to_pay_count || 0 }} unpaid bills</small></button>
+                <button type="button" class="bq-card" @click="quickFilter('today')"><span>Today’s Purchases</span><strong>₹{{ formatMoney(cards.today_total) }}</strong><small>{{ cards.today_count || 0 }} bills · tap to see</small></button>
+                <button type="button" class="bq-card due" @click="quickFilter('due')"><span>To Pay</span><strong>₹{{ formatMoney(cards.to_pay) }}</strong><small>{{ cards.to_pay_count || 0 }} unpaid bills</small></button>
                 <button type="button" class="bq-card draft" @click="quickFilter('draft')"><span>Draft Purchases</span><strong>{{ cards.drafts || 0 }}</strong><small>Stock is added after posting</small></button>
             </section>
             <section class="panel">
@@ -759,8 +759,8 @@ onMounted(async () => {
                                 <td data-label="Supplier" class="bq-name">{{ purchase.supplier }}<small v-if="purchase.supplier_invoice_number">Bill no. {{ purchase.supplier_invoice_number }}</small></td>
                                 <td v-if="showLocation" data-label="Branch">{{ purchase.branch || '-' }}</td>
                                 <td v-if="showLocation" data-label="Warehouse">{{ purchase.warehouse || '-' }}</td>
-                                <td data-label="Amount" class="num"><b>Rs. {{ formatMoney(purchase.grand_total) }}</b></td>
-                                <td data-label="Due" class="num" :class="{ due: dueOf(purchase) > 0 }">{{ dueOf(purchase) > 0 ? `Rs. ${formatMoney(dueOf(purchase))}` : '—' }}</td>
+                                <td data-label="Amount" class="num"><b>₹{{ formatMoney(purchase.grand_total) }}</b></td>
+                                <td data-label="Due" class="num" :class="{ due: dueOf(purchase) > 0 }">{{ dueOf(purchase) > 0 ? `₹${formatMoney(dueOf(purchase))}` : '—' }}</td>
                                 <td data-label="Status"><span class="bq-badge" :class="stateOf(purchase).tone">{{ stateOf(purchase).label }}</span></td>
                                 <td v-if="showCreatedBy" data-label="Created By">{{ purchase.created_by || '-' }}</td>
                                 <td class="bq-actions"><div class="row-actions">

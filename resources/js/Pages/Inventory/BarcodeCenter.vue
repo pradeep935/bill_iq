@@ -174,7 +174,7 @@ onMounted(async () => { await loadRefs(); await load(); });
             <InventoryTable :columns="columns" :rows="rows" empty-text="No barcode records found.">
                 <template #cell-name="{ row }"><strong>{{ row.name }}</strong><small class="bq-sub">{{ row.barcodes?.length ? `${row.barcodes.length} barcode(s)` : 'No barcode yet' }}</small></template>
                 <template #cell-alternate_barcodes="{ value }">{{ (value || []).join(', ') || '-' }}</template>
-                <template #cell-selling_price="{ value }">Rs. {{ money(value) }}</template>
+                <template #cell-selling_price="{ value }">₹{{ money(value) }}</template>
                 <template #actions="{ row }"><div class="row-actions"><RowActionMenu :open="openActionMenuId === `product-${row.id}`" :show-view="false" more-label="Actions" more-title="Barcode actions" @toggle="toggleActionMenu(`product-${row.id}`)" @close="closeActionMenu"><button @click="openAssign(row); closeActionMenu()">Assign/Edit</button><button @click="generateBarcode(row); closeActionMenu()">Generate</button><button @click="openManage(row); closeActionMenu()">Manage</button><button @click="current = row; modal = 'preview'; closeActionMenu()">Preview</button><button @click="openPrint(row); closeActionMenu()">Print Labels</button><button @click="activeReport = 'generation_history'; closeActionMenu()">History</button></RowActionMenu></div></template>
             </InventoryTable>
             <section class="reports"><div class="tabs"><button v-for="r in ['product_barcodes','without_barcode','alternate_barcodes','generation_history','printing_history']" :key="r" :class="{active: activeReport === r}" @click="activeReport = r">{{ statusLabel(r) }}</button></div></section>

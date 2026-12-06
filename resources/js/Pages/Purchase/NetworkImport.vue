@@ -100,7 +100,7 @@ onMounted(() => { if (props.source) load(props.source); });
                 <div class="ni-summary">
                     <div><span>From</span><strong>{{ bill.supplier.name }}</strong><small>{{ bill.supplier.gstin ? `GSTIN ${bill.supplier.gstin}` : 'No GSTIN' }}<template v-if="bill.supplier.mobile"> · {{ bill.supplier.mobile }}</template></small></div>
                     <div><span>Date</span><strong>{{ formatDate(bill.invoice.date) }}</strong></div>
-                    <div><span>Bill amount</span><strong>Rs. {{ money(bill.invoice.grand_total) }}</strong></div>
+                    <div><span>Bill amount</span><strong>₹{{ money(bill.invoice.grand_total) }}</strong></div>
                 </div>
 
                 <label class="ni-supplier">Add under supplier
@@ -118,7 +118,7 @@ onMounted(() => { if (props.source) load(props.source); });
                     <li v-for="(row, index) in rows" :key="row.source_item_id" :class="{ todo: !row.action }">
                         <div class="ni-item">
                             <strong>{{ index + 1 }}. {{ row.name }}</strong>
-                            <small>{{ row.quantity }} {{ row.unit }}<template v-if="row.free_quantity"> + {{ row.free_quantity }} free</template> × {{ money(row.rate) }} · GST {{ row.gst_rate }}% · Rs. {{ money(row.amount) }}</small>
+                            <small>{{ row.quantity }} {{ row.unit }}<template v-if="row.free_quantity"> + {{ row.free_quantity }} free</template> × {{ money(row.rate) }} · GST {{ row.gst_rate }}% · ₹{{ money(row.amount) }}</small>
                         </div>
                         <div class="ni-choice">
                             <p v-if="row.action === 'link'" class="ni-chosen ok">Your product: <b>{{ row.product.name }}</b> <button type="button" class="link" @click="choose(row, '')">Change</button></p>

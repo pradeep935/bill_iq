@@ -78,4 +78,13 @@ class GstRatePerLineTest extends TestCase
         $this->assertCount(1, $row);
         $this->assertSame(['from' => 'PTL/H/079/26-27', 'to' => 'PTL/H/090/26-27', 'totnum' => 12, 'cancel' => 8, 'net_issue' => 4], $row[0]);
     }
+
+    public function test_cgst_and_sgst_always_add_up_to_the_line_gst(): void
+    {
+        $calc = app(\App\Services\SalesCalculationService::class);
+        // 265 at 5% = 13.25: half is 6.625, which cannot be split into two equal paise amounts.
+        $line = $calc->calculateLineTax(['quantity' => 1, 'selling_rate' => 265, 'gst_rate' => 5], 'intrastate');
+        $this->assertEqualsWithDelta(13.25, $line['cgst_amount'] + $line['sgst_amount'], 0.0001);
+        $this->assertEqualsWithDelta(278.25, $line['line_total'], 0.0001);
+    }
 }

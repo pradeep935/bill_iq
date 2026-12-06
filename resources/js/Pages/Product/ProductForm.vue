@@ -2133,7 +2133,7 @@ const saveProduct = () => {
                                         label="Cost Price"
                                         placeholder="Enter Cost Price"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Purchase or landing cost. Profit and margin are calculated from this value."
                                         :req="true"
                                     />
@@ -2145,7 +2145,7 @@ const saveProduct = () => {
                                         label="Selling Price"
                                         placeholder="Enter Selling Price"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Default customer selling rate. When MRP is set, selling price cannot be higher than MRP."
                                         :req="true"
                                     />
@@ -2171,7 +2171,7 @@ const saveProduct = () => {
                                         label="MRP"
                                         placeholder="Enter MRP (Optional)"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Printed Maximum Retail Price. Used to validate selling and online prices."
                                     />
 
@@ -2182,7 +2182,7 @@ const saveProduct = () => {
                                         label="Wholesale Price"
                                         placeholder="Enter Wholesale Price"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Optional price level for bulk or wholesale customers."
                                     />
 
@@ -2200,7 +2200,7 @@ const saveProduct = () => {
                                         label="Dealer Price"
                                         placeholder="Enter Dealer Price"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Optional price level for dealer or distributor customers."
                                     />
 
@@ -2218,7 +2218,7 @@ const saveProduct = () => {
                                         label="Online Price"
                                         placeholder="Enter Online Price"
                                         cls="product-field"
-                                        left_box_text="Rs."
+                                        left_box_text="₹"
                                         hint="Optional price level for website or marketplace sales."
                                     />
 
@@ -2248,7 +2248,7 @@ const saveProduct = () => {
                                         <label>Up to quantity ({{ form.unit || 'unit' }})<input v-model="pack.quantity" type="number" min="0" step="any" placeholder="0.5" /></label>
                                         <label>Button name<input v-model="pack.label" maxlength="40" :placeholder="Number(pack.quantity) > 0 ? packName({ quantity: pack.quantity }, form.unit) : '500 g'" /></label>
                                         <label>Rate per {{ form.unit || 'unit' }}<input v-model="pack.rate" type="number" min="0" step="any" :placeholder="`Selling Price ${form.selling_price || 0}`" /></label>
-                                        <span class="pack-amount">{{ Number(pack.quantity) > 0 ? `${packName(pack, form.unit)} = Rs. ${formatMoney(Number(pack.quantity) * Number(pack.rate || form.selling_price || 0))}` : '' }}</span>
+                                        <span class="pack-amount">{{ Number(pack.quantity) > 0 ? `${packName(pack, form.unit)} = ₹${formatMoney(Number(pack.quantity) * Number(pack.rate || form.selling_price || 0))}` : '' }}</span>
                                         <button type="button" :aria-label="`Remove packing line ${index + 1}`" @click="form.sale_packs.splice(index, 1)">×</button>
                                     </div>
                                     <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '' })">+ Add packing rate</button>
@@ -2264,7 +2264,7 @@ const saveProduct = () => {
                                         <div class="pricing-card">
                                             <span>Profit Amount</span>
                                             <strong :class="{ 'positive': profitAmount >= 0, 'negative': profitAmount < 0 }">
-                                                Rs. {{ formatMoney(profitAmount) }}
+                                                ₹{{ formatMoney(profitAmount) }}
                                             </strong>
                                         </div>
 
@@ -2288,17 +2288,17 @@ const saveProduct = () => {
 
                                         <div class="pricing-summary-row">
                                             <span>Cost Price</span>
-                                            <strong>Rs. {{ formatMoney(numericCostPrice) }}</strong>
+                                            <strong>₹{{ formatMoney(numericCostPrice) }}</strong>
                                         </div>
 
                                         <div class="pricing-summary-row">
                                             <span>Selling Price</span>
-                                            <strong>Rs. {{ formatMoney(numericSellingPrice) }}</strong>
+                                            <strong>₹{{ formatMoney(numericSellingPrice) }}</strong>
                                         </div>
 
                                         <div class="pricing-summary-row">
                                             <span>Profit</span>
-                                            <strong>Rs. {{ formatMoney(profitAmount) }}</strong>
+                                            <strong>₹{{ formatMoney(profitAmount) }}</strong>
                                         </div>
 
                                         <div class="pricing-summary-row">

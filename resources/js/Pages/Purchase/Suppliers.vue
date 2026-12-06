@@ -239,7 +239,7 @@ onMounted(async () => { await loadReferences(); await loadSuppliers(); if (new U
                                 <td data-label="Mobile">{{ supplier.mobile || '—' }}</td>
                                 <td data-label="GSTIN">{{ supplier.gstin || '—' }}</td>
                                 <td data-label="City">{{ supplier.city || '—' }}</td>
-                                <td data-label="Opening balance" class="num">{{ Number(supplier.opening_balance) ? `Rs. ${Number(supplier.opening_balance).toLocaleString('en-IN')} ${supplier.opening_balance_type}` : '—' }}</td>
+                                <td data-label="Opening balance" class="num">{{ Number(supplier.opening_balance) ? `₹${Number(supplier.opening_balance).toLocaleString('en-IN')} ${supplier.opening_balance_type}` : '—' }}</td>
                                 <td data-label="Status"><span class="bq-badge" :class="supplier.deleted_at || supplier.status !== 'active' ? 'off' : 'ok'">{{ supplier.deleted_at ? 'Deleted' : (supplier.status === 'active' ? 'Active' : 'Inactive') }}</span></td>
                                 <td class="bq-actions">
                                     <div class="row-actions">

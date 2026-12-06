@@ -95,7 +95,7 @@ const form = reactive({
 });
 
 const contextSettings = computed(() => props.context?.settings || {});
-const currencySymbol = computed(() => contextSettings.value.currency_symbol || 'Rs. ');
+const currencySymbol = computed(() => contextSettings.value.currency_symbol || '₹');
 const printSettings = computed(() => ({
     defaultFormat: ['a4', 'thermal'].includes(contextSettings.value.default_print_format) ? contextSettings.value.default_print_format : 'a4',
     autoPrint: Boolean(contextSettings.value.auto_print_after_payment),
@@ -975,8 +975,8 @@ onUnmounted(() => {
                 </div>
                 <div class="pos-payment-success-actions">
                     <button type="button" class="primary" @click.stop.prevent="printInvoice(lastSale, null, defaultPrintFormat)">{{ primaryPrintLabel }}</button>
-                    <button type="button" @click.stop.prevent="printInvoice(lastSale, null, 'thermal')">Print Receipt</button>
-                    <button type="button" @click.stop.prevent="printInvoice(lastSale, null, 'a4')">Print A4 Invoice</button>
+                    <button v-if="defaultPrintFormat !== 'thermal'" type="button" @click.stop.prevent="printInvoice(lastSale, null, 'thermal')">Print Receipt</button>
+                    <button v-else type="button" @click.stop.prevent="printInvoice(lastSale, null, 'a4')">Print A4 Invoice</button>
                     <button type="button" :disabled="sharingWhatsApp" @click.stop.prevent="shareLastSaleWhatsApp">{{ sharingWhatsApp ? 'Opening WhatsApp...' : 'Share WhatsApp' }}</button>
                     <button type="button" @click.stop.prevent="newBill()">New Sale</button>
                 </div>
@@ -993,8 +993,8 @@ onUnmounted(() => {
                             <small>{{ selectedCustomer?.customer_name || 'Walk-in Customer' }} | {{ selectedCustomer?.gstin || (invoicePartyType === 'B2B' ? 'GSTIN optional' : 'No GSTIN') }}</small>
                         </div>
                         <div v-if="!canChangeCounterScope" class="pos-counter-scope">
-                            <span>{{ selectedBranch?.name || 'Default Branch' }}</span>
-                            <strong>{{ selectedWarehouse?.name || 'Default Warehouse' }}</strong>
+                            <span>Branch / Warehouse</span>
+                            <strong>{{ selectedBranch?.name || 'Default Branch' }} / {{ selectedWarehouse?.name || 'Default Warehouse' }}</strong>
                         </div>
                         <label v-if="canChangeCounterScope" class="bill-field">
                             <span>Branch</span>
@@ -1374,7 +1374,7 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
 .pos-counter-scope span { color: var(--bill-muted); font-size: 11px; font-weight: 850; }
 .pos-counter-scope strong { color: #142139; font-size: 13px; }
-.pos-customer-field { grid-column: span 2; }
+.pos-customer-field { min-width: 0; }
 .pos-customer-picker-row { display: flex; align-items: end; gap: 8px; }
 .pos-customer-picker-row :deep(.search-select) { flex: 1; min-width: 0; }
 .pos-add-customer { min-height: 38px; padding: 8px 10px; border: 1px solid #cfe0ff; border-radius: 8px; background: #edf4ff; color: #2457d6; font-size: 12px; font-weight: 800; white-space: nowrap; }
@@ -1734,6 +1734,11 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
 :deep(.bill-filter-grid > .bill-field) {
     grid-column: span 1;
+}
+
+/* The customer picker and mobile lookup need room: two columns each (this rule is more specific than the one above). */
+:deep(.bill-filter-grid > .bill-field.pos-customer-field) {
+    grid-column: span 2;
 }
 
 :deep(.bill-field > span) {

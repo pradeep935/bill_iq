@@ -192,7 +192,7 @@ const save = async (status) => {
             <p v-if="posted" class="ei-note">
                 {{ sale.status === 'reversed' ? 'This invoice was reversed. Save Changes posts it again.' : 'This invoice is posted. Save Changes corrects stock and accounts.' }}
                 The invoice number stays the same.
-                <template v-if="settled"> Rs. {{ money(settled) }} is already received by receipt voucher and stays on this invoice.</template>
+                <template v-if="settled"> ₹{{ money(settled) }} is already received by receipt voucher and stays on this invoice.</template>
             </p>
 
             <div class="ei-grid">
@@ -210,7 +210,7 @@ const save = async (status) => {
                     <button type="button" class="secondary" @click="cameraOpen = true">Scan with camera</button>
                 </div>
                 <div v-if="results.length" class="ei-results">
-                    <button v-for="p in results" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · Rs. {{ money(p.selling_rate) }}</small></button>
+                    <button v-for="p in results" :key="`${p.id}-${p.product_variant_id || 0}`" type="button" @click="addProduct(p)">{{ p.name }} <small>Stock {{ p.available_stock ?? '-' }} · ₹{{ money(p.selling_rate) }}</small></button>
                 </div>
             </div>
             <CameraScanner v-if="cameraOpen" :on-code="scan" @close="cameraOpen = false" />
@@ -232,7 +232,7 @@ const save = async (status) => {
                             <td><input v-model="item.free_quantity" type="number" min="0" step="any" aria-label="Free quantity" /></td>
                             <td><input v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" @input="item.rate_auto = false" /></td>
                             <td class="discount">
-                                <select v-model="item.discount_type" aria-label="Discount type"><option value="">None</option><option value="amount">Rs.</option><option value="percentage">%</option></select>
+                                <select v-model="item.discount_type" aria-label="Discount type"><option value="">None</option><option value="amount">₹</option><option value="percentage">%</option></select>
                                 <input v-if="item.discount_type" v-model="item.discount_value" type="number" min="0" step="any" aria-label="Discount value" />
                             </td>
                             <td><input v-model="item.gst_rate" type="number" min="0" max="100" step="any" aria-label="GST rate" /></td>
@@ -266,14 +266,14 @@ const save = async (status) => {
                     <dt>Taxable</dt><dd>{{ money(totals.taxable) }}</dd>
                     <dt>Tax</dt><dd>{{ money(totals.tax) }}</dd>
                     <dt>Round off</dt><dd>{{ money(totals.roundOff) }}</dd>
-                    <dt class="grand">Total</dt><dd class="grand">Rs. {{ money(totals.grand) }}</dd>
+                    <dt class="grand">Total</dt><dd class="grand">₹{{ money(totals.grand) }}</dd>
                     <template v-if="settled"><dt>By receipt voucher</dt><dd>{{ money(settled) }}</dd></template>
                     <dt>Received on bill</dt><dd>{{ money(totals.paid) }}</dd>
                     <dt>Balance</dt><dd>{{ money(totals.balance) }}</dd>
                 </dl>
             </div>
 
-            <p v-if="posted && Math.abs(totals.grand - number(sale.grand_total)) >= 0.01" class="ei-warn" role="status">Total will change from Rs. {{ money(sale.grand_total) }} to Rs. {{ money(totals.grand) }}. Check it before saving.</p>
+            <p v-if="posted && Math.abs(totals.grand - number(sale.grand_total)) >= 0.01" class="ei-warn" role="status">Total will change from ₹{{ money(sale.grand_total) }} to ₹{{ money(totals.grand) }}. Check it before saving.</p>
 
             <p v-if="error" class="ei-error" role="alert">{{ error }}</p>
             <div class="ei-foot">

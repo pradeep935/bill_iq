@@ -189,7 +189,7 @@ onMounted(async () => {
                 <article><span>Out of Stock</span><strong>{{ summary.out_of_stock || 0 }}</strong></article>
                 <article><span>Low Stock</span><strong>{{ summary.low_stock || 0 }}</strong></article>
                 <article><span>Suggested Purchase Qty</span><strong>{{ qty(summary.suggested_purchase_qty) }}</strong></article>
-                <article><span>Estimated Purchase Value</span><strong>Rs. {{ money(summary.estimated_purchase_value) }}</strong></article>
+                <article><span>Estimated Purchase Value</span><strong>₹{{ money(summary.estimated_purchase_value) }}</strong></article>
                 <article class="warning"><span>Missing Reorder Settings</span><strong>{{ summary.missing_reorder_settings || 0 }}</strong><button @click="reviewProducts">Review Products</button></article>
             </section>
 
@@ -228,7 +228,7 @@ onMounted(async () => {
                                 <td data-label="Final Order Qty"><input v-model.number="row.order_quantity" type="number" min="0.001" step="0.001" /></td>
                                 <td data-label="Supplier"><select v-model="row.supplier_id"><option value="">Select Supplier</option><option v-for="supplier in refs.suppliers" :key="supplier.id" :value="supplier.id">{{ supplierName(supplier) }}</option></select></td>
                                 <td data-label="Purchase Rate"><input v-model.number="row.purchase_rate" type="number" min="0" step="0.01" /></td>
-                                <td data-label="Est. Value">Rs. {{ money(Number(row.order_quantity || 0) * Number(row.purchase_rate || 0)) }}</td>
+                                <td data-label="Est. Value">₹{{ money(Number(row.order_quantity || 0) * Number(row.purchase_rate || 0)) }}</td>
                                 <td data-label="Status"><span class="badge" :class="row.status_key">{{ row.status }}</span></td>
                                 <td data-label="Action" class="action-cell"><div class="row-menu"><RowActionMenu :open="openActionMenuId === rowKey(row)" :show-view="false" more-label="Actions" more-title="Reorder actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="selectSingleRow(row); createRequisition(); closeActionMenu()">Create Requisition</button><button type="button" @click="selectSingleRow(row); openPoPreview(); closeActionMenu()">Create PO</button><button type="button" @click="viewProduct(row); closeActionMenu()">View Product</button><button type="button" @click="detailRow = row; closeActionMenu()">Stock History</button><button type="button" @click="detailRow = row; closeActionMenu()">Purchase History</button></RowActionMenu></div></td>
                             </tr>
@@ -244,7 +244,7 @@ onMounted(async () => {
             <aside v-if="detailRow" class="drawer-backdrop" @click.self="detailRow = null">
                 <section class="drawer">
                     <div class="drawer-head"><div><span>Recommendation Details</span><h3>{{ detailRow.product_name }}</h3></div><button @click="detailRow = null">Close</button></div>
-                    <div class="detail-grid"><article><h4>Current Stock</h4><p>Saleable: {{ qty(detailRow.current_stock) }} {{ detailRow.unit }}</p><p>Reserved: {{ qty(detailRow.reserved_stock) }} {{ detailRow.unit }}</p><p>Available: {{ qty(detailRow.available_stock) }} {{ detailRow.unit }}</p><p>Pending Orders: {{ qty(detailRow.pending_order_qty) }} {{ detailRow.unit }}</p><p>Projected: {{ qty(detailRow.projected_stock) }} {{ detailRow.unit }}</p></article><article><h4>Stock Settings</h4><p>Reorder Level: {{ qty(detailRow.reorder_level) }}</p><p>Minimum: {{ qty(detailRow.minimum_stock) }}</p><p>Target: {{ qty(detailRow.target_stock) }}</p></article><article><h4>Purchase Information</h4><p>Last Purchase Rate: Rs. {{ money(detailRow.purchase_rate) }}</p><p>Last Supplier: {{ detailRow.preferred_supplier }}</p><p>Last Purchase: {{ formatDate(detailRow.last_purchase_date) }}</p></article></div>
+                    <div class="detail-grid"><article><h4>Current Stock</h4><p>Saleable: {{ qty(detailRow.current_stock) }} {{ detailRow.unit }}</p><p>Reserved: {{ qty(detailRow.reserved_stock) }} {{ detailRow.unit }}</p><p>Available: {{ qty(detailRow.available_stock) }} {{ detailRow.unit }}</p><p>Pending Orders: {{ qty(detailRow.pending_order_qty) }} {{ detailRow.unit }}</p><p>Projected: {{ qty(detailRow.projected_stock) }} {{ detailRow.unit }}</p></article><article><h4>Stock Settings</h4><p>Reorder Level: {{ qty(detailRow.reorder_level) }}</p><p>Minimum: {{ qty(detailRow.minimum_stock) }}</p><p>Target: {{ qty(detailRow.target_stock) }}</p></article><article><h4>Purchase Information</h4><p>Last Purchase Rate: ₹{{ money(detailRow.purchase_rate) }}</p><p>Last Supplier: {{ detailRow.preferred_supplier }}</p><p>Last Purchase: {{ formatDate(detailRow.last_purchase_date) }}</p></article></div>
                 </section>
             </aside>
 
@@ -254,7 +254,7 @@ onMounted(async () => {
                     <label class="expected">Expected Delivery Date<input v-model="expectedDeliveryDate" type="date" /></label>
                     <div v-for="group in previewGroups" :key="group.supplier_id || group.supplier_name" class="preview-group">
                         <h4>{{ group.supplier_name }}</h4><p>Warehouse: {{ group.warehouse }}</p>
-                        <table><thead><tr><th>Product</th><th>Suggested</th><th>Order Qty</th><th>Purchase Rate</th><th>Amount</th></tr></thead><tbody><tr v-for="row in group.rows" :key="rowKey(row)"><td>{{ row.product_name }}</td><td>{{ qty(row.suggested_quantity) }}</td><td><input v-model.number="row.order_quantity" type="number" min="0.001" step="0.001" /></td><td><input v-model.number="row.purchase_rate" type="number" min="0" step="0.01" /></td><td>Rs. {{ money(Number(row.order_quantity || 0) * Number(row.purchase_rate || 0)) }}</td></tr></tbody></table>
+                        <table><thead><tr><th>Product</th><th>Suggested</th><th>Order Qty</th><th>Purchase Rate</th><th>Amount</th></tr></thead><tbody><tr v-for="row in group.rows" :key="rowKey(row)"><td>{{ row.product_name }}</td><td>{{ qty(row.suggested_quantity) }}</td><td><input v-model.number="row.order_quantity" type="number" min="0.001" step="0.001" /></td><td><input v-model.number="row.purchase_rate" type="number" min="0" step="0.01" /></td><td>₹{{ money(Number(row.order_quantity || 0) * Number(row.purchase_rate || 0)) }}</td></tr></tbody></table>
                     </div>
                     <div class="modal-actions"><button @click="previewOpen = false">Cancel</button><button :disabled="saving" @click="createPurchaseOrders('draft')">Save Draft PO</button><button class="primary" :disabled="saving" @click="createPurchaseOrders('confirmed')">Create PO</button></div>
                 </section>

@@ -190,7 +190,7 @@ class BusinessOnboardingService
     private function categoryStep(int $businessId, array $routes): array
     {
         $count = $this->activeCount('product_categories', $businessId, true);
-        return $this->step('categories', 8, 'Categories', 'Group products for easier billing and reporting.', 'masters', true, $count ? 'completed' : 'pending', $count ? $this->plural($count, 'category') . ' configured.' : 'No active product categories found.', $count, $count ? 'Manage Categories' : 'Add Category', $routes['masters']['url'] . '?tab=categories');
+        return $this->step('categories', 8, 'Categories', 'Group products for easier billing and reporting.', 'masters', false, $count ? 'completed' : 'optional', $count ? $this->plural($count, 'category') . ' configured.' : 'Optional: a product can be saved without a category. Add categories to group items in reports.', $count, $count ? 'Manage Categories' : 'Add Category', $routes['masters']['url'] . '?tab=categories');
     }
 
     private function brandStep(int $businessId, array $routes): array

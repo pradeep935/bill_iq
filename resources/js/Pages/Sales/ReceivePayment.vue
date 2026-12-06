@@ -45,13 +45,13 @@ const save = async () => {
     error.value = '';
     const amount = Math.round(Number(form.amount || 0) * 100) / 100;
     if (amount <= 0) { error.value = 'Enter the amount received.'; return; }
-    if (amount > due) { error.value = `Only Rs. ${money(due)} is pending on this bill.`; return; }
+    if (amount > due) { error.value = `Only ₹${money(due)} is pending on this bill.`; return; }
     if (!form.cash_bank_account_id) { error.value = 'Choose where the money went.'; return; }
     saving.value = true;
     try {
         const response = await axios.post(`/app/sales/invoices/${props.sale.id}/receive-payment`, { ...form, amount });
         const number = response.data.receipt?.voucher_number || '';
-        emit('saved', `Rs. ${money(amount)} received for ${props.sale.invoice_number}${number ? ` (receipt ${number})` : ''}.`);
+        emit('saved', `₹${money(amount)} received for ${props.sale.invoice_number}${number ? ` (receipt ${number})` : ''}.`);
     } catch (e) {
         error.value = Object.values(e.response?.data?.errors || {})[0]?.[0] || e.response?.data?.message || 'Could not save the payment. Please try again.';
     } finally {
@@ -67,9 +67,9 @@ const save = async () => {
                 <div><span>RECEIVE PAYMENT</span><h2>{{ sale.invoice_number }}</h2><p>{{ sale.customer }}</p></div>
                 <button type="button" @click="emit('close')">Close</button>
             </div>
-            <div class="rp-due"><span>Pending on this bill</span><strong>Rs. {{ money(due) }}</strong></div>
+            <div class="rp-due"><span>Pending on this bill</span><strong>₹{{ money(due) }}</strong></div>
             <label>Amount received<input v-model="form.amount" type="number" min="0.01" step="0.01" :max="due" inputmode="decimal" autofocus /></label>
-            <small v-if="left > 0.004" class="rp-left">Rs. {{ money(left) }} will stay pending (part payment).</small>
+            <small v-if="left > 0.004" class="rp-left">₹{{ money(left) }} will stay pending (part payment).</small>
             <div class="rp-modes" role="radiogroup" aria-label="Paid by">
                 <button v-for="[value, label] in modes" :key="value" type="button" role="radio" :aria-checked="form.receipt_mode === value" :class="{ active: form.receipt_mode === value }" @click="form.receipt_mode = value">{{ label }}</button>
             </div>

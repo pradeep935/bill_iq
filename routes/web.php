@@ -172,6 +172,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/stages', [CrmController::class, 'stages'])->name('stages.index');
         });
 
+        Route::get('/platform', [\App\Http\Controllers\PlatformController::class, 'index'])->name('platform');
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/workspace', [AdminController::class, 'workspace'])->name('workspace');
             Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding');

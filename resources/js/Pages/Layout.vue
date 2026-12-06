@@ -235,6 +235,7 @@ const sections = [
     icon: 'layout-dashboard',
     items: [
       { label: 'Business Dashboard', page: 'dashboard', href: routeUrl('business.dashboard', '/business-dashboard'), icon: 'layout-dashboard' },
+      { label: 'Platform (All Companies)', page: 'platform', href: routeUrl('app.platform', '/app/platform'), icon: 'building-2', superAdminOnly: true },
       { label: 'Admin Workspace', page: 'admin-workspace', href: routeUrl('app.admin.workspace', '/app/admin/workspace'), icon: 'shield-check' },
       { label: 'Staff Workspace', page: 'staff-workspace', href: routeUrl('app.staff.workspace', '/app/staff/workspace'), icon: 'users' },
       { label: 'Onboarding', page: 'onboarding', href: routeUrl('app.onboarding', '/app/onboarding'), icon: 'clipboard-check' },

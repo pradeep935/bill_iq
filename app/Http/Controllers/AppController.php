@@ -303,7 +303,7 @@ class AppController extends Controller
 
         switch (self::roleId()) {
             case 1:
-                return '/app/admin/workspace';
+                return '/app/platform';
             case 3:
                 return '/app/staff/workspace';
             default:

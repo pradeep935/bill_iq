@@ -19,11 +19,12 @@
 
         <div class="pr-wrap">
           <table class="bq-table bq-labeled">
-            <thead><tr><th>Customer</th><th>Mobile</th><th class="num">Unpaid bills</th><th class="num">Total due</th><th class="num">Overdue</th><th class="num">Days late</th><th></th></tr></thead>
+            <thead><tr><th>Customer</th><th>Mobile</th><th>Email</th><th class="num">Unpaid bills</th><th class="num">Total due</th><th class="num">Overdue</th><th class="num">Days late</th><th></th></tr></thead>
             <tbody>
               <tr v-for="r in filtered" :key="r.customer_id">
                 <td data-label="Customer" class="bq-name"><strong>{{ r.name }}</strong></td>
                 <td data-label="Mobile">{{ r.mobile || '—' }}</td>
+                <td data-label="Email">{{ r.email || '—' }}</td>
                 <td data-label="Unpaid bills" class="num">{{ r.invoices }}</td>
                 <td data-label="Total due" class="num">{{ money(r.total_due) }}</td>
                 <td data-label="Overdue" class="num" :class="{ red: r.overdue_due > 0 }">{{ money(r.overdue_due) }}</td>
@@ -33,10 +34,13 @@
                     <button type="button" class="bq-quick wa" :disabled="!r.has_whatsapp || sending === r.customer_id" :title="r.has_whatsapp ? 'Send WhatsApp reminder' : 'No valid mobile number'" @click="remind(r)">
                       {{ sending === r.customer_id ? '…' : (r.has_whatsapp ? 'WhatsApp reminder' : 'No mobile number') }}
                     </button>
+                    <button type="button" class="bq-quick" :disabled="!r.email || emailing === r.customer_id" :title="r.email ? 'Send reminder by email' : 'No email saved for this customer. Add it in Customers.'" @click="remindByEmail(r)">
+                      {{ emailing === r.customer_id ? 'Sending…' : (r.email ? 'Email reminder' : 'No email') }}
+                    </button>
                   </div>
                 </td>
               </tr>
-              <tr v-if="!filtered.length"><td colspan="7" class="empty"><AppLoadingState v-if="loading" /><template v-else>{{ rows.length ? 'No customer matches.' : 'No pending payments. 🎉' }}</template></td></tr>
+              <tr v-if="!filtered.length"><td colspan="8" class="empty"><AppLoadingState v-if="loading" /><template v-else>{{ rows.length ? 'No customer matches.' : 'No pending payments. 🎉' }}</template></td></tr>
             </tbody>
           </table>
         </div>
@@ -75,6 +79,18 @@ async function load() {
     const { data } = await axios.get('/app/sales/payment-reminders/data');
     rows.value = data.rows; totals.value = data.totals;
   } catch (e) { notice.value = 'Could not load pending payments.'; } finally { loading.value = false; }
+}
+
+const emailing = ref(null);
+async function remindByEmail(r) {
+  if (!window.confirm(`Email a payment reminder to ${r.name} (${r.email})?`)) return;
+  emailing.value = r.customer_id; notice.value = '';
+  try {
+    const { data } = await axios.post(`/app/sales/payment-reminders/${r.customer_id}/email`);
+    notice.value = data.message;
+  } catch (e) {
+    notice.value = e.response?.data?.errors?.email?.[0] || e.response?.data?.message || 'Could not send the email.';
+  } finally { emailing.value = null; }
 }
 
 async function remind(r) {

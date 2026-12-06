@@ -58,6 +58,7 @@ class PaymentReminderController extends Controller
                 'customer_id' => (int) $customerId,
                 'name' => $c->customer_name ?? $c->name ?? 'Customer #' . $customerId,
                 'mobile' => $number,
+                'email' => $c?->email ?: null,
                 'has_whatsapp' => $mobiles->isValidIndianMobile($number),
                 'invoices' => $list->count(),
                 'total_due' => round((float) $list->sum('balance_amount'), 2),
@@ -87,12 +88,7 @@ class PaymentReminderController extends Controller
         $invoices = $this->dueInvoices($businessId, $c->id);
         abort_if($invoices->isEmpty(), 422, 'This customer has no pending balance.');
 
-        $business = Company::query()->find($businessId)?->name ?: 'BillIQ';
-        $lines = $invoices->take(10)->map(fn ($i) => '- ' . $i->invoice_number . ' (' . \Carbon\Carbon::parse($i->invoice_date)->format('d M Y') . '): Rs. ' . number_format((float) $i->balance_amount, 2))->implode("\n");
-        $more = $invoices->count() > 10 ? "\n...and " . ($invoices->count() - 10) . ' more invoices' : '';
-        $name = $c->customer_name ?: $c->name ?: 'Customer';
-        $message = "Hi {$name},\n\nThis is a friendly reminder from {$business}. Your outstanding balance is Rs. "
-            . number_format((float) $invoices->sum('balance_amount'), 2) . ".\n\nPending invoices:\n{$lines}{$more}\n\nKindly arrange the payment at the earliest. Please ignore this message if already paid.\n\nThank you,\n{$business}";
+        $message = $this->message($businessId, $c, $invoices);
 
         $wa = $mobiles->waMeNumber($number);
         DocumentShareLog::query()->create([
@@ -101,5 +97,46 @@ class PaymentReminderController extends Controller
         ]);
 
         return response()->json(['url' => 'https://wa.me/' . $wa . '?text=' . rawurlencode($message), 'recipient' => $wa, 'message' => $message]);
+    }
+
+    private function message(int $businessId, Customer $c, $invoices): string
+    {
+        $business = Company::query()->find($businessId)?->name ?: 'BillIQ';
+        $lines = $invoices->take(10)->map(fn ($i) => '- ' . $i->invoice_number . ' (' . \Carbon\Carbon::parse($i->invoice_date)->format('d M Y') . '): Rs. ' . number_format((float) $i->balance_amount, 2))->implode("\n");
+        $more = $invoices->count() > 10 ? "\n...and " . ($invoices->count() - 10) . ' more invoices' : '';
+        $name = $c->customer_name ?: $c->name ?: 'Customer';
+
+        return "Hi {$name},\n\nThis is a friendly reminder from {$business}. Your outstanding balance is Rs. "
+            . number_format((float) $invoices->sum('balance_amount'), 2) . ".\n\nPending invoices:\n{$lines}{$more}\n\nKindly arrange the payment at the earliest. Please ignore this message if already paid.\n\nThank you,\n{$business}";
+    }
+
+    public function email(int $customer)
+    {
+        abort_unless(AppController::canOpen('payment-reminders'), 403);
+        $businessId = AppController::businessId();
+        $c = Customer::query()->where('business_id', $businessId)->findOrFail($customer);
+        $to = trim((string) $c->email);
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages(['email' => 'This customer has no valid email address. Add it in Customers.']);
+        }
+        $invoices = $this->dueInvoices($businessId, $c->id);
+        abort_if($invoices->isEmpty(), 422, 'This customer has no pending balance.');
+
+        $company = Company::query()->find($businessId);
+        $message = $this->message($businessId, $c, $invoices);
+        $log = DocumentShareLog::query()->create([
+            'business_id' => $businessId, 'customer_id' => $c->id, 'document_type' => 'payment_reminder', 'channel' => 'email',
+            'recipient' => $to, 'status' => 'initiated', 'sent_by' => Auth::id(), 'message' => $message, 'provider' => 'smtp',
+        ]);
+        try {
+            \Illuminate\Support\Facades\Mail::to($to)->send(new \App\Mail\PaymentReminderMail($company?->name ?: 'BillIQ', $message, $company?->email));
+        } catch (\Throwable $e) {
+            report($e);
+            $log->update(['status' => 'failed']);
+            throw ValidationException::withMessages(['email' => 'The email could not be sent. Please try again in a moment.']);
+        }
+        $log->update(['status' => 'sent']);
+
+        return response()->json(['message' => 'Reminder emailed to ' . $to . '.', 'recipient' => $to]);
     }
 }

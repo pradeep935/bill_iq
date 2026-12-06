@@ -188,6 +188,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/payment-reminders', [PaymentReminderController::class, 'index'])->name('payment-reminders');
             Route::get('/payment-reminders/data', [PaymentReminderController::class, 'data'])->name('payment-reminders.data');
             Route::post('/payment-reminders/{customer}/whatsapp', [PaymentReminderController::class, 'whatsapp'])->whereNumber('customer')->name('payment-reminders.whatsapp');
+            Route::post('/payment-reminders/{customer}/email', [PaymentReminderController::class, 'email'])->whereNumber('customer')->name('payment-reminders.email');
             Route::get('/pos', [PosController::class, 'index'])->name('pos');
             Route::get('/invoices', [SalesController::class, 'invoices'])->name('invoices');
             Route::get('/invoices/create', [SalesController::class, 'invoices'])->name('invoices.create');

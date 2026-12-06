@@ -169,10 +169,14 @@ class FinancialReportService
         $sections = $this->statementSections('profit_and_loss', $filters);
         $revenue = $this->sectionTotal($sections, ['Sales Revenue', 'Other Operating Revenue', 'Other Income']);
         $cost = $this->sectionTotal($sections, ['Cost of Goods Sold', 'Direct Expenses']);
+        // Books post purchases but not stock, so cost of goods sold = opening stock + purchases - closing stock.
+        $stock = $this->stockAdjustment($filters);
+        $purchases = $cost;
+        $cost = round($cost + $stock['opening'] - $stock['closing'], 2);
         $expenses = $this->sectionTotal($sections, ['Indirect Expenses', 'Finance Costs', 'Depreciation', 'Tax Expense']);
         $grossProfit = round($revenue - $cost, 2);
         $netProfit = round($grossProfit - $expenses, 2);
-        return ['sections' => $sections, 'trading' => ['opening_stock' => 0, 'net_purchases' => $cost, 'closing_stock' => $this->inventoryValue($filters), 'cogs_note' => 'Perpetual inventory accounting is assumed where posted COGS/inventory journals exist.'], 'gross_profit' => $grossProfit, 'net_profit' => $netProfit, 'gross_profit_percent' => $revenue != 0.0 ? round($grossProfit / $revenue * 100, 2) : null, 'net_profit_percent' => $revenue != 0.0 ? round($netProfit / $revenue * 100, 2) : null];
+        return ['sections' => $sections, 'trading' => ['opening_stock' => $stock['opening'], 'net_purchases' => $purchases, 'closing_stock' => $stock['closing'], 'cost_of_goods_sold' => $cost, 'cogs_note' => 'Cost of goods sold = opening stock + purchases - closing stock (stock valued from the stock ledger at cost).'], 'gross_profit' => $grossProfit, 'net_profit' => $netProfit, 'gross_profit_percent' => $revenue != 0.0 ? round($grossProfit / $revenue * 100, 2) : null, 'net_profit_percent' => $revenue != 0.0 ? round($netProfit / $revenue * 100, 2) : null];
     }
 
     public function getBalanceSheet(array $filters = []): array
@@ -184,6 +188,17 @@ class FinancialReportService
         $liabilities = $this->sectionTypeTotal($sections, ['Current Liabilities', 'Accounts Payable', 'Tax Liabilities', 'Loans and Borrowings', 'Other Liabilities']);
         $equity = $this->sectionTypeTotal($sections, ['Capital', 'Reserves and Surplus', 'Retained Earnings']);
         $currentProfit = $this->getProfitAndLoss($filters)['net_profit'];
+        // Stock that is in the stock ledger but not posted to the Inventory account is shown as an asset;
+        // the opening stock value brought in is the owner's capital.
+        $stock = $this->stockAdjustment($filters);
+        if ($stock['closing'] != 0.0) {
+            $sections[] = ['section' => 'Inventory', 'accounts' => [['account_id' => null, 'account_code' => '', 'account_name' => 'Closing Stock (from stock ledger)', 'amount' => $stock['closing']]], 'total' => $stock['closing']];
+            $assets = round($assets + $stock['closing'], 2);
+        }
+        if ($stock['opening'] != 0.0) {
+            $sections[] = ['section' => 'Capital', 'accounts' => [['account_id' => null, 'account_code' => '', 'account_name' => 'Opening Stock Capital', 'amount' => $stock['opening']]], 'total' => $stock['opening']];
+            $equity = round($equity + $stock['opening'], 2);
+        }
         $rightSide = round($liabilities + $equity + $currentProfit, 2);
         return ['sections' => $sections, 'assets_total' => round($assets, 2), 'liabilities_total' => round($liabilities, 2), 'equity_total' => round($equity, 2), 'current_period_profit' => $currentProfit, 'liabilities_equity_total' => $rightSide, 'is_balanced' => round($assets, 2) === $rightSide, 'difference' => round($assets - $rightSide, 2)];
     }
@@ -480,6 +495,40 @@ class FinancialReportService
     {
         $f = $opening ? array_merge($filters, ['date_to' => $filters['date_from'] ?? null]) : $filters;
         return round($this->accountTypeBalance('cash', $f) + $this->accountTypeBalance('bank', $f), 2);
+    }
+
+    /**
+     * Stock that the stock ledger holds but the books do not: opening and closing value for the period.
+     * Opening-stock entries always count as opening (they are capital, not a purchase).
+     */
+    private function stockAdjustment(array $filters): array
+    {
+        $bid = AppController::businessId();
+        $to = $filters['date_to'] ?? now()->toDateString();
+        $from = $filters['date_from'] ?? null;
+        $base = fn () => DB::table('stock_ledgers')->where('business_id', $bid)
+            ->when(!empty($filters['branch_id']), fn ($q) => $q->where('branch_id', $filters['branch_id']));
+        $value = fn ($q) => (float) $q->selectRaw('COALESCE(SUM((quantity_in - quantity_out) * unit_cost), 0) as v')->value('v');
+
+        $openingRows = $value($base()->where('transaction_type', 'opening_stock')->whereDate('transaction_date', '<=', $to));
+        $opening = $openingRows;
+        if ($from) {
+            $before = date('Y-m-d', strtotime($from . ' -1 day'));
+            $opening = $value($base()->where('transaction_type', '!=', 'opening_stock')->whereDate('transaction_date', '<=', $before)) + $openingRows;
+        }
+        $closing = $value($base()->whereDate('transaction_date', '<=', $to));
+
+        // Anything already posted to an Inventory-type ledger is not counted twice.
+        $posted = (float) DB::table('journal_entries')
+            ->join('journal_vouchers', 'journal_vouchers.id', '=', 'journal_entries.journal_voucher_id')
+            ->join('accounts', 'accounts.id', '=', 'journal_entries.account_id')
+            ->where('journal_entries.business_id', $bid)->where('accounts.account_type', 'inventory')
+            ->whereIn('journal_vouchers.status', $this->statuses($filters))
+            ->whereDate('journal_vouchers.voucher_date', '<=', $to)
+            ->selectRaw('COALESCE(SUM(journal_entries.debit_amount - journal_entries.credit_amount), 0) as v')->value('v');
+
+        $closing = max(0.0, $closing - $posted);
+        return ['opening' => round(max(0.0, $opening), 2), 'closing' => round($closing, 2)];
     }
 
     private function inventoryValue(array $filters): float

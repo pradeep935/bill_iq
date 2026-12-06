@@ -108,6 +108,46 @@ class LedgerBalanceTest extends TestCase
         $this->assertSame(500.0, $dashboard->invoke(app(BusinessDashboardService::class), $businessId, ['cash']), 'Drafts are not cash in hand.');
     }
 
+    public function test_gross_profit_uses_opening_and_closing_stock_and_the_balance_sheet_still_balances(): void
+    {
+        [$businessId, $user, $product, $branch, $warehouse] = $this->fixture();
+        $this->loginBusiness($user, $businessId);
+        $account = function (string $code, string $type, string $statement, string $section, string $normal) use ($businessId) {
+            $group = AccountGroup::create(['business_id' => $businessId, 'group_code' => $code, 'group_name' => $code, 'group_type' => $type, 'nature' => $normal, 'financial_statement_type' => $statement, 'financial_statement_section' => $section, 'normal_balance' => $normal, 'status' => 'active']);
+
+            return Account::create(['business_id' => $businessId, 'account_group_id' => $group->id, 'account_code' => $code, 'account_name' => $code, 'name' => $code, 'account_type' => $type, 'financial_statement_section' => $section, 'status' => 'active'])->id;
+        };
+        $cash = $account('CASH', 'cash', 'balance_sheet', 'Cash and Cash Equivalents', 'debit');
+        $sales = $account('SALES', 'income', 'profit_and_loss', 'Sales Revenue', 'credit');
+        $purchase = $account('PURCHASE', 'expense', 'profit_and_loss', 'Cost of Goods Sold', 'debit');
+        $capital = $account('CAP', 'equity', 'balance_sheet', 'Capital', 'credit');
+        $posting = app(AccountingPostingService::class);
+        $day = now()->toDateString();
+        $voucher = fn (int $debit, int $credit, float $amount) => $posting->createJournalVoucher([
+            'business_id' => $businessId, 'voucher_type' => 'journal', 'voucher_date' => $day, 'status' => 'approved',
+            'entries' => [['account_id' => $debit, 'debit_amount' => $amount, 'credit_amount' => 0], ['account_id' => $credit, 'debit_amount' => 0, 'credit_amount' => $amount]],
+        ]);
+        $voucher($cash, $capital, 2000);
+        $voucher($purchase, $cash, 600);  // bought goods worth 600
+        $voucher($cash, $sales, 500);     // sold for 500
+        $row = fn (string $type, float $in, float $out, float $cost) => DB::table('stock_ledgers')->insert([
+            'business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $product->id, 'transaction_type' => $type,
+            'quantity_in' => $in, 'quantity_out' => $out, 'unit_cost' => $cost, 'stock_value' => 0, 'transaction_date' => $day . ' 10:00:00', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $row('opening_stock', 100, 0, 10);  // opening 1000
+        $row('purchase', 60, 0, 10);        // purchase 600
+        $row('sale', 0, 50, 10);            // cost of what was sold 500 -> closing 1100
+
+        $reports = app(FinancialReportService::class);
+        $pl = $reports->getProfitAndLoss();
+        // cost = 1000 opening + 600 purchases - 1100 closing = 500
+        $this->assertSame(1000.0, (float) $pl['trading']['opening_stock']);
+        $this->assertSame(1100.0, (float) $pl['trading']['closing_stock']);
+        $this->assertSame(0.0, (float) $pl['gross_profit']);
+        $sheet = $reports->getBalanceSheet();
+        $this->assertTrue($sheet['is_balanced'], 'Assets and capital plus profit must match: ' . $sheet['difference']);
+    }
+
     protected function fixture(): array
     {
         $businessId = DB::table('companies')->insertGetId(['name' => 'Bill IQ Test', 'created_at' => now(), 'updated_at' => now()]);

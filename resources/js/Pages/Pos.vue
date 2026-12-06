@@ -2162,5 +2162,25 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     .pos-footer-group .pos-action:last-child:nth-child(odd) {
         grid-column: 1 / -1;
     }
+
+    /* Phone footer: Complete Sale on top, full width; Preview, Draft and Hold small in one row below it. */
+    .pos-footer-actions {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pos-footer-actions .pos-footer-group:last-child { display: contents; }
+    .pos-footer-actions .pos-footer-group .pos-action:not(.complete) { grid-column: auto; }
+    .pos-footer-actions .pos-action.complete { order: -1; grid-column: 1 / -1; min-height: 50px; font-size: 15px; }
+    .pos-footer-actions .pos-action:not(.complete) { min-height: 38px; padding: 6px 4px; font-size: 12px; }
+
+    /* Branch, warehouse, date and status sit two to a row, so the product search comes up on the first screen. */
+    :deep(.bill-filter-grid) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    :deep(.bill-filter-grid > .bill-field:nth-last-child(1):nth-child(odd)) { grid-column: 1 / -1; }
+    .pos-customer-field,
+    .pos-counter-scope { grid-column: 1 / -1; }
 }
 </style>

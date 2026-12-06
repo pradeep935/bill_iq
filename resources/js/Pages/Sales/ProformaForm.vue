@@ -419,5 +419,8 @@ small{color:#758197;font-size:11px;font-weight:500}
 .pf-error{margin:12px 0 0;padding:10px 12px;color:#96333a;background:#fff3f4;border:1px solid #ffd4d8;border-radius:8px;font-size:13px}
 .pf-foot{position:sticky;bottom:-18px;display:flex;justify-content:flex-end;gap:10px;margin:14px -18px -18px;padding:12px 18px;background:#fff;border-top:1px solid #edf1f5}
 .pf-foot button{min-width:130px;min-height:42px}
-@media(max-width:700px){.pf-bottom{grid-template-columns:minmax(0,1fr)}.pf-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.pf-bottom{grid-template-columns:minmax(0,1fr)}.pf-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pf-panel{padding:12px}.pf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pf-product-search-row{flex-wrap:wrap}.pf-product-search-row input{flex:1 1 100%}.pf-product-search-row button{flex:1 1 100%}
+.pf-foot{margin:14px -12px -12px;padding:10px 12px;gap:8px}.pf-foot button{flex:1 1 0;min-width:0;padding:6px 4px}}
 </style>

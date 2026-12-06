@@ -1900,3 +1900,6 @@ body:has(.bill-app) .voucher-detail-panel > header.voucher-detail-header.voucher
 body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-header):not(.product-drawer-header):not(.x) {
     display: flex !important;
 }
+
+/* Phone: the floating assistant button must never cover the last row of a page. */
+@media (max-width: 760px) { body .bill-app .bill-main { padding-bottom: 84px; } }

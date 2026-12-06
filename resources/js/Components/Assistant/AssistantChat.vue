@@ -162,6 +162,7 @@ async function ask(raw) {
 .aic.raised .aic-fab { bottom: 104px; }
 .aic.raised .aic-panel { bottom: 104px; max-height: calc(100vh - 128px); }
 
+@media (max-width: 760px) { .aic.raised .aic-fab { bottom: 118px; right: 12px; } .aic-fab { right: 12px; bottom: 14px; } }
 @media (max-width: 520px) {
   .aic-panel { right: 8px; bottom: 8px; height: calc(100vh - 16px); max-height: none; }
   .aic-fab-text { display: none; }

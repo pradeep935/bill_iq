@@ -174,6 +174,11 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/platform', [\App\Http\Controllers\PlatformController::class, 'index'])->name('platform');
         Route::get('/platform/plans', [\App\Http\Controllers\PlatformController::class, 'plans'])->name('platform.plans.index');
+        Route::get('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'index'])->name('platform.notices.index');
+        Route::post('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'save'])->name('platform.notices.store');
+        Route::put('/platform/notices/{id}', [\App\Http\Controllers\PlatformNoticeController::class, 'save'])->whereNumber('id')->name('platform.notices.update');
+        Route::delete('/platform/notices/{id}', [\App\Http\Controllers\PlatformNoticeController::class, 'destroy'])->whereNumber('id')->name('platform.notices.destroy');
+        Route::get('/notices/active', [\App\Http\Controllers\PlatformNoticeController::class, 'active'])->name('notices.active');
         Route::post('/platform/plans', [\App\Http\Controllers\PlatformController::class, 'savePlan'])->name('platform.plans.store');
         Route::put('/platform/plans/{id}', [\App\Http\Controllers\PlatformController::class, 'savePlan'])->whereNumber('id')->name('platform.plans.update');
         Route::post('/platform/companies', [\App\Http\Controllers\PlatformController::class, 'store'])->name('platform.store');

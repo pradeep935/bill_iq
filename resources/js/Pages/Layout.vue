@@ -134,6 +134,7 @@
         </a>
       </header>
       <PageHelp ref="pageHelpRef" :key="page + title" :page="page" :title="title" />
+      <GovtNotices v-if="roleId !== 1 && activeSection.key === 'accounting'" />
       <slot />
     </main>
     <!-- Phone only (see app.css): the main places one thumb away, like an app. -->
@@ -156,6 +157,7 @@ import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import AssistantChat from '../Components/Assistant/AssistantChat.vue';
 import PageHelp from '../Components/Help/PageHelp.vue';
+import GovtNotices from '../Components/Common/GovtNotices.vue';
 
 const props = defineProps({
   page: { type: String, required: true },
@@ -207,6 +209,7 @@ const platformTabs = [
   { page: 'platform', label: 'Companies', icon: 'building-2', href: '/app/platform' },
   { page: 'platform-crm', label: 'CRM', icon: 'users', href: '/app/platform?view=crm' },
   { page: 'platform-plans', label: 'Plans', icon: 'cloud-cog', href: '/app/platform/plans' },
+  { page: 'platform-notices', label: 'Notices', icon: 'bell', href: '/app/platform/notices' },
 ];
 const tabs = computed(() => roleId.value === 1 ? platformTabs : [
   !departmentPages.value && { page: 'dashboard', label: 'Home', icon: 'layout-dashboard', href: routeUrl('business.dashboard', '/business-dashboard') },
@@ -418,6 +421,7 @@ const platformSections = [
       { group: 'Platform', label: 'Companies & Users', page: 'platform', href: '/app/platform', icon: 'building-2' },
       { group: 'Platform', label: 'CRM & Follow-ups', page: 'platform-crm', href: '/app/platform?view=crm', icon: 'users' },
       { group: 'Platform', label: 'Plans & Subscriptions', page: 'platform-plans', href: '/app/platform/plans', icon: 'cloud-cog' },
+      { group: 'Platform', label: 'Government Notices', page: 'platform-notices', href: '/app/platform/notices', icon: 'bell' },
     ],
   },
 ];

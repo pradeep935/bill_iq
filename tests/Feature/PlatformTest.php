@@ -67,4 +67,27 @@ class PlatformTest extends TestCase
 
         $this->actingAs($owner)->post('/app/platform/companies', ['name' => 'Hack'])->assertForbidden();
     }
+
+    public function test_super_admin_posts_notices_businesses_see_them(): void
+    {
+        $cid = DB::table('companies')->insertGetId(['name' => 'Base Co', 'created_at' => now(), 'updated_at' => now()]);
+        $super = User::factory()->create(['tenant_id' => null, 'role_id' => 1, 'is_active' => 1, 'status' => 'active']);
+        $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
+        DB::table('company_user_access')->insert(['company_id' => $cid, 'user_id' => $owner->id, 'access_role' => 'owner', 'is_default' => 1, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($super)->get('/app/platform/notices')->assertOk()->assertSee('Government Notices');
+        $this->actingAs($owner)->get('/app/platform/notices')->assertForbidden();
+        $this->actingAs($owner)->post('/app/platform/notices', ['title' => 'x', 'category' => 'gst', 'is_active' => true])->assertForbidden();
+
+        $this->actingAs($super)->post('/app/platform/notices', ['title' => 'GSTR-3B date extended', 'category' => 'gst', 'is_active' => true, 'link' => 'https://www.gst.gov.in'])->assertRedirect();
+        $this->actingAs($super)->post('/app/platform/notices', ['title' => 'Old one', 'category' => 'tax', 'is_active' => true, 'starts_on' => '2020-01-01', 'ends_on' => '2020-02-01'])->assertRedirect();
+        $this->actingAs($super)->post('/app/platform/notices', ['title' => 'Hidden one', 'category' => 'general', 'is_active' => false])->assertRedirect();
+
+        $this->actingAs($owner)->getJson('/app/notices/active')->assertOk()
+            ->assertJsonCount(1, 'notices')->assertJsonPath('notices.0.title', 'GSTR-3B date extended');
+
+        $id = DB::table('platform_notices')->where('title', 'GSTR-3B date extended')->value('id');
+        $this->actingAs($super)->delete("/app/platform/notices/{$id}")->assertRedirect();
+        $this->actingAs($owner)->getJson('/app/notices/active')->assertJsonCount(0, 'notices');
+    }
 }

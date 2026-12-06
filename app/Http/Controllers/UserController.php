@@ -99,7 +99,7 @@ class UserController extends Controller
         }
 
         return match ($roleId) {
-            1 => '/app/admin/workspace',
+            1 => '/app/platform',
             3 => '/app/staff/workspace',
             default => '/app',
         };

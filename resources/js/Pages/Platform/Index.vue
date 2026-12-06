@@ -1,7 +1,11 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip } from 'chart.js';
+import { Bar } from 'vue-chartjs';
 import Layout from '../Layout.vue';
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
 const props = defineProps({
   page: { type: String, default: 'platform' },
@@ -11,6 +15,7 @@ const props = defineProps({
   companies: { type: Array, default: () => [] },
   followups_ready: { type: Boolean, default: true },
   plan_names: { type: Array, default: () => [] },
+  chart: { type: Object, default: () => ({ labels: [], signups: [] }) },
 });
 const q = ref('');
 const filter = ref('all');
@@ -131,8 +136,51 @@ const mail = (c) => {
   window.location.href = `mailto:${to}?subject=${encodeURIComponent('BillIQ - how can we help?')}&body=${encodeURIComponent(message(c))}`;
   openFollow(c, 'email');
 };
-</script>
 
+const open = ref({});
+const toggleMore = (c) => { open.value = { ...open.value, [c.id]: !open.value[c.id] }; };
+const noPlan = computed(() => props.companies.filter((c) => c.days_left === null));
+const suspended = computed(() => props.companies.filter((c) => c.suspended));
+const kpis = computed(() => isCrm.value ? [
+  { tone: 'sale', icon: 'building', label: 'Total leads', value: props.companies.length, note: 'all website signups' },
+  { tone: 'buy', icon: 'spark', label: 'Not contacted', value: stageCount('new'), note: 'still at stage New' },
+  { tone: 'in', icon: 'bell', label: 'Follow-up due', value: due.value.length, note: 'today or overdue' },
+  { tone: 'in', icon: 'check', label: 'Converted', value: stageCount('converted'), note: 'became customers' },
+] : [
+  { tone: 'sale', icon: 'building', label: 'Companies', value: props.stats.companies, note: `${props.stats.new_companies_month || 0} new this month` },
+  { tone: 'in', icon: 'users', label: 'Total users', value: props.stats.users, note: `${props.stats.active_users || 0} active` },
+  { tone: 'buy', icon: 'clock', label: 'Plan expiring', value: expiring.value.length, note: 'within 30 days or expired' },
+  { tone: 'out', icon: 'ban', label: 'No plan', value: noPlan.value.length, note: `${suspended.value.length} suspended` },
+]);
+const pending = computed(() => [
+  { key: 'due', count: due.value.length, label: 'Follow-ups due', hint: 'Call or message these leads today', f: 'due' },
+  { key: 'exp', count: expiring.value.length, label: 'Plans expiring or expired', hint: 'Renew before they stop', f: 'expiring' },
+  { key: 'np', count: noPlan.value.length, label: 'Companies without a plan', hint: 'Give a trial or a plan', f: 'noplan' },
+  { key: 'new', count: stageCount('new'), label: 'Leads not contacted yet', hint: 'Start with a WhatsApp', f: 'new' },
+]);
+const quick = computed(() => [
+  { label: 'Add company', icon: 'building', run: () => openForm(null), main: true },
+  { label: 'Leads & follow-ups', icon: 'users', href: '/app/platform?view=crm' },
+  { label: 'Plans', icon: 'cloud', href: '/app/setup/saas' },
+  { label: 'Companies', icon: 'building', href: '/app/platform' },
+]);
+const recent = computed(() => [...props.companies].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 6));
+const barData = computed(() => ({ labels: props.chart.labels || [], datasets: [{ label: 'New companies', data: props.chart.signups || [], backgroundColor: '#2457d6', borderRadius: 4, maxBarThickness: 28 }] }));
+const hasChart = computed(() => (props.chart.signups || []).some((v) => Number(v) > 0));
+const barOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } };
+const paths = {
+  building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18"/><path d="M6 12H4a2 2 0 0 0-2 2v8h20v-8a2 2 0 0 0-2-2h-2"/><path d="M10 6h4M10 10h4M10 14h4"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+  spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
+  bell: '<path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+};
+const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[n] || paths.building}</svg>`;
+const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scrollIntoView({ behavior: 'smooth' }); };
+</script>
 <template>
   <Layout :page="page" :title="title">
     <template #topbar-title>
@@ -143,16 +191,27 @@ const mail = (c) => {
       </div>
     </template>
 
-    <section class="pf">
-      <div class="bq-cards">
-        <div v-for="t in tiles" :key="t[0]" class="bq-card"><span>{{ t[0] }}</span><strong>{{ t[1] ?? 0 }}</strong></div>
-      </div>
+    <div class="dash">
+      <section class="kpis" aria-label="Platform summary">
+        <div v-for="k in kpis" :key="k.label" :class="['kpi', k.tone]">
+          <span class="kpi-icon" v-html="icon(k.icon)"></span>
+          <span class="kpi-label">{{ k.label }}</span>
+          <strong>{{ k.value ?? 0 }}</strong>
+          <small>{{ k.note }}</small>
+        </div>
+      </section>
 
-      <div v-if="!isCrm && expiring.length" class="pf-alert">
-        <b>Plan expiring / expired:</b>
-        <button v-for="c in expiring.slice(0, 8)" :key="c.id" type="button" class="pf-pill" :class="{ bad: c.days_left < 0 }" @click="filter = 'expiring'">{{ c.name }} · {{ left(c) }}</button>
-      </div>
-      <p v-if="!followups_ready" class="pf-warn">Follow-up table is not created yet, so follow-ups cannot be saved. Run the SQL once.</p>
+      <p v-if="!followups_ready" class="warn">Follow-up table is not created yet, so follow-ups cannot be saved. Run the SQL once.</p>
+
+      <section class="panel">
+        <h2>What do you want to do?</h2>
+        <div class="actions-grid">
+          <template v-for="a in quick" :key="a.label">
+            <a v-if="a.href" :href="a.href" class="action"><span v-html="icon(a.icon)"></span>{{ a.label }}</a>
+            <button v-else type="button" :class="['action', { sale: a.main }]" @click="a.run"><span v-html="icon(a.icon)"></span>{{ a.label }}</button>
+          </template>
+        </div>
+      </section>
 
       <div v-if="formOpen" class="bq-entry open">
         <div class="bq-entry-head"><strong>{{ form.id ? 'Edit company' : (isCrm ? 'Add lead' : 'Add company') }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
@@ -161,7 +220,7 @@ const mail = (c) => {
           <label>GSTIN<input v-model="form.gstin"></label>
           <label>Phone<input v-model="form.phone"></label>
           <label>Email<input v-model="form.email" type="email"></label>
-          <div class="pf-form-actions"><button type="submit" class="primary-action">Save</button></div>
+          <div class="pf-form-actions"><button type="submit" class="save">Save</button></div>
         </form>
       </div>
 
@@ -176,7 +235,7 @@ const mail = (c) => {
           <label>Starts<input v-model="pl.starts_at" type="date" required @change="planCycle"></label>
           <label>Ends<input v-model="pl.ends_at" type="date" required></label>
           <label>Amount (Rs)<input v-model="pl.amount" type="number" min="0" step="0.01"></label>
-          <div class="pf-form-actions"><button type="submit" class="primary-action">Save plan</button></div>
+          <div class="pf-form-actions"><button type="submit" class="save">Save plan</button></div>
         </form>
       </div>
 
@@ -191,90 +250,177 @@ const mail = (c) => {
           </label>
           <label>Next follow-up date<input v-model="fu.next_follow_up_at" type="date"></label>
           <label class="wide">Note<textarea v-model="fu.note" rows="2" placeholder="What did they say?"></textarea></label>
-          <div class="pf-form-actions"><button type="submit" class="primary-action">Save follow-up</button></div>
+          <div class="pf-form-actions"><button type="submit" class="save">Save follow-up</button></div>
         </form>
-        <div v-if="history.length" class="pf-hist">
+        <div v-if="history.length" class="hist">
           <b>History</b>
           <p v-for="h in history" :key="h.id"><span>{{ day(h.created_at) }} · {{ h.channel }} · {{ h.stage }}</span>{{ h.note }}</p>
         </div>
       </div>
 
-      <div class="pf-panel">
-        <form class="bq-search" role="search" @submit.prevent>
-          <input v-model="q" type="search" aria-label="Search" placeholder="Search company, owner, phone or GSTIN" />
-          <button type="button" class="primary-action" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button>
-        </form>
-        <div class="bq-chips">
-          <button v-for="chip in chips" :key="chip.value" type="button" :class="{ active: filter === chip.value }" :aria-pressed="filter === chip.value" @click="filter = chip.value">{{ chip.label }}</button>
+      <div class="columns">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Needs attention</h2>
+            <em :class="{ clear: !pending.some((p) => p.count) }">{{ pending.some((p) => p.count) ? 'Action needed' : 'All clear' }}</em>
+          </div>
+          <div class="pending-list">
+            <button v-for="p in pending" :key="p.key" type="button" :class="['pending-row', { done: !p.count }]" @click="pick(p.f)">
+              <b>{{ p.count }}</b>
+              <span><strong>{{ p.label }}</strong><small>{{ p.count ? p.hint : 'Nothing pending' }}</small></span>
+              <i aria-hidden="true">›</i>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Latest signups</h2><a href="/app/platform?view=crm">All leads</a></div>
+          <ul v-if="recent.length" class="sales-list">
+            <li v-for="c in recent" :key="c.id">
+              <span class="sale-main"><strong>{{ c.name }}</strong><small>{{ c.owner?.name || '—' }} · {{ day(c.created_at) }}</small></span>
+              <span class="sale-money"><span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span></span>
+              <button type="button" class="mini wa" :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
+            </li>
+          </ul>
+          <p v-else class="empty">No companies yet.</p>
+        </section>
+      </div>
+
+      <section v-if="!isCrm" class="panel">
+        <div class="panel-head"><h2>New companies</h2><span class="legend"><i class="sales"></i>Signups · last 6 months</span></div>
+        <div v-if="hasChart" class="chart"><Bar :data="barData" :options="barOptions" /></div>
+        <p v-else class="empty">No new companies in the last 6 months.</p>
+      </section>
+
+      <section id="pf-list" class="panel">
+        <div class="panel-head"><h2>{{ isCrm ? 'All leads' : 'All companies' }}</h2><button type="button" class="mini" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button></div>
+        <input v-model="q" type="search" class="search" placeholder="Search company, owner, phone or GSTIN" aria-label="Search">
+        <div class="chip-row">
+          <button v-for="chip in chips" :key="chip.value" type="button" :class="{ active: filter === chip.value }" @click="filter = chip.value">{{ chip.label }}</button>
         </div>
 
-        <div class="pf-wrap">
-          <table class="bq-table bq-labeled">
-            <thead><tr><th>Company</th><th>Owner / contact</th><th v-if="!isCrm" class="num">Users</th><th v-if="!isCrm">Plan</th><th>Lead stage</th><th v-if="!isCrm" class="num">Last bill</th><th>Joined</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="c in rows" :key="c.id" :class="{ off: c.suspended }">
-                <td data-label="Company" class="bq-name"><strong>{{ c.name }}</strong><small v-if="c.gstin">{{ c.gstin }}</small><span v-if="c.suspended" class="bq-badge off">Suspended</span></td>
-                <td data-label="Owner">{{ c.owner?.name || '—' }}<small v-if="c.owner?.email">{{ c.owner.email }}</small><small v-if="c.phone">{{ c.phone }}</small></td>
-                <td v-if="!isCrm" data-label="Users" class="num">{{ c.users }}</td>
-                <td v-if="!isCrm" data-label="Plan">{{ c.plan || 'No plan' }}<small>{{ c.plan_status }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template></small><small v-if="c.days_left !== null" :class="{ red: c.days_left <= 7 }">{{ left(c) }}</small></td>
-                <td data-label="Lead stage"><span class="bq-badge" :class="'st-' + c.stage">{{ c.stage }}</span><small v-if="c.last_contact">{{ c.last_channel }} · {{ day(c.last_contact) }}</small><small v-if="c.next_follow_up" :class="{ red: String(c.next_follow_up).slice(0, 10) <= todayStr }">next: {{ day(c.next_follow_up) }}</small></td>
-                <td v-if="!isCrm" data-label="Last bill" class="num">{{ day(c.last_invoice_at) }}<small>{{ c.invoices }} bills</small></td>
-                <td data-label="Joined">{{ day(c.created_at) }}</td>
-                <td class="bq-actions">
-                  <div class="row-actions">
-                    <button type="button" class="bq-quick wa" :disabled="!c.phone" :title="c.phone ? 'Message on WhatsApp' : 'No mobile number'" @click="whatsapp(c)">WhatsApp</button>
-                    <button type="button" class="bq-quick" :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
-                    <button type="button" class="bq-quick" @click="openFollow(c)">Follow-up</button>
-                    <button type="button" class="bq-quick" @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
-                    <button type="button" class="bq-quick" @click="openForm(c)">Edit</button>
-                    <button type="button" class="bq-quick" :class="c.suspended ? 'ok' : 'danger'" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="!rows.length"><td colspan="8" class="empty">No companies found.</td></tr>
-            </tbody>
-          </table>
+        <div class="co-list">
+          <div v-for="c in rows" :key="c.id" :class="['co', { off: c.suspended }]">
+            <div class="co-main">
+              <strong>{{ c.name }}</strong>
+              <small>{{ c.owner?.name || '—' }}<template v-if="c.owner?.email"> · {{ c.owner.email }}</template><template v-if="c.phone"> · {{ c.phone }}</template></small>
+              <small v-if="c.gstin">GSTIN {{ c.gstin }}</small>
+            </div>
+            <div class="co-info">
+              <span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span>
+              <span v-if="c.suspended" class="tag off">Suspended</span>
+              <small v-if="!isCrm">{{ c.plan || 'No plan' }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template><template v-if="c.days_left !== null"> · <b :class="{ bad: c.days_left <= 7 }">{{ left(c) }}</b></template></small>
+              <small v-if="!isCrm">{{ c.users }} user{{ c.users === 1 ? '' : 's' }} · {{ c.invoices }} bills<template v-if="c.last_invoice_at"> · last {{ day(c.last_invoice_at) }}</template></small>
+              <small v-if="c.next_follow_up" :class="{ bad: String(c.next_follow_up).slice(0, 10) <= todayStr }">Follow-up: {{ day(c.next_follow_up) }}</small>
+              <small v-else-if="c.last_contact">Last {{ c.last_channel }} · {{ day(c.last_contact) }}</small>
+            </div>
+            <div class="co-actions">
+              <button type="button" class="mini wa" :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
+              <button type="button" class="mini" :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
+              <button type="button" class="mini" @click="openFollow(c)">Follow-up</button>
+              <button type="button" class="mini ghost" @click="toggleMore(c)">{{ open[c.id] ? 'Less' : 'More' }}</button>
+              <template v-if="open[c.id]">
+                <button type="button" class="mini" @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
+                <button type="button" class="mini" @click="openForm(c)">Edit</button>
+                <button type="button" :class="['mini', c.suspended ? 'ok' : 'danger']" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
+              </template>
+            </div>
+          </div>
+          <p v-if="!rows.length" class="empty">No companies found.</p>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </Layout>
 </template>
 
 <style scoped>
-.pf { padding: 8px 0 40px; }
-.pf-panel { background: #fff; border: 1px solid #dfe6ef; border-radius: 10px; padding: 18px; }
-.pf-wrap { overflow-x: auto; }
-.pf-alert { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; padding: 10px 14px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; font-size: 13px; color: #7c2d12; }
-.pf-pill { background: #fff; border: 1px solid #fdba74; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #7c2d12; cursor: pointer; }
-.pf-pill.bad { border-color: #f87171; color: #b91c1c; }
-.pf-warn { background: #fef2f2; color: #b91c1c; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
-.pf-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
-.pf-form label { display: grid; gap: 4px; color: #5f6d82; font-size: 12px; font-weight: 800; }
-.pf-form label.wide { grid-column: 1 / -1; }
-.pf-form input, .pf-form select, .pf-form textarea { min-height: 38px; padding: 8px 12px; color: #344159; background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; font-size: 14px; font-weight: 500; }
-.pf-form-actions { display: flex; align-items: end; }
-.pf-form-actions .primary-action { min-height: 38px; padding: 8px 20px; color: #fff; background: #2457d6; border: 1px solid #2457d6; border-radius: 8px; font-weight: 800; cursor: pointer; }
-.pf-hist { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 12px; }
-.pf-hist p { margin: 6px 0; }
-.pf-hist span { display: block; color: #758197; }
-tr.off { opacity: .6; }
-.red { color: #dc2626 !important; font-weight: 800; }
-.empty { text-align: center; color: #8490a2; padding: 28px; }
-.bq-name strong { display: block; }
-.bill-main .pf .bq-table td.bq-actions { width: 270px; min-width: 270px; }
-.bill-main .pf .bq-actions .row-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.bill-main .pf .bq-actions .bq-quick { min-width: 0; min-height: 32px; padding: 4px 6px; font-size: 12px; }
-.bill-main .pf .bq-table th { text-align: left; }
-.bill-main .pf .bq-table th.num, .bill-main .pf .bq-table td.num { text-align: right; }
-.bq-quick.wa { background: #16a34a; color: #fff; border: 1px solid #16a34a; border-radius: 8px; font-weight: 750; cursor: pointer; }
-.bq-quick.wa:disabled { background: #cbd5e1; border-color: #cbd5e1; cursor: not-allowed; }
-.bq-quick:disabled { opacity: .5; cursor: not-allowed; }
-.bq-quick.danger { color: #dc2626 !important; border-color: #fca5a5 !important; }
-.bq-quick.ok { color: #16a34a !important; border-color: #86efac !important; }
-.bq-badge { text-transform: capitalize; }
-.bq-badge.off { color: #b91c1c; background: #fee2e2; margin-top: 4px; }
-.bq-badge.st-converted { color: #166534; background: #dcfce7; }
-.bq-badge.st-lost { color: #991b1b; background: #fee2e2; }
-.bq-badge.st-interested, .bq-badge.st-demo { color: #1e40af; background: #dbeafe; }
-.bq-badge.st-new { color: #475569; background: #eef2f7; }
+.dash{display:grid;gap:16px;color:#17233b}
+.dash a{color:inherit;text-decoration:none}
+.panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}
+.panel h2{margin:0;font-size:16px;font-weight:800}
+.panel>h2{margin-bottom:14px}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.panel-head>a{color:#2457d6;font-size:13px;font-weight:700}
+.panel-head em{padding:3px 10px;color:#b54708;background:#fff4e5;border-radius:999px;font-size:12px;font-style:normal;font-weight:700}
+.panel-head em.clear{color:#168757;background:#eaf8f1}
+.warn{margin:0;padding:9px 12px;color:#b91c1c;background:#fef2f2;border-radius:8px;font-size:13px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.kpi{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;align-items:center;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}
+.kpi-icon{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px}
+.kpi-icon :deep(svg){width:20px;height:20px}
+.kpi-label{color:#667085;font-size:13px;font-weight:700}
+.kpi strong{font-size:23px;font-weight:800;line-height:1.25}
+.kpi small{grid-column:1/-1;margin-top:10px;color:#758197;font-size:12px}
+.kpi.in .kpi-icon{color:#168757;background:#e7f7ef}
+.kpi.out .kpi-icon{color:#c4323d;background:#fdecee}
+.kpi.sale .kpi-icon{color:#2457d6;background:#eaf1ff}
+.kpi.buy .kpi-icon{color:#b45309;background:#fff3e0}
+
+.actions-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.action{display:grid;justify-items:center;gap:8px;padding:14px 8px;background:#fff;border:1px solid #e3e9f2;border-radius:12px;font-size:13px;font-weight:700;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.action:hover{border-color:#2457d6;background:#f5f8ff}
+.action span{display:grid;place-items:center;width:42px;height:42px;color:#2457d6;background:#eaf1ff;border-radius:50%}
+.action span :deep(svg){width:21px;height:21px}
+.action.sale{color:#fff;background:#2457d6;border-color:#2457d6}.action.sale:hover{background:#1d49b8}.action.sale span{color:#2457d6;background:#fff}
+
+.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.pending-list{display:grid;gap:8px}
+.pending-row{display:grid;grid-template-columns:52px minmax(0,1fr) 12px;align-items:center;gap:10px;padding:10px 12px;background:#fff;border:1px solid #e8edf5;border-radius:10px;text-align:left;cursor:pointer}
+.pending-row:hover{border-color:#2457d6;background:#f5f8ff}
+.pending-row b{color:#b54708;font-size:17px;font-weight:800;text-align:center}
+.pending-row span{display:grid}
+.pending-row strong{font-size:13px}
+.pending-row small{color:#758197;font-size:11px}
+.pending-row i{color:#98a2b3;font-size:18px;font-style:normal}
+.pending-row.done b{color:#168757}
+
+.sales-list{margin:0;padding:0;list-style:none}
+.sales-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #eef2f7}
+.sales-list li:last-child{border-bottom:0}
+.sale-main{display:grid;min-width:0}
+.sale-main strong{overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.sale-main small{color:#758197;font-size:11px}
+.sale-money{display:grid;justify-items:end;gap:3px;font-size:13px}
+.tag{display:inline-block;padding:2px 8px;color:#475569;background:#eef2f7;border-radius:999px;font-size:10px;font-weight:800;text-transform:capitalize}
+.tag.st-converted{color:#168757;background:#eaf8f1}.tag.st-interested,.tag.st-demo{color:#2457d6;background:#eaf1ff}.tag.st-contacted{color:#b54708;background:#fff4e5}.tag.st-lost,.tag.off{color:#b91c1c;background:#fee2e2}
+
+.chart{height:240px}
+.legend{display:flex;align-items:center;gap:6px;color:#667085;font-size:12px}
+.legend i{width:10px;height:10px;border-radius:3px}.legend i.sales{background:#2457d6}
+
+.search{width:100%;min-height:42px;margin-bottom:10px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px}
+.chip-row{display:flex;gap:8px;margin-bottom:8px;padding-bottom:2px;overflow-x:auto}
+.chip-row button{flex:0 0 auto;min-height:34px;padding:6px 14px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:999px;font-size:12px;font-weight:750;cursor:pointer}
+.chip-row button.active{color:#fff;background:#142139;border-color:#142139}
+
+.co-list{display:grid}
+.co{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.2fr) auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #eef2f7}
+.co:last-child{border-bottom:0}
+.co.off{opacity:.65}
+.co-main,.co-info{display:grid;gap:3px;min-width:0}
+.co-main strong{font-size:14px}
+.co small{color:#758197;font-size:12px;overflow-wrap:anywhere}
+.co small b.bad,.co small.bad{color:#dc2626;font-weight:800}
+.co-info .tag{justify-self:start}
+.co-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:330px}
+.mini{min-height:32px;padding:5px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}
+.mini:hover{border-color:#2457d6;color:#2457d6}
+.mini:disabled{opacity:.45;cursor:not-allowed}
+.mini.wa{color:#fff;background:#16a34a;border-color:#16a34a}.mini.wa:disabled{background:#cbd5e1;border-color:#cbd5e1}
+.mini.ghost{border-style:dashed}
+.mini.danger{color:#dc2626;border-color:#fca5a5}.mini.ok{color:#16a34a;border-color:#86efac}
+.empty{margin:0;padding:18px 0;color:#758197;font-size:13px;text-align:center}
+
+.pf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}
+.pf-form label{display:grid;gap:4px;color:#5f6d82;font-size:12px;font-weight:800}
+.pf-form label.wide{grid-column:1/-1}
+.pf-form input,.pf-form select,.pf-form textarea{min-height:38px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px;font-weight:500}
+.pf-form-actions{display:flex;align-items:end}
+.pf-form-actions .save{min-height:38px;padding:8px 20px;color:#fff;background:#2457d6;border:1px solid #2457d6;border-radius:8px;font-weight:800;cursor:pointer}
+.hist{margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px}
+.hist p{margin:6px 0}.hist span{display:block;color:#758197}
+
+@media (max-width:1100px){.columns{grid-template-columns:minmax(0,1fr)}.co{grid-template-columns:minmax(0,1fr)}.co-actions{justify-content:flex-start;max-width:none}}
+@media (max-width:600px){.kpis{grid-template-columns:1fr}.actions-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

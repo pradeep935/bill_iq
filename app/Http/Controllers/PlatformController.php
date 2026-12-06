@@ -79,6 +79,7 @@ class PlatformController extends Controller
                 'invoices' => (int) $invoices->sum('c'),
             ],
             'companies' => $rows,
+            'chart' => $this->signupChart($companies),
             'followups_ready' => $hasFollow,
             'plan_names' => Schema::hasTable('subscription_plans') ? DB::table('subscription_plans')->orderBy('name')->pluck('name') : [],
         ]);
@@ -190,5 +191,19 @@ class PlatformController extends Controller
         ]);
 
         return back()->with('success', 'Follow-up saved.');
+    }
+
+    /** New companies per month for the last 6 months. */
+    private function signupChart($companies): array
+    {
+        $labels = [];
+        $counts = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $m = now()->startOfMonth()->subMonths($i);
+            $labels[] = $m->format('M y');
+            $counts[] = $companies->filter(fn ($c) => $c->created_at && substr((string) $c->created_at, 0, 7) === $m->format('Y-m'))->count();
+        }
+
+        return ['labels' => $labels, 'signups' => $counts];
     }
 }

@@ -68,7 +68,8 @@ class PlatformController extends Controller
         $monthStart = now()->startOfMonth()->toDateTimeString();
         return Inertia::render('Platform/Index', [
             'page' => 'platform',
-            'title' => 'Platform',
+            'title' => $request->query('view') === 'crm' ? 'CRM' : 'Platform',
+            'view' => $request->query('view') === 'crm' ? 'crm' : 'companies',
             'stats' => [
                 'companies' => $companies->count(),
                 'users' => DB::table('users')->count(),

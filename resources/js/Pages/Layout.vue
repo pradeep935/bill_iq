@@ -12,8 +12,8 @@
       </div>
 
       <div class="bill-company">
-        <strong>{{ currentBusiness.name }}</strong>
-        <span>{{ currentBranch.name }} - FY {{ currentFinancialYear.name }}</span>
+        <strong>{{ roleId === 1 ? 'Bill IQ Platform' : currentBusiness.name }}</strong>
+        <span>{{ roleId === 1 ? 'Super Admin console' : `${currentBranch.name} - FY ${currentFinancialYear.name}` }}</span>
         <div class="bill-module-picker">
           <button type="button" title="Switch module" @click="moduleOpen = !moduleOpen">
             {{ activeSection.label }}
@@ -63,7 +63,7 @@
           <slot name="topbar-title" />
         </div>
 
-        <div class="bill-saas-context" aria-label="Current tenant context">
+        <div v-if="roleId !== 1" class="bill-saas-context" aria-label="Current tenant context">
           <label title="Switch business">
             <span>Business</span>
             <select v-model="selectedBusinessId" aria-label="Current business" @change="switchContext">
@@ -84,7 +84,7 @@
           </label>
         </div>
 
-        <div class="bill-global-search">
+        <div v-if="roleId !== 1" class="bill-global-search">
           <span class="bill-nav-icon" v-html="iconSvg('search')"></span>
           <input v-model="globalSearch" type="search" placeholder="Search invoices, customers, products" autocomplete="off" @input="onSearchInput" @keyup.enter="runGlobalSearch" @keyup.esc="searchOpen = false" @blur="closeSearchSoon" @focus="searchOpen = searchGroups.length > 0" />
           <div v-if="searchOpen" class="bill-search-pop">
@@ -196,14 +196,19 @@ const isSalesInvoicePage = computed(() => props.page === 'sales');
 // Screens that are not menu items keep their parent menu item highlighted.
 const pageParents = { 'gst-imports': 'gst', 'company-onboarding': 'onboarding' };
 // Sales Orders shares the "sales" page key with the invoice list but has its own menu entry.
-const navPage = computed(() => (props.page === 'sales' && props.title === 'Sales Orders' ? 'sales-orders' : (pageParents[props.page] || props.page)));
+const navPage = computed(() => (props.page === 'platform' && props.title === 'CRM' ? 'platform-crm' : props.page === 'sales' && props.title === 'Sales Orders' ? 'sales-orders' : (pageParents[props.page] || props.page)));
 // Staff (role 3) only gets New Bill in the top bar; Voucher and Reports are not open to them.
 const departmentPages = computed(() => inertiaPage.props.auth?.user?.pages || null);
-const canVoucher = computed(() => !departmentPages.value && roleId.value !== 3 && permissions.value['accounting.create'] !== false);
-const canBill = computed(() => !departmentPages.value || departmentPages.value.includes('pos'));
-const canReports = computed(() => !departmentPages.value && roleId.value !== 3 && permissions.value['reports.view'] !== false);
+const canVoucher = computed(() => roleId.value !== 1 && !departmentPages.value && roleId.value !== 3 && permissions.value['accounting.create'] !== false);
+const canBill = computed(() => roleId.value !== 1 && (!departmentPages.value || departmentPages.value.includes('pos')));
+const canReports = computed(() => roleId.value !== 1 && !departmentPages.value && roleId.value !== 3 && permissions.value['reports.view'] !== false);
 
-const tabs = computed(() => [
+const platformTabs = [
+  { page: 'platform', label: 'Companies', icon: 'building-2', href: '/app/platform' },
+  { page: 'platform-crm', label: 'CRM', icon: 'users', href: '/app/platform?view=crm' },
+  { page: 'saas', label: 'Plans', icon: 'cloud-cog', href: '/app/setup/saas' },
+];
+const tabs = computed(() => roleId.value === 1 ? platformTabs : [
   !departmentPages.value && { page: 'dashboard', label: 'Home', icon: 'layout-dashboard', href: routeUrl('business.dashboard', '/business-dashboard') },
   canBill.value && { page: 'sales', label: 'Invoices', icon: 'receipt', href: routeUrl('app.sales.invoices', '/app/sales/invoices') },
   canBill.value && { page: 'pos', label: 'New Bill', icon: 'scan-barcode', href: routeUrl('app.sales.pos', '/app/sales/pos'), main: true },
@@ -403,8 +408,21 @@ const iconPaths = {
 
 const iconSvg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name] || iconPaths['layout-dashboard']}</svg>`;
 
+// The Super Admin runs the platform, not a business: only companies, CRM and plans.
+const platformSections = [
+  {
+    key: 'platform',
+    label: 'PLATFORM',
+    icon: 'building-2',
+    items: [
+      { group: 'Platform', label: 'Companies & Users', page: 'platform', href: '/app/platform', icon: 'building-2' },
+      { group: 'Platform', label: 'CRM & Follow-ups', page: 'platform-crm', href: '/app/platform?view=crm', icon: 'users' },
+      { group: 'Platform', label: 'Plans & Subscriptions', page: 'saas', href: routeUrl('app.setup.saas', '/app/setup/saas'), icon: 'cloud-cog' },
+    ],
+  },
+];
 const visibleSections = computed(() => {
-  if (roleId.value === 1) return sections;
+  if (roleId.value === 1) return platformSections;
   if (roleId.value === 2) {
     return sections.map((section) => ({
       ...section,

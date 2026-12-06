@@ -6,6 +6,7 @@ import Layout from '../Layout.vue';
 const props = defineProps({
   page: { type: String, default: 'platform' },
   title: { type: String, default: 'Platform' },
+  view: { type: String, default: 'companies' },
   stats: { type: Object, default: () => ({}) },
   companies: { type: Array, default: () => [] },
   followups_ready: { type: Boolean, default: true },
@@ -13,6 +14,10 @@ const props = defineProps({
 });
 const q = ref('');
 const filter = ref('all');
+const isCrm = computed(() => props.view === 'crm');
+const todayStr = new Date().toISOString().slice(0, 10);
+const due = computed(() => props.companies.filter((c) => c.next_follow_up && String(c.next_follow_up).slice(0, 10) <= todayStr && !['converted', 'lost'].includes(c.stage)));
+const stageCount = (s) => props.companies.filter((c) => c.stage === s).length;
 const stages = ['new', 'contacted', 'interested', 'demo', 'converted', 'lost'];
 const day = (v) => (v ? String(v).slice(0, 10) : '-');
 const digits = (v) => String(v || '').replace(/\D+/g, '');
@@ -26,9 +31,17 @@ const rows = computed(() => {
   else if (filter.value === 'suspended') list = list.filter((c) => c.suspended);
   else if (stages.includes(filter.value)) list = list.filter((c) => c.stage === filter.value);
   if (filter.value === 'expiring') list = [...list].sort((a, b) => a.days_left - b.days_left);
+  if (filter.value === 'due') list = list.filter((c) => due.value.includes(c));
+  if (isCrm.value) list = [...list].sort((a, b) => String(a.next_follow_up || '9999').localeCompare(String(b.next_follow_up || '9999')));
   return list;
 });
-const tiles = computed(() => [
+const tiles = computed(() => isCrm.value ? [
+  ['Total leads', props.companies.length],
+  ['New (not contacted)', stageCount('new')],
+  ['Interested / demo', stageCount('interested') + stageCount('demo')],
+  ['Follow-up due', due.value.length],
+  ['Converted', stageCount('converted')],
+] : [
   ['Companies', props.stats.companies],
   ['Total users', props.stats.users],
   ['Active users', props.stats.active_users],
@@ -112,23 +125,27 @@ const mail = (c) => {
 <template>
   <Layout :page="page" :title="title">
     <div class="pf-wrap">
-      <h1 class="pf-title">Platform overview</h1>
-      <p class="pf-sub">All companies, plans and follow-ups. Customer business data is not shown here.</p>
+      <h1 class="pf-title">{{ isCrm ? 'CRM: leads & follow-ups' : 'Companies & users' }}</h1>
+      <p class="pf-sub">{{ isCrm ? 'Every signup from the website is a lead. Contact them on WhatsApp or email and track the stage.' : 'All companies, plans and users. Customer business data is not shown here.' }}</p>
       <div class="pf-tiles">
         <div v-for="t in tiles" :key="t[0]" class="pf-tile"><span>{{ t[0] }}</span><b>{{ t[1] ?? 0 }}</b></div>
       </div>
 
-      <div v-if="expiring.length" class="pf-alert">
+      <div v-if="isCrm" class="pf-stages">
+        <button :class="{ on: filter === 'all' }" @click="filter = 'all'">All {{ companies.length }}</button>
+        <button :class="{ on: filter === 'due' }" @click="filter = 'due'">Due {{ due.length }}</button>
+        <button v-for="s in stages" :key="s" :class="{ on: filter === s }" @click="filter = s">{{ s }} {{ stageCount(s) }}</button>
+      </div>
+
+      <div v-if="!isCrm && expiring.length" class="pf-alert">
         <b>Plan expiring / expired:</b>
         <span v-for="c in expiring.slice(0, 8)" :key="c.id" class="pf-chip" :class="{ bad: c.days_left < 0 }" @click="filter = 'expiring'">{{ c.name }} · {{ left(c) }}</span>
       </div>
       <p v-if="!followups_ready" class="pf-warn">Follow-up table is not created yet, so follow-ups cannot be saved. Run the SQL once.</p>
 
       <div class="pf-actions">
-        <button class="pf-btn" @click="openForm(null)">+ Add company</button>
-        <a class="pf-btn alt" href="/app/crm">CRM</a>
-        <a class="pf-btn alt" href="/app/setup/saas">Plans</a>
-        <select v-model="filter" class="pf-search sel">
+        <button class="pf-btn" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button>
+        <select v-if="!isCrm" v-model="filter" class="pf-search sel">
           <option value="all">All companies</option>
           <option value="expiring">Plan expiring (30 days)</option>
           <option value="noplan">No plan</option>
@@ -140,15 +157,15 @@ const mail = (c) => {
 
       <div class="pf-table-wrap">
         <table class="pf-table" data-no-cards>
-          <thead><tr><th>Company</th><th>Owner / contact</th><th>Users</th><th>Plan</th><th>Lead stage</th><th>Last bill</th><th>Joined</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Company</th><th>Owner / contact</th><th v-if="!isCrm">Users</th><th v-if="!isCrm">Plan</th><th>Lead stage</th><th v-if="!isCrm">Last bill</th><th>Joined</th><th>Actions</th></tr></thead>
           <tbody>
             <tr v-for="c in rows" :key="c.id" :class="{ off: c.suspended }">
               <td><b>{{ c.name }}</b><small>{{ c.gstin || '' }}</small><small v-if="c.suspended" class="red">Suspended</small></td>
               <td>{{ c.owner?.name || '-' }}<small>{{ c.owner?.email || '' }}</small><small>{{ c.phone || '' }}</small></td>
-              <td>{{ c.users }}</td>
-              <td>{{ c.plan || '-' }}<small>{{ c.plan_status }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template></small><small v-if="c.days_left !== null" :class="{ red: c.days_left <= 7 }">{{ left(c) }}</small></td>
+              <td v-if="!isCrm">{{ c.users }}</td>
+              <td v-if="!isCrm">{{ c.plan || '-' }}<small>{{ c.plan_status }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template></small><small v-if="c.days_left !== null" :class="{ red: c.days_left <= 7 }">{{ left(c) }}</small></td>
               <td><span class="pf-stage" :class="c.stage">{{ c.stage }}</span><small v-if="c.last_contact">{{ c.last_channel }} · {{ day(c.last_contact) }}</small><small v-if="c.next_follow_up">next: {{ day(c.next_follow_up) }}</small></td>
-              <td>{{ day(c.last_invoice_at) }}<small>{{ c.invoices }} bills</small></td>
+              <td v-if="!isCrm">{{ day(c.last_invoice_at) }}<small>{{ c.invoices }} bills</small></td>
               <td>{{ day(c.created_at) }}</td>
               <td class="pf-acts">
                 <button :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
@@ -220,6 +237,9 @@ const mail = (c) => {
 .pf-tile{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px}
 .pf-tile span{display:block;font-size:12px;color:#64748b}
 .pf-tile b{font-size:22px}
+.pf-stages{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.pf-stages button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:5px 12px;font-size:12px;text-transform:capitalize;cursor:pointer}
+.pf-stages button.on{background:#0f172a;color:#fff;border-color:#0f172a}
 .pf-alert{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px;margin-bottom:12px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pf-chip{background:#fff;border:1px solid #fdba74;border-radius:999px;padding:3px 10px;cursor:pointer}
 .pf-chip.bad{border-color:#f87171;color:#b91c1c}

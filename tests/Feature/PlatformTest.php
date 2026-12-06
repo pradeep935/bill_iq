@@ -17,6 +17,8 @@ class PlatformTest extends TestCase
         $super = User::factory()->create(['tenant_id' => null, 'role_id' => 1, 'is_active' => 1, 'status' => 'active']);
         $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee('Alpha Co');
 
+        $this->actingAs($super)->get('/app/platform?view=crm')->assertOk()->assertSee('CRM');
+
         $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
         $this->actingAs($owner)->get('/app/platform')->assertForbidden();
     }

@@ -173,6 +173,11 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::get('/platform', [\App\Http\Controllers\PlatformController::class, 'index'])->name('platform');
+        Route::post('/platform/companies', [\App\Http\Controllers\PlatformController::class, 'store'])->name('platform.store');
+        Route::put('/platform/companies/{id}', [\App\Http\Controllers\PlatformController::class, 'update'])->whereNumber('id')->name('platform.update');
+        Route::post('/platform/companies/{id}/status', [\App\Http\Controllers\PlatformController::class, 'status'])->whereNumber('id')->name('platform.status');
+        Route::get('/platform/companies/{id}/followups', [\App\Http\Controllers\PlatformController::class, 'followups'])->whereNumber('id')->name('platform.followups');
+        Route::post('/platform/companies/{id}/followups', [\App\Http\Controllers\PlatformController::class, 'followup'])->whereNumber('id')->name('platform.followup');
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/workspace', [AdminController::class, 'workspace'])->name('workspace');
             Route::get('/onboarding', [OnboardingController::class, 'index'])->name('onboarding');

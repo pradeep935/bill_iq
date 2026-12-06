@@ -17,7 +17,7 @@ class PlatformController extends Controller
         $companies = DB::table('companies')->orderByDesc('id')->get();
         $access = DB::table('company_user_access')
             ->join('users', 'users.id', '=', 'company_user_access.user_id')
-            ->select('company_user_access.company_id', 'users.id as user_id', 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status')
+            ->select('company_user_access.company_id', 'users.id as user_id', 'users.phone', 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status')
             ->get()->groupBy('company_id');
         $subs = Schema::hasTable('business_subscriptions')
             ? DB::table('business_subscriptions')
@@ -29,16 +29,29 @@ class PlatformController extends Controller
             ? DB::table('sales_vouchers')->select('business_id', DB::raw('count(*) as c'), DB::raw('max(created_at) as last_at'))->groupBy('business_id')->get()->keyBy('business_id')
             : collect();
 
-        $rows = $companies->map(function ($c) use ($access, $subs, $invoices) {
+        $hasFollow = Schema::hasTable('platform_followups');
+        $latest = $hasFollow
+            ? DB::table('platform_followups')->orderByDesc('id')->get()->groupBy('company_id')
+            : collect();
+
+        $rows = $companies->map(function ($c) use ($access, $subs, $invoices, $latest) {
             $team = $access->get($c->id, collect());
             $owner = $team->first(fn ($u) => $u->access_role === 'owner') ?? $team->first();
             $sub = $subs->get($c->id)?->first();
             $inv = $invoices->get($c->id);
+            $f = $latest->get($c->id)?->first();
+            $logins = $team->filter(fn ($u) => (int) $u->role_id !== 1);
             return [
                 'id' => $c->id,
                 'name' => $c->name,
                 'gstin' => $c->gstin,
-                'phone' => $c->phone,
+                'phone' => $c->phone ?: ($owner->phone ?? null),
+                'suspended' => $logins->isNotEmpty() && $logins->every(fn ($u) => $u->status === 'suspended'),
+                'stage' => $f->stage ?? 'new',
+                'last_contact' => $f->created_at ?? null,
+                'last_channel' => $f->channel ?? null,
+                'last_note' => $f->note ?? null,
+                'next_follow_up' => $f->next_follow_up_at ?? null,
                 'email' => $c->email,
                 'created_at' => $c->created_at,
                 'owner' => $owner ? ['name' => $owner->name, 'email' => $owner->email] : null,
@@ -46,6 +59,7 @@ class PlatformController extends Controller
                 'plan' => $sub->plan_name ?? null,
                 'plan_status' => $sub->status ?? 'no plan',
                 'plan_ends' => $sub->ends_at ?? ($sub->trial_ends_at ?? null),
+                'days_left' => ($sub->ends_at ?? ($sub->trial_ends_at ?? null)) ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($sub->ends_at ?? $sub->trial_ends_at)->startOfDay(), false) : null,
                 'invoices' => (int) ($inv->c ?? 0),
                 'last_invoice_at' => $inv->last_at ?? null,
             ];
@@ -63,6 +77,84 @@ class PlatformController extends Controller
                 'invoices' => (int) $invoices->sum('c'),
             ],
             'companies' => $rows,
+            'followups_ready' => $hasFollow,
         ]);
+    }
+
+    public function store(Request $request)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'gstin' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:254'],
+        ]);
+        $year = now()->month >= 4 ? now()->year : now()->year - 1;
+        DB::table('companies')->insert($data + [
+            'financial_year' => $year . '-' . substr((string) ($year + 1), -2),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Company added.');
+    }
+
+    public function update(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('companies')->where('id', $id)->exists(), 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'gstin' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'email' => ['nullable', 'email', 'max:254'],
+        ]);
+        DB::table('companies')->where('id', $id)->update($data + ['updated_at' => now()]);
+
+        return back()->with('success', 'Company updated.');
+    }
+
+    /** Suspend stops every login of the company; its data stays untouched. Activate reverses it. */
+    public function status(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        $data = $request->validate(['action' => ['required', 'in:suspend,activate']]);
+        $suspend = $data['action'] === 'suspend';
+        DB::table('company_user_access')
+            ->where('company_id', $id)
+            ->whereIn('user_id', DB::table('users')->where('role_id', '!=', 1)->select('id'))
+            ->where('status', $suspend ? 'active' : 'suspended')
+            ->update(['status' => $suspend ? 'suspended' : 'active', 'updated_at' => now()]);
+
+        return back()->with('success', $suspend ? 'Company suspended.' : 'Company activated.');
+    }
+
+    public function followups(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        if (!Schema::hasTable('platform_followups')) {
+            return response()->json(['rows' => []]);
+        }
+
+        return response()->json(['rows' => DB::table('platform_followups')->where('company_id', $id)->orderByDesc('id')->limit(50)->get()]);
+    }
+
+    public function followup(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('companies')->where('id', $id)->exists(), 404);
+        abort_unless(Schema::hasTable('platform_followups'), 422, 'Follow-up table is not created yet. Run the SQL first.');
+        $data = $request->validate([
+            'channel' => ['required', 'in:whatsapp,email,call,note'],
+            'stage' => ['required', 'in:new,contacted,interested,demo,converted,lost'],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'next_follow_up_at' => ['nullable', 'date'],
+        ]);
+        DB::table('platform_followups')->insert($data + [
+            'company_id' => $id, 'created_by' => $request->user()->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Follow-up saved.');
     }
 }

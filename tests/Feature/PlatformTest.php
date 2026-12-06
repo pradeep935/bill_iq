@@ -20,4 +20,30 @@ class PlatformTest extends TestCase
         $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
         $this->actingAs($owner)->get('/app/platform')->assertForbidden();
     }
+
+    public function test_super_admin_can_add_edit_and_suspend_company(): void
+    {
+        DB::table('companies')->insert(['name' => 'Base Co', 'created_at' => now(), 'updated_at' => now()]);
+        $super = User::factory()->create(['tenant_id' => null, 'role_id' => 1, 'is_active' => 1, 'status' => 'active']);
+        $this->actingAs($super)->post('/app/platform/companies', ['name' => 'New Co', 'phone' => '9876543210'])->assertRedirect();
+        $id = DB::table('companies')->where('name', 'New Co')->value('id');
+        $this->assertNotNull($id);
+
+        $this->actingAs($super)->put("/app/platform/companies/{$id}", ['name' => 'Renamed Co'])->assertRedirect();
+        $this->assertSame('Renamed Co', DB::table('companies')->where('id', $id)->value('name'));
+
+        $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
+        DB::table('company_user_access')->insert(['company_id' => $id, 'user_id' => $owner->id, 'access_role' => 'owner', 'is_default' => 1, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($super)->post("/app/platform/companies/{$id}/status", ['action' => 'suspend'])->assertRedirect();
+        $this->assertSame('suspended', DB::table('company_user_access')->where('user_id', $owner->id)->value('status'));
+        $this->actingAs($super)->post("/app/platform/companies/{$id}/status", ['action' => 'activate'])->assertRedirect();
+        $this->assertSame('active', DB::table('company_user_access')->where('user_id', $owner->id)->value('status'));
+
+        $this->actingAs($super)->post("/app/platform/companies/{$id}/followups", ['channel' => 'whatsapp', 'stage' => 'contacted', 'note' => 'Called'])->assertRedirect();
+        $this->assertSame(1, DB::table('platform_followups')->where('company_id', $id)->count());
+        $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee('Renamed Co');
+
+        DB::table('company_user_access')->where('user_id', $owner->id)->update(['status' => 'active']);
+        $this->actingAs($owner)->post('/app/platform/companies', ['name' => 'Hack'])->assertForbidden();
+    }
 }

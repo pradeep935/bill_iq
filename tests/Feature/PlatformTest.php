@@ -44,6 +44,10 @@ class PlatformTest extends TestCase
         $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee('Renamed Co');
 
         DB::table('company_user_access')->where('user_id', $owner->id)->update(['status' => 'active']);
+        $this->actingAs($super)->post("/app/platform/companies/{$id}/plan", ['name' => 'Starter', 'billing_cycle' => 'yearly', 'starts_at' => '2026-12-01', 'ends_at' => '2027-12-01', 'amount' => 999])->assertRedirect();
+        $this->assertSame('active', DB::table('business_subscriptions')->where('business_id', $id)->value('status'));
+        $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee('Starter');
+
         $this->actingAs($owner)->post('/app/platform/companies', ['name' => 'Hack'])->assertForbidden();
     }
 }

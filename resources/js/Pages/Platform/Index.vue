@@ -9,6 +9,7 @@ const props = defineProps({
   stats: { type: Object, default: () => ({}) },
   companies: { type: Array, default: () => [] },
   followups_ready: { type: Boolean, default: true },
+  plan_names: { type: Array, default: () => [] },
 });
 const q = ref('');
 const filter = ref('all');
@@ -53,6 +54,28 @@ const toggle = (c) => {
   const action = c.suspended ? 'activate' : 'suspend';
   if (!window.confirm(`${action === 'suspend' ? 'Suspend' : 'Activate'} ${c.name}? ${action === 'suspend' ? 'Their users will not be able to log in.' : ''}`)) return;
   router.post(`/app/platform/companies/${c.id}/status`, { action }, { preserveScroll: true });
+};
+
+// Plan
+const pl = reactive({ company: null, name: '', billing_cycle: 'yearly', starts_at: '', ends_at: '', amount: '' });
+const plOpen = ref(false);
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (start, cycle) => {
+  const d = new Date(start || Date.now());
+  if (cycle === 'trial') d.setDate(d.getDate() + 14);
+  else if (cycle === 'monthly') d.setMonth(d.getMonth() + 1);
+  else d.setFullYear(d.getFullYear() + 1);
+  return iso(d);
+};
+const openPlan = (c) => {
+  // Renewing starts from the old end date when it is still ahead.
+  const base = c.plan_ends && c.days_left > 0 ? String(c.plan_ends).slice(0, 10) : iso(new Date());
+  Object.assign(pl, { company: c, name: c.plan || '', billing_cycle: c.plan ? 'yearly' : 'trial', starts_at: base, ends_at: addDays(base, c.plan ? 'yearly' : 'trial'), amount: '' });
+  plOpen.value = true;
+};
+const planCycle = () => { pl.ends_at = addDays(pl.starts_at, pl.billing_cycle); };
+const savePlan = () => {
+  router.post(`/app/platform/companies/${pl.company.id}/plan`, { name: pl.name, billing_cycle: pl.billing_cycle, starts_at: pl.starts_at, ends_at: pl.ends_at, amount: pl.amount || 0 }, { preserveScroll: true, onSuccess: () => { plOpen.value = false; } });
 };
 
 // Follow-up
@@ -131,6 +154,7 @@ const mail = (c) => {
                 <button :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
                 <button :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
                 <button @click="openFollow(c)">Follow-up</button>
+                <button @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
                 <button @click="openForm(c)">Edit</button>
                 <button :class="c.suspended ? 'ok' : 'danger'" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
               </td>
@@ -148,6 +172,21 @@ const mail = (c) => {
           <label>Phone<input v-model="form.phone"></label>
           <label>Email<input v-model="form.email" type="email"></label>
           <div class="row"><button type="button" @click="formOpen = false">Cancel</button><button class="primary">Save</button></div>
+        </form>
+      </div>
+
+      <div v-if="plOpen" class="pf-modal" @click.self="plOpen = false">
+        <form class="pf-card" @submit.prevent="savePlan">
+          <h3>{{ pl.company?.plan ? 'Renew plan' : 'Give plan' }}: {{ pl.company?.name }}</h3>
+          <label>Plan name<input v-model="pl.name" list="pf-plans" required placeholder="e.g. Starter"></label>
+          <datalist id="pf-plans"><option v-for="n in plan_names" :key="n" :value="n" /></datalist>
+          <label>Type
+            <select v-model="pl.billing_cycle" @change="planCycle"><option value="trial">Free trial (14 days)</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select>
+          </label>
+          <label>Starts<input v-model="pl.starts_at" type="date" required @change="planCycle"></label>
+          <label>Ends<input v-model="pl.ends_at" type="date" required></label>
+          <label>Amount (Rs)<input v-model="pl.amount" type="number" min="0" step="0.01"></label>
+          <div class="row"><button type="button" @click="plOpen = false">Cancel</button><button class="primary">Save plan</button></div>
         </form>
       </div>
 

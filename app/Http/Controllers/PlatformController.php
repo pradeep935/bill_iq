@@ -78,6 +78,7 @@ class PlatformController extends Controller
             ],
             'companies' => $rows,
             'followups_ready' => $hasFollow,
+            'plan_names' => DB::table('subscription_plans')->orderBy('name')->pluck('name'),
         ]);
     }
 
@@ -127,6 +128,37 @@ class PlatformController extends Controller
             ->update(['status' => $suspend ? 'suspended' : 'active', 'updated_at' => now()]);
 
         return back()->with('success', $suspend ? 'Company suspended.' : 'Company activated.');
+    }
+
+    /** Gives a company a plan (or renews it): a new subscription row; the newest one is the current plan. */
+    public function plan(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('companies')->where('id', $id)->exists(), 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'billing_cycle' => ['required', 'in:trial,monthly,yearly'],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after_or_equal:starts_at'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        $name = trim($data['name']);
+        $planId = DB::table('subscription_plans')->whereRaw('lower(name) = ?', [strtolower($name)])->value('id')
+            ?: DB::table('subscription_plans')->insertGetId(['name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+        $trial = $data['billing_cycle'] === 'trial';
+        DB::table('business_subscriptions')->insert([
+            'business_id' => $id,
+            'subscription_plan_id' => $planId,
+            'billing_cycle' => $data['billing_cycle'],
+            'starts_at' => $data['starts_at'],
+            'ends_at' => $data['ends_at'],
+            'trial_ends_at' => $trial ? $data['ends_at'] : null,
+            'status' => $trial ? 'trial' : 'active',
+            'amount' => $data['amount'] ?? 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Plan saved.');
     }
 
     public function followups(Request $request, int $id)

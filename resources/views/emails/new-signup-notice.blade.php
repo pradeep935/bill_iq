@@ -9,6 +9,7 @@
     <tr><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;color:#6b7a99;width:32%">Name</td><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;font-weight:600">{{ $name }}</td></tr>
     <tr><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;color:#6b7a99">Mobile</td><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;font-weight:600">{{ $mobile }}</td></tr>
     <tr><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;color:#6b7a99">Email</td><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;font-weight:600">{{ $email }}</td></tr>
+    <tr><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;color:#6b7a99">Plan asked for</td><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;font-weight:600">{{ $interest }} (7-day free trial)</td></tr>
     <tr><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;color:#6b7a99">Login page</td><td style="padding:9px 0;border-bottom:1px solid #e6ecf6;font-weight:600">{{ $loginUrl }}</td></tr>
     <tr><td style="padding:9px 0;color:#6b7a99">Time</td><td style="padding:9px 0;font-weight:600">{{ now()->format('d M Y, h:i A') }}</td></tr>
    </table>

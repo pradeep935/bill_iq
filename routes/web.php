@@ -180,6 +180,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/platform/companies/{id}', [\App\Http\Controllers\PlatformController::class, 'update'])->whereNumber('id')->name('platform.update');
         Route::post('/platform/companies/{id}/status', [\App\Http\Controllers\PlatformController::class, 'status'])->whereNumber('id')->name('platform.status');
         Route::post('/platform/companies/{id}/plan', [\App\Http\Controllers\PlatformController::class, 'plan'])->whereNumber('id')->name('platform.plan');
+        Route::post('/platform/companies/{id}/extend', [\App\Http\Controllers\PlatformController::class, 'extend'])->whereNumber('id')->name('platform.extend');
         Route::get('/platform/companies/{id}/followups', [\App\Http\Controllers\PlatformController::class, 'followups'])->whereNumber('id')->name('platform.followups');
         Route::post('/platform/companies/{id}/followups', [\App\Http\Controllers\PlatformController::class, 'followup'])->whereNumber('id')->name('platform.followup');
         Route::prefix('admin')->name('admin.')->group(function () {

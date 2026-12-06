@@ -56,6 +56,10 @@ class PlatformTest extends TestCase
         $this->assertSame('active', DB::table('business_subscriptions')->where('business_id', $id)->value('status'));
         $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee('Starter');
 
+        $before = substr((string) DB::table('business_subscriptions')->where('business_id', $id)->value('ends_at'), 0, 10);
+        $this->actingAs($super)->post("/app/platform/companies/{$id}/extend", ['days' => 10])->assertRedirect();
+        $this->assertSame(\Illuminate\Support\Carbon::parse($before)->addDays(10)->toDateString(), substr((string) DB::table('business_subscriptions')->where('business_id', $id)->value('ends_at'), 0, 10));
+
         $this->actingAs($owner)->post('/app/platform/companies', ['name' => 'Hack'])->assertForbidden();
     }
 }

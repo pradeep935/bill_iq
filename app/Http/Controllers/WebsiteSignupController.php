@@ -20,12 +20,14 @@ class WebsiteSignupController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:100'],
             'mobile' => ['required', 'string', 'regex:/^[6-9]\d{9}$/'],
             'email' => ['required', 'email:rfc', 'max:254'],
+            // The plan card the visitor clicked "Start free trial" on. Empty = plain free trial.
+            'plan' => ['nullable', 'in:monthly,quarterly,yearly'],
         ], [
             'mobile.regex' => 'Enter a 10 digit mobile number.',
         ]);
 
         try {
-            $result = $signup->register(trim($data['name']), $data['mobile'], $data['email']);
+            $result = $signup->register(trim($data['name']), $data['mobile'], $data['email'], $data['plan'] ?? null);
         } catch (\Throwable $e) {
             Log::error('Website signup failed: ' . $e->getMessage());
             return response()->json(['message' => 'We could not create the account or send the email. Please try again in a minute.'], 502);

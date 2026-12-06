@@ -61,7 +61,9 @@ const left = (c) => (c.days_left === null ? '' : c.days_left < 0 ? `expired ${-c
 // Add / edit company
 const form = reactive({ id: null, name: '', gstin: '', phone: '', email: '' });
 const formOpen = ref(false);
-const closePanels = () => { formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
+const exOpen = ref(false);
+const ex = reactive({ company: null, days: 7 });
+const closePanels = () => { exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
 const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 const openForm = (c) => {
   Object.assign(form, c ? { id: c.id, name: c.name, gstin: c.gstin || '', phone: c.phone || '', email: c.email || '' } : { id: null, name: '', gstin: '', phone: '', email: '' });
@@ -103,6 +105,11 @@ const openPlan = (c) => {
 const planCycle = () => { pl.ends_at = addDays(pl.starts_at, pl.billing_cycle); };
 const savePlan = () => {
   router.post(`/app/platform/companies/${pl.company.id}/plan`, { name: pl.name, billing_cycle: pl.billing_cycle, starts_at: pl.starts_at, ends_at: pl.ends_at, amount: pl.amount || 0 }, { preserveScroll: true, onSuccess: () => { plOpen.value = false; } });
+};
+
+const openExtend = (c) => { closePanels(); Object.assign(ex, { company: c, days: 7 }); exOpen.value = true; scrollTop(); };
+const saveExtend = () => {
+  router.post(`/app/platform/companies/${ex.company.id}/extend`, { days: Number(ex.days) }, { preserveScroll: true, onSuccess: () => { exOpen.value = false; } });
 };
 
 // Follow-up
@@ -239,6 +246,18 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
+      <div v-if="exOpen" class="bq-entry open">
+        <div class="bq-entry-head"><strong>Add days: {{ ex.company?.name }}</strong><button type="button" class="bq-entry-close" @click="exOpen = false">Close</button></div>
+        <p class="ex-note">Now: {{ ex.company?.plan ? `${ex.company.plan} till ${day(ex.company.plan_ends)}` : 'no plan yet' }}. The days are added to the end date, or from today if it has already ended.</p>
+        <form class="pf-form" @submit.prevent="saveExtend">
+          <div class="chip-row">
+            <button v-for="d in [7, 14, 30, 90]" :key="d" type="button" :class="{ active: Number(ex.days) === d }" @click="ex.days = d">+{{ d }} days</button>
+          </div>
+          <label>Or type days<input v-model="ex.days" type="number" min="1" max="3650" required></label>
+          <div class="pf-form-actions"><button type="submit" class="save">Add days</button></div>
+        </form>
+      </div>
+
       <div v-if="fuOpen" class="bq-entry open">
         <div class="bq-entry-head"><strong>Follow-up: {{ fu.company?.name }}</strong><button type="button" class="bq-entry-close" @click="fuOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="saveFollow">
@@ -309,7 +328,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
             <div class="co-info">
               <span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span>
               <span v-if="c.suspended" class="tag off">Suspended</span>
-              <small v-if="!isCrm">{{ c.plan || 'No plan' }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template><template v-if="c.days_left !== null"> · <b :class="{ bad: c.days_left <= 7 }">{{ left(c) }}</b></template></small>
+              <small v-if="!isCrm"><b v-if="c.plan_status === 'trial'">Trial · </b>{{ c.plan || 'No plan' }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template><template v-if="c.days_left !== null"> · <b :class="{ bad: c.days_left <= 7 }">{{ left(c) }}</b></template></small>
               <small v-if="!isCrm">{{ c.users }} user{{ c.users === 1 ? '' : 's' }} · {{ c.invoices }} bills<template v-if="c.last_invoice_at"> · last {{ day(c.last_invoice_at) }}</template></small>
               <small v-if="c.next_follow_up" :class="{ bad: String(c.next_follow_up).slice(0, 10) <= todayStr }">Follow-up: {{ day(c.next_follow_up) }}</small>
               <small v-else-if="c.last_contact">Last {{ c.last_channel }} · {{ day(c.last_contact) }}</small>
@@ -320,6 +339,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
               <button type="button" class="mini" @click="openFollow(c)">Follow-up</button>
               <button type="button" class="mini ghost" @click="toggleMore(c)">{{ open[c.id] ? 'Less' : 'More' }}</button>
               <template v-if="open[c.id]">
+                <button type="button" class="mini" @click="openExtend(c)">Extend days</button>
                 <button type="button" class="mini" @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
                 <button type="button" class="mini" @click="openForm(c)">Edit</button>
                 <button type="button" :class="['mini', c.suspended ? 'ok' : 'danger']" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
@@ -418,6 +438,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .pf-form input,.pf-form select,.pf-form textarea{min-height:38px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px;font-weight:500}
 .pf-form-actions{display:flex;align-items:end}
 .pf-form-actions .save{min-height:38px;padding:8px 20px;color:#fff;background:#2457d6;border:1px solid #2457d6;border-radius:8px;font-weight:800;cursor:pointer}
+.ex-note{margin:0 0 10px;color:#5f6d82;font-size:13px}
 .hist{margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px}
 .hist p{margin:6px 0}.hist span{display:block;color:#758197}
 

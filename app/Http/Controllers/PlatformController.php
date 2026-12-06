@@ -164,6 +164,40 @@ class PlatformController extends Controller
         return back()->with('success', 'Plan saved.');
     }
 
+    /** Adds days to a company's current plan or trial end date (from today if it already ended). */
+    public function extend(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        abort_unless(DB::table('companies')->where('id', $id)->exists(), 404);
+        $data = $request->validate(['days' => ['required', 'integer', 'min:1', 'max:3650']]);
+
+        $sub = DB::table('business_subscriptions')->where('business_id', $id)->orderByDesc('id')->first();
+        if (!$sub) {
+            $planId = DB::table('subscription_plans')->whereRaw('lower(name) = ?', ['free trial'])->value('id')
+                ?: DB::table('subscription_plans')->insertGetId(['name' => 'Free Trial', 'created_at' => now(), 'updated_at' => now()]);
+            $end = now()->addDays($data['days'])->toDateString();
+            DB::table('business_subscriptions')->insert([
+                'business_id' => $id, 'subscription_plan_id' => $planId, 'billing_cycle' => 'trial',
+                'starts_at' => now()->toDateString(), 'ends_at' => $end, 'trial_ends_at' => $end,
+                'status' => 'trial', 'amount' => 0, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            return back()->with('success', 'Trial extended.');
+        }
+
+        $current = $sub->ends_at ?? $sub->trial_ends_at;
+        $base = $current && $current >= now()->toDateString() ? \Illuminate\Support\Carbon::parse($current) : now();
+        $end = $base->copy()->addDays($data['days'])->toDateString();
+        DB::table('business_subscriptions')->where('id', $sub->id)->update([
+            'ends_at' => $end,
+            'trial_ends_at' => $sub->status === 'trial' ? $end : $sub->trial_ends_at,
+            'status' => in_array($sub->status, ['expired', 'cancelled'], true) ? 'trial' : $sub->status,
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Days added.');
+    }
+
     public function followups(Request $request, int $id)
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);

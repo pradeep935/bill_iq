@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -21,7 +22,7 @@ class WebsiteSignupService
     }
 
     /** @return array{user: User, company_id: int}|null null when the email already has an account */
-    public function register(string $name, string $mobile, string $email): ?array
+    public function register(string $name, string $mobile, string $email, ?string $plan = null): ?array
     {
         $email = strtolower(trim($email));
         if (User::query()->where('email', $email)->exists()) {
@@ -32,7 +33,7 @@ class WebsiteSignupService
 
         // The email goes out inside the transaction: if it cannot be sent, nothing is kept and
         // the person can simply try again instead of owning an account they cannot open.
-        $result = DB::transaction(function () use ($name, $mobile, $email, $password) {
+        $result = DB::transaction(function () use ($name, $mobile, $email, $password, $plan) {
             $user = User::query()->create([
                 'name' => $name,
                 'email' => $email,
@@ -56,25 +57,63 @@ class WebsiteSignupService
                 'default_warehouse_code' => 'MAIN',
             ], $user);
 
+            $this->startTrial((int) $made['company']->id, $plan);
+
             Mail::to($email)->send(new WelcomeAccountMail($name, $email, $password, url('/login')));
 
             return ['user' => $user, 'company_id' => (int) $made['company']->id];
         });
 
-        $this->tellSales($name, $mobile, $email);
+        $this->tellSales($name, $mobile, $email, $plan);
 
         return $result;
     }
 
+    /** Website plan key => [name, price per cycle, months]. Same prices as the website's pricing page. */
+    public const PLANS = ['monthly' => ['Monthly', 349, 1], 'quarterly' => ['Quarterly', 999, 3], 'yearly' => ['Yearly', 3499, 12]];
+    private const TRIAL_DAYS = 7;
+
+    /**
+     * Records what the visitor asked for, so the Super Admin can see it: a trial of the plan card they
+     * clicked, or a plain "Free Trial". It is a trial subscription that ends when the free days end.
+     */
+    private function startTrial(int $companyId, ?string $plan): void
+    {
+        if (!Schema::hasTable('business_subscriptions') || !Schema::hasTable('subscription_plans')) {
+            return;
+        }
+        [$label, $price, $months] = self::PLANS[$plan] ?? ['Free Trial', 0, 0];
+        $planId = DB::table('subscription_plans')->whereRaw('lower(name) = ?', [strtolower($label)])->value('id')
+            ?: DB::table('subscription_plans')->insertGetId([
+                'name' => $label,
+                'monthly_price' => $months === 1 ? $price : 0,
+                'yearly_price' => $months === 12 ? $price : 0,
+                'trial_days' => self::TRIAL_DAYS,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        $ends = now()->addDays(self::TRIAL_DAYS)->toDateString();
+        DB::table('business_subscriptions')->insert([
+            'business_id' => $companyId,
+            'subscription_plan_id' => $planId,
+            'billing_cycle' => 'trial',
+            'starts_at' => now()->toDateString(),
+            'ends_at' => $ends,
+            'trial_ends_at' => $ends,
+            'status' => 'trial',
+            'amount' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     /** The account already exists by now, so a failure here is only logged, never shown to the visitor. */
-    private function tellSales(string $name, string $mobile, string $email): void
+    private function tellSales(string $name, string $mobile, string $email, ?string $plan = null): void
     {
         $to = (string) config('services.website_signup.notify');
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return;
         }
         try {
-            Mail::to($to)->send(new NewSignupNoticeMail($name, $mobile, $email, url('/login')));
+            Mail::to($to)->send(new NewSignupNoticeMail($name, $mobile, $email, url('/login'), self::PLANS[$plan][0] ?? 'Free trial'));
         } catch (\Throwable $e) {
             report($e);
         }

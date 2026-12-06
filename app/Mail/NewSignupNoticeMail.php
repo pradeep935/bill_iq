@@ -14,6 +14,7 @@ class NewSignupNoticeMail extends Mailable
         public string $mobile,
         public string $email,
         public string $loginUrl,
+        public string $interest = 'Free trial',
     ) {
     }
 

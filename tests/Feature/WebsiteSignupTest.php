@@ -33,6 +33,20 @@ class WebsiteSignupTest extends TestCase
         $this->assertSame(0, User::query()->count());
     }
 
+    public function test_signup_records_the_plan_asked_for_as_a_trial(): void
+    {
+        config(['services.website_signup.key' => 'secret-key']);
+        Mail::fake();
+
+        $this->post_($this->body + ['plan' => 'quarterly'])->assertCreated();
+        $companyId = User::query()->where('email', 'asha@example.com')->value('tenant_id');
+        $sub = DB::table('business_subscriptions')->where('business_id', $companyId)->first();
+        $this->assertSame('trial', $sub->status);
+        $this->assertSame('Quarterly', DB::table('subscription_plans')->where('id', $sub->subscription_plan_id)->value('name'));
+        $this->assertSame(now()->addDays(7)->toDateString(), substr((string) $sub->ends_at, 0, 10));
+        $this->post_(['name' => 'B', 'mobile' => '9876543211', 'email' => 'b@example.com', 'plan' => 'gold'])->assertStatus(422);
+    }
+
     public function test_signup_makes_a_working_account_and_emails_the_login(): void
     {
         config(['services.website_signup.key' => 'secret-key']);

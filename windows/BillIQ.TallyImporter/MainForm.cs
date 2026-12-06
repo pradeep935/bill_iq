@@ -4,7 +4,7 @@ namespace BillIQ.TallyImporter;
 
 internal sealed class MainForm : Form
 {
-    private readonly TextBox _billiqUrl = new() { Text = "https://billiq.rpaywin.com", Width = 360 };
+    private readonly TextBox _billiqUrl = new() { Text = "https://app.billiq.co.in", Width = 360 };
     private readonly TextBox _pairingCode = new() { Width = 220, CharacterCasing = CharacterCasing.Upper };
     private readonly ComboBox _company = new() { Width = 360, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly ComboBox _mode = new() { Width = 170, DropDownStyle = ComboBoxStyle.DropDownList };

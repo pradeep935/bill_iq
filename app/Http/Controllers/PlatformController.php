@@ -15,9 +15,10 @@ class PlatformController extends Controller
         abort_unless($request->user()?->isSuperAdmin(), 403);
 
         $companies = DB::table('companies')->orderByDesc('id')->get();
+        $phoneCol = Schema::hasColumn('users', 'phone') ? 'users.phone' : DB::raw('NULL as phone');
         $access = DB::table('company_user_access')
             ->join('users', 'users.id', '=', 'company_user_access.user_id')
-            ->select('company_user_access.company_id', 'users.id as user_id', 'users.phone', 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status')
+            ->select('company_user_access.company_id', 'users.id as user_id', $phoneCol, 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status')
             ->get()->groupBy('company_id');
         $subs = Schema::hasTable('business_subscriptions')
             ? DB::table('business_subscriptions')
@@ -73,13 +74,13 @@ class PlatformController extends Controller
             'stats' => [
                 'companies' => $companies->count(),
                 'users' => DB::table('users')->count(),
-                'active_users' => DB::table('users')->where('is_active', 1)->count(),
+                'active_users' => Schema::hasColumn('users', 'is_active') ? DB::table('users')->where('is_active', 1)->count() : DB::table('users')->count(),
                 'new_companies_month' => $companies->filter(fn ($c) => $c->created_at && $c->created_at >= $monthStart)->count(),
                 'invoices' => (int) $invoices->sum('c'),
             ],
             'companies' => $rows,
             'followups_ready' => $hasFollow,
-            'plan_names' => DB::table('subscription_plans')->orderBy('name')->pluck('name'),
+            'plan_names' => Schema::hasTable('subscription_plans') ? DB::table('subscription_plans')->orderBy('name')->pluck('name') : [],
         ]);
     }
 

@@ -26,6 +26,7 @@
         <strong>Check before filing:</strong>
         <span v-if="d.gstr1.missing_hsn"> {{ d.gstr1.missing_hsn }} invoice(s) have items without HSN.</span>
         <span v-if="d.gstr1.odd_rates.length"> Non-standard GST rates found: {{ d.gstr1.odd_rates.join('%, ') }}%.</span>
+        <span v-if="d.gstr1.odd_rates.length" class="gr-warn-note"><br>Invoices imported from Tally carry one blended rate for the whole bill, not each item's own rate. The totals above are right, but do not file the rate-wise GSTR-1 tables (B2CS, HSN) from this month. Use the return already filed from Tally, or the GST filer's data.</span>
       </div>
 
       <h3>GSTR-1 summary</h3>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\NewSignupNoticeMail;
 use App\Mail\WelcomeAccountMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,6 +50,7 @@ class WebsiteSignupTest extends TestCase
         $this->assertDatabaseHas('company_user_access', ['user_id' => $user->id, 'company_id' => $user->tenant_id]);
 
         $password = null;
+        Mail::assertSent(NewSignupNoticeMail::class, fn (NewSignupNoticeMail $mail) => $mail->hasTo('sales@billiq.co.in') && $mail->email === 'asha@example.com');
         Mail::assertSent(WelcomeAccountMail::class, function (WelcomeAccountMail $mail) use (&$password) {
             $password = $mail->password;
             return $mail->hasTo('asha@example.com') && strlen($mail->password) === 12;

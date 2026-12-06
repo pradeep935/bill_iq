@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\NewSignupNoticeMail;
 use App\Mail\WelcomeAccountMail;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class WebsiteSignupService
 
         // The email goes out inside the transaction: if it cannot be sent, nothing is kept and
         // the person can simply try again instead of owning an account they cannot open.
-        return DB::transaction(function () use ($name, $mobile, $email, $password) {
+        $result = DB::transaction(function () use ($name, $mobile, $email, $password) {
             $user = User::query()->create([
                 'name' => $name,
                 'email' => $email,
@@ -59,6 +60,24 @@ class WebsiteSignupService
 
             return ['user' => $user, 'company_id' => (int) $made['company']->id];
         });
+
+        $this->tellSales($name, $mobile, $email);
+
+        return $result;
+    }
+
+    /** The account already exists by now, so a failure here is only logged, never shown to the visitor. */
+    private function tellSales(string $name, string $mobile, string $email): void
+    {
+        $to = (string) config('services.website_signup.notify');
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+        try {
+            Mail::to($to)->send(new NewSignupNoticeMail($name, $mobile, $email, url('/login')));
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** 12 characters without look-alikes (0/O, 1/l/I), always with a letter and a number. */

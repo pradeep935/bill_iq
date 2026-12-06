@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { BarElement, CategoryScale, Chart as ChartJS, LinearScale, Tooltip } from 'chart.js';
 import { Bar } from 'vue-chartjs';
@@ -144,8 +144,11 @@ const mail = (c) => {
   openFollow(c, 'email');
 };
 
-const open = ref({});
-const toggleMore = (c) => { open.value = { ...open.value, [c.id]: !open.value[c.id] }; };
+const menu = ref(null);
+const run = (fn) => { menu.value = null; fn(); };
+const closeMenu = () => { menu.value = null; };
+onMounted(() => document.addEventListener('click', closeMenu));
+onBeforeUnmount(() => document.removeEventListener('click', closeMenu));
 const noPlan = computed(() => props.companies.filter((c) => c.days_left === null));
 const suspended = computed(() => props.companies.filter((c) => c.suspended));
 const kpis = computed(() => isCrm.value ? [
@@ -334,16 +337,20 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
               <small v-else-if="c.last_contact">Last {{ c.last_channel }} · {{ day(c.last_contact) }}</small>
             </div>
             <div class="co-actions">
-              <button type="button" class="mini wa" :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
-              <button type="button" class="mini" :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
-              <button type="button" class="mini" @click="openFollow(c)">Follow-up</button>
-              <button type="button" class="mini ghost" @click="toggleMore(c)">{{ open[c.id] ? 'Less' : 'More' }}</button>
-              <template v-if="open[c.id]">
-                <button type="button" class="mini" @click="openExtend(c)">Extend days</button>
-                <button type="button" class="mini" @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
-                <button type="button" class="mini" @click="openForm(c)">Edit</button>
-                <button type="button" :class="['mini', c.suspended ? 'ok' : 'danger']" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
-              </template>
+              <button type="button" class="mini wa" :disabled="!c.phone" :title="c.phone ? 'Message on WhatsApp' : 'No mobile number'" @click="whatsapp(c)">WhatsApp</button>
+              <div class="menu-wrap">
+                <button type="button" class="mini menu-btn" :aria-expanded="menu === c.id" @click.stop="menu = menu === c.id ? null : c.id">Actions <span aria-hidden="true">▾</span></button>
+                <div v-if="menu === c.id" class="menu" @click.stop>
+                  <button type="button" :disabled="!(c.owner?.email || c.email)" @click="run(() => mail(c))">Send email</button>
+                  <button type="button" @click="run(() => openFollow(c))">Follow-up / note</button>
+                  <hr>
+                  <button type="button" @click="run(() => openExtend(c))">Extend days</button>
+                  <button type="button" @click="run(() => openPlan(c))">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
+                  <hr>
+                  <button type="button" @click="run(() => openForm(c))">Edit details</button>
+                  <button type="button" :class="c.suspended ? 'ok' : 'danger'" @click="run(() => toggle(c))">{{ c.suspended ? 'Activate company' : 'Suspend company' }}</button>
+                </div>
+              </div>
             </div>
           </div>
           <p v-if="!rows.length" class="empty">No companies found.</p>
@@ -354,7 +361,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 </template>
 
 <style scoped>
-.dash{display:grid;gap:16px;color:#17233b}
+.dash{display:grid;gap:16px;padding-bottom:150px;color:#17233b}
 .dash a{color:inherit;text-decoration:none}
 .panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}
 .panel h2{margin:0;font-size:16px;font-weight:800}
@@ -423,12 +430,19 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .co small{color:#758197;font-size:12px;overflow-wrap:anywhere}
 .co small b.bad,.co small.bad{color:#dc2626;font-weight:800}
 .co-info .tag{justify-self:start}
-.co-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:330px}
+.co-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .mini{min-height:32px;padding:5px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:750;cursor:pointer}
 .mini:hover{border-color:#2457d6;color:#2457d6}
 .mini:disabled{opacity:.45;cursor:not-allowed}
 .mini.wa{color:#fff;background:#16a34a;border-color:#16a34a}.mini.wa:disabled{background:#cbd5e1;border-color:#cbd5e1}
-.mini.ghost{border-style:dashed}
+.menu-wrap{position:relative}
+.menu-btn span{margin-left:4px;font-size:10px}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;min-width:190px;padding:6px;background:#fff;border:1px solid #dfe6ef;border-radius:10px;box-shadow:0 12px 30px rgba(15,34,66,.16)}
+.menu button{padding:9px 12px;color:#344159;background:none;border:0;border-radius:7px;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
+.menu button:hover:not(:disabled){background:#f2f6ff;color:#2457d6}
+.menu button:disabled{opacity:.4;cursor:not-allowed}
+.menu button.danger{color:#dc2626}.menu button.ok{color:#16a34a}
+.menu hr{width:100%;margin:4px 0;border:0;border-top:1px solid #eef2f7}
 .mini.danger{color:#dc2626;border-color:#fca5a5}.mini.ok{color:#16a34a;border-color:#86efac}
 .empty{margin:0;padding:18px 0;color:#758197;font-size:13px;text-align:center}
 

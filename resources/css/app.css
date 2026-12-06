@@ -1924,3 +1924,11 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
     body .aic .aic-fab { bottom: 88px !important; right: 10px !important; transform: scale(.8); transform-origin: bottom right; }
     body:has(.bill-action-footer) .aic .aic-fab { bottom: 124px !important; }
 }
+
+/* Phone: everything one step smaller, like a native app (text, boxes and buttons together). */
+@media (max-width: 760px) {
+    html { zoom: .86; }
+    body { -webkit-text-size-adjust: 100%; }
+    /* iPhones zoom the page when a field under 16px gets focus. Keep the real size at 16px there. */
+    @supports (-webkit-touch-callout: none) { input, select, textarea { font-size: 16px !important; } }
+}

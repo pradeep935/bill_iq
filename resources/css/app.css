@@ -2014,3 +2014,8 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
     body .bill-main .print-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
     body .bill-main .print-check-grid > label { min-height: 38px; padding: 6px 8px; font-size: 12px; }
 }
+
+/* Phone: a list shown as cards does not need a second frame around it. */
+@media (max-width: 760px) {
+    body .bill-main div:has(> table[data-cards]), body .bill-main div:has(> table.bq-table) { border: 0 !important; padding: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; }
+}

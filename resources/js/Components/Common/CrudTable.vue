@@ -403,11 +403,11 @@ thead .crud-action-column {
   .crud-cards.crud-table-wrap { overflow-x: visible; }
   .crud-cards .crud-table, .crud-cards .crud-table tbody { display: block; min-width: 0; width: 100%; }
   .crud-cards .crud-table thead { display: none; }
-  .crud-cards .crud-table tbody tr { border: 1px solid #e3e9f2; border-radius: 10px; display: grid; gap: 6px 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; padding: 12px; }
-  .crud-cards .crud-table tbody tr td { border: 0; display: block; min-width: 0 !important; overflow-wrap: anywhere; padding: 0; white-space: normal; width: auto !important; }
-  .crud-cards .crud-table td[data-label]::before { color: #8490a2; content: attr(data-label); display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+  .crud-cards .crud-table tbody tr { border: 1px solid #e3e9f2; border-radius: 10px; display: grid; gap: 6px 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; padding: 10px 12px; }
+  .crud-cards .crud-table tbody tr td { border: 0; display: block; min-width: 0 !important; overflow-wrap: anywhere; padding: 0; white-space: normal; width: auto !important; font-size: 12px; line-height: 1.3; }
+  .crud-cards .crud-table td[data-label]::before { color: #8490a2; content: attr(data-label); display: block; font-size: 8.5px; font-weight: 800; text-transform: uppercase; }
   .crud-cards .crud-table td[data-col="image"], .crud-cards .crud-table td[data-col="expand"] { display: none; }
-  .crud-cards .crud-table td[data-col="name"], .crud-cards .crud-table td[data-col="product_name"] { grid-column: 1 / -1; order: -1; }
+  .crud-cards .crud-table td[data-col="name"], .crud-cards .crud-table td[data-col="product_name"] { grid-column: 1 / -1; order: -1; font-size: 14px; }
   .crud-cards .crud-table td[data-col="name"]::before, .crud-cards .crud-table td[data-col="product_name"]::before { display: none; }
   .crud-cards .crud-table td.crud-select-column { display: none; }
   .crud-cards .crud-table td.crud-action-column, .crud-cards .crud-table td.crud-state { grid-column: 1 / -1; text-align: left !important; }

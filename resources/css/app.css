@@ -1952,3 +1952,45 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
     body .bill-main table.si-table[data-cards] .row-actions > button, body .bill-main table.si-table[data-cards] .row-actions > .row-menu, body .bill-main table.si-table[data-cards] .row-actions > div { flex: 0 0 auto; }
     body .bill-main table.si-table[data-cards] .row-actions button { min-height: 34px; padding: 4px 14px; font-size: 12px; }
 }
+
+/* Phone: every list card a little tighter, so more rows are seen at once. */
+@media (max-width: 760px) {
+    body .bill-main table[data-cards] > tbody > tr, body .bill-main table[data-cards] > tfoot > tr { gap: 5px 10px; margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; }
+    body .bill-main table[data-cards] > * > tr > td, body .bill-main table[data-cards] > * > tr > th { font-size: 12.5px; line-height: 1.3; }
+    body .bill-main table[data-cards] > * > tr > td[data-label]:not([data-label=""])::before { margin-bottom: 1px; font-size: 9px; letter-spacing: .3px; }
+    body .bill-main .bq-table tr { margin-bottom: 8px; padding: 10px 12px; border-radius: 12px; }
+    body .bill-main .bq-table.bq-labeled tr { gap: 5px 10px; }
+    body .bill-main .bq-table td { font-size: 12.5px; line-height: 1.3; }
+    body .bill-main .bq-table.bq-labeled td[data-label]:not(.bq-name)::before { margin-bottom: 1px; font-size: 9px; letter-spacing: .3px; }
+    body .bill-main .bq-table td.bq-name { font-size: 14px; }
+    body .bill-main .bq-table td.bq-actions, body .bill-main table[data-cards] td:last-child:has(button) { padding-top: 4px; }
+    body .bill-main .bq-table .row-actions button, body .bill-main table[data-cards] .row-actions button { min-height: 32px; padding: 3px 12px; font-size: 12px; }
+    body .bill-main .bq-table td.bq-name .bq-link { min-height: 0; padding: 0; border: 0; background: none; text-align: left; }
+}
+
+/* Phone: a customer as a short card: name and status, mobile and balance, then bills and last purchase. */
+@media (max-width: 760px) {
+    body .bill-main .bq-table.bq-labeled tr:has(> td[data-label="GSTIN"]) { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; }
+    body .bill-main .bq-table.bq-labeled tr:has(> td[data-label="GSTIN"]) > td { grid-column: auto; }
+    body .bill-main .bq-table.bq-labeled tr:has(> td[data-label="GSTIN"]) > td::before { display: none; }
+    body .bill-main .bq-table.bq-labeled tr > td.bq-name:has(+ td[data-label="Mobile"]) { grid-column: 1; grid-row: 1; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Status"] { grid-column: 2; grid-row: 1; justify-self: end; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Mobile"] { grid-column: 1; grid-row: 2; font-size: 13px; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Balance"] { grid-column: 2; grid-row: 2; justify-self: end; text-align: right !important; font-size: 13px; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Bills"] { grid-column: 1; grid-row: 3; color: #758197; font-size: 12px; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Bills"]::before { display: inline !important; content: 'Bills '; font-size: 12px !important; font-weight: 600 !important; text-transform: none !important; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Last purchase"] { grid-column: 2; grid-row: 3; justify-self: end; color: #758197; font-size: 12px; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="Last purchase"]::before { display: inline !important; content: 'Last '; font-size: 12px !important; font-weight: 600 !important; text-transform: none !important; }
+    body .bill-main .bq-table.bq-labeled tr > td[data-label="GSTIN"] { display: none; }
+    body .bill-main .bq-table.bq-labeled tr:has(> td[data-label="GSTIN"]) > td.bq-actions { grid-column: 1 / -1; grid-row: 4; margin-top: 6px; padding-top: 8px; border-top: 1px solid #eef2f6; }
+}
+
+/* Phone: cards with many fields (products, stock) show three small columns, so a card is about half as tall. */
+@media (max-width: 760px) {
+    body .bill-main table[data-cards] > tbody > tr:has(> td:nth-child(8)):not(:has(> td.si-actions)),
+    body .bill-main .bq-table.bq-labeled tr:has(> td:nth-child(8)):not(:has(> td[data-label="GSTIN"])) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+    body .bill-main table[data-cards] > tbody > tr:has(> td:nth-child(8)):not(:has(> td.si-actions)) > td[data-label]:not([data-label=""])::before,
+    body .bill-main .bq-table.bq-labeled tr:has(> td:nth-child(8)):not(:has(> td[data-label="GSTIN"])) > td[data-label]:not(.bq-name)::before { font-size: 8.5px; }
+    body .bill-main table[data-cards] > tbody > tr:has(> td:nth-child(8)):not(:has(> td.si-actions)) > td:not(:first-child):not([colspan]),
+    body .bill-main .bq-table.bq-labeled tr:has(> td:nth-child(8)):not(:has(> td[data-label="GSTIN"])) > td:not(.bq-name):not(.bq-actions) { grid-column: auto; font-size: 12px; overflow-wrap: anywhere; }
+}

@@ -116,6 +116,18 @@ class GstReturnService
         ];
     }
 
+    /** The number with its running-number digit group blanked, so one series shares one key. */
+    private function seriesKey(string $number, int $pick): string
+    {
+        $i = -1;
+
+        return preg_replace_callback('/\d+/', function ($m) use (&$i, $pick) {
+            $i++;
+
+            return $i === $pick ? '#' : $m[0];
+        }, $number);
+    }
+
     /** Rate-wise lines of one credit note, from its own items. */
     private function returnRates(int $returnId): array
     {
@@ -130,10 +142,26 @@ class GstReturnService
     /** "Documents issued" table: invoice and credit-note number ranges per series, as the portal asks. */
     private function documentSeries(int $businessId, string $from, string $to): array
     {
+        // Numbers look like INV-2026-00001 or HSJE/476/26-27 (financial year at the end), so the running
+        // number is the digit group that changes most; everything around it is the series.
         $series = function ($numbers) {
-            return collect($numbers)->filter()->groupBy(fn ($n) => preg_replace('/\d+$/', '', (string) $n))->map(function ($g) {
-                $sorted = $g->sortBy(fn ($n) => preg_match('/(\d+)$/', (string) $n, $m) ? (int) $m[1] : 0)->values();
-                return ['from' => $sorted->first(), 'to' => $sorted->last(), 'totnum' => $sorted->count(), 'cancel' => 0, 'net_issue' => $sorted->count()];
+            $numbers = collect($numbers)->filter()->map(fn ($n) => (string) $n)->unique()->values();
+            if ($numbers->isEmpty()) {
+                return [];
+            }
+            $runs = $numbers->map(fn ($n) => preg_match_all('/\d+/', $n, $m) ? $m[0] : []);
+            $width = $runs->map(fn ($r) => count($r))->max();
+            $pick = collect(range(0, max(0, $width - 1)))->sortByDesc(fn ($i) => $runs->map(fn ($r) => $r[$i] ?? null)->unique()->count())->first() ?? 0;
+            $keyed = $numbers->map(function ($n, $k) use ($runs, $pick) {
+                $digits = $runs[$k][$pick] ?? null;
+                $key = $digits === null ? $n : preg_replace('/\d+/', '#', $n, 1 + $pick);
+                return ['n' => $n, 'seq' => (int) $digits, 'key' => $digits === null ? $n : $this->seriesKey($n, $pick)];
+            });
+            return $keyed->groupBy('key')->map(function ($g) {
+                $sorted = $g->sortBy('seq')->values();
+                $count = $sorted->count();
+                $span = max($count, $sorted->last()['seq'] - $sorted->first()['seq'] + 1);
+                return ['from' => $sorted->first()['n'], 'to' => $sorted->last()['n'], 'totnum' => $span, 'cancel' => $span - $count, 'net_issue' => $count];
             })->values()->all();
         };
         $docs = [];

@@ -61,4 +61,21 @@ class GstRatePerLineTest extends TestCase
         $this->assertSame(18.0, (float) $json['cdnr'][0]['nt'][0]['itms'][0]['itm_det']['rt']);
         $this->assertSame(5, collect($json['doc_issue']['doc_det'])->last()['doc_num']);
     }
+
+    public function test_document_series_handles_financial_year_suffix_and_gaps(): void
+    {
+        $biz = DB::table('companies')->insertGetId(['name' => 'Doc Co', 'created_at' => now(), 'updated_at' => now()]);
+        $branch = DB::table('branches')->insertGetId(['business_id' => $biz, 'name' => 'Main', 'code' => 'MAIN', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $wh = DB::table('warehouses')->insertGetId(['business_id' => $biz, 'branch_id' => $branch, 'name' => 'Store', 'code' => 'ST', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $svc = app(GstReturnService::class);
+        $m = new \ReflectionMethod($svc, 'documentSeries');
+        $m->setAccessible(true);
+        foreach (['PTL/H/079/26-27', 'PTL/H/080/26-27', 'PTL/H/082/26-27', 'PTL/H/090/26-27'] as $n) {
+            DB::table('sales_vouchers')->insert(['business_id' => $biz, 'branch_id' => $branch, 'warehouse_id' => $wh, 'invoice_number' => $n, 'voucher_number' => 'V' . $n, 'invoice_date' => '2026-08-05', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $docs = $m->invoke($svc, $biz, '2026-08-01', '2026-08-31');
+        $row = $docs[0]['docs'];
+        $this->assertCount(1, $row);
+        $this->assertSame(['from' => 'PTL/H/079/26-27', 'to' => 'PTL/H/090/26-27', 'totnum' => 12, 'cancel' => 8, 'net_issue' => 4], $row[0]);
+    }
 }

@@ -59,6 +59,13 @@ class ProformaController extends Controller
         return response()->json(['message' => "Proforma {$row->quotation_number} saved.", 'proforma' => $this->proformas->present($row)], $proforma ? 200 : 201);
     }
 
+    public function preview(QuotationRequest $request, InvoiceDocumentRenderer $renderer, ?int $proforma = null)
+    {
+        $this->allow();
+
+        return response($renderer->renderSalesInvoice($this->proformas->preview($request->validated(), $proforma)))->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
     public function status(Request $request, int $proforma)
     {
         $this->allow();

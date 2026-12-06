@@ -875,6 +875,13 @@ const completeSale = async () => {
     if (postSaleActions.whatsapp) await shareLastSaleWhatsApp(sale, whatsappWindow);
 };
 
+// Preview: keep the bill as a draft and show it as an invoice in a new tab, before taking payment.
+const previewBill = async () => {
+    const previewWindow = window.open('about:blank', '_blank');
+    const sale = await save('draft', { print: true, printWindow: previewWindow, printFormat: 'a4' });
+    if (!sale && previewWindow) previewWindow.close();
+};
+
 const printAndNew = async (format = defaultPrintFormat.value) => {
     const printWindow = window.open('about:blank', '_blank');
     const sale = await save('approved', { print: true, printWindow, printFormat: format });
@@ -1209,6 +1216,7 @@ onUnmounted(() => {
 	                </div>
 	                <div class="pos-footer-actions">
                     <div class="pos-footer-group">
+                        <button class="pos-action secondary" type="button" title="See how the invoice will look (saves it as a draft)" :disabled="saving || !hasCartItems" @click="previewBill">Preview</button>
                         <button class="pos-action secondary" type="button" title="Save invoice as draft" :disabled="saving || !hasCartItems" @click="save('draft')">{{ saving && savingAction === 'draft' ? 'Saving...' : 'Save Draft' }}</button>
                         <button class="pos-action secondary" type="button" title="Hold invoice for later recall" :disabled="saving || !hasCartItems" @click="save('hold')">{{ saving && savingAction === 'hold' ? 'Holding...' : 'Hold Bill' }}</button>
                     </div>

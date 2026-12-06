@@ -66,6 +66,20 @@ class ProformaService
         ];
     }
 
+    /** Builds the printable document from unsaved form data. Nothing is kept: the save is rolled back. */
+    public function preview(array $data, ?int $id = null): array
+    {
+        DB::beginTransaction();
+        try {
+            $document = $this->document($this->save($data, $id));
+        } finally {
+            DB::rollBack();
+        }
+        $document['invoice_number'] = 'PREVIEW';
+
+        return $document;
+    }
+
     public function find(int $id): Quotation
     {
         return Quotation::query()

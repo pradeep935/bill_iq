@@ -64,6 +64,19 @@ class ProformaTest extends TestCase
         $this->assertSame('', app(ProformaService::class)->present(app(ProformaService::class)->find($saved->id))['tax_type']);
     }
 
+    public function test_preview_shows_the_unsaved_form_and_keeps_nothing(): void
+    {
+        [$customerId, $productId] = $this->fixture();
+
+        $document = app(ProformaService::class)->preview($this->payload($customerId, $productId, ['shipping_amount' => 50]));
+
+        $this->assertSame('PREVIEW', $document['invoice_number']);
+        $this->assertEquals(404, (float) $document['grand_total']);
+        $this->assertStringContainsString('Proforma Invoice', app(InvoiceDocumentRenderer::class)->renderSalesInvoice($document));
+        $this->assertSame(0, Quotation::query()->count());
+        $this->assertSame(0, DB::table('order_status_histories')->count());
+    }
+
     public function test_one_proforma_makes_one_draft_invoice_with_the_same_total_until_it_is_cancelled(): void
     {
         [$customerId, $productId] = $this->fixture();

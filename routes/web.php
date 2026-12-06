@@ -267,6 +267,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/proforma/list', [ProformaController::class, 'list'])->name('proforma.list');
             Route::get('/proforma/references', [ProformaController::class, 'references'])->name('proforma.references');
             Route::post('/proforma', [ProformaController::class, 'save'])->name('proforma.store');
+            Route::post('/proforma/preview/{proforma?}', [ProformaController::class, 'preview'])->whereNumber('proforma')->name('proforma.preview');
             Route::get('/proforma/{proforma}', [ProformaController::class, 'show'])->whereNumber('proforma')->name('proforma.show');
             Route::put('/proforma/{proforma}', [ProformaController::class, 'save'])->whereNumber('proforma')->name('proforma.update');
             Route::post('/proforma/{proforma}/status', [ProformaController::class, 'status'])->whereNumber('proforma')->name('proforma.status');

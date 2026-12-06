@@ -133,6 +133,30 @@ const addPayment = () => {
     if (method) form.payments.push({ payment_method_id: method.id, amount: totals.value.balance, reference_number: '', payment_date: today, notes: '' });
 };
 
+// Preview of a bill that is still a draft: keep it as draft, then show the invoice in a new tab.
+const preview = async () => {
+    if (saving.value) return;
+    error.value = '';
+    if (!form.items.length) { error.value = 'Add at least one item.'; return; }
+    saving.value = 'preview';
+    const tab = window.open('about:blank', '_blank');
+    try {
+        await axios.put(`/app/sales/invoices/${props.sale.id}`, {
+            ...form, status: 'draft',
+            voucher_discount_type: form.voucher_discount_type || null,
+            items: form.items.map(({ batches, sale_packs, usual_rate, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            payments: form.payments.filter((p) => number(p.amount) > 0),
+        });
+        const url = SalesApi.printUrl(props.sale.id, 'a4');
+        if (tab) tab.location.href = url; else window.open(url, '_blank');
+    } catch (e) {
+        tab?.close();
+        error.value = Object.values(e.response?.data?.errors || {})[0]?.[0] || e.response?.data?.message || 'Could not make the preview.';
+    } finally {
+        saving.value = '';
+    }
+};
+
 const save = async (status) => {
     if (saving.value) return;
     error.value = '';
@@ -253,6 +277,7 @@ const save = async (status) => {
 
             <p v-if="error" class="ei-error" role="alert">{{ error }}</p>
             <div class="ei-foot">
+                <button v-if="!posted" type="button" class="secondary" :disabled="Boolean(saving)" @click="preview">{{ saving === 'preview' ? 'Opening…' : 'Preview' }}</button>
                 <button v-if="!posted" type="button" :disabled="Boolean(saving)" @click="save('draft')">{{ saving === 'draft' ? 'Saving…' : 'Save Draft' }}</button>
                 <button type="button" class="primary" :disabled="Boolean(saving)" @click="save('approved')">{{ saving === 'approved' ? 'Saving…' : (posted ? 'Save Changes' : 'Confirm & Post') }}</button>
             </div>

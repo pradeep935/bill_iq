@@ -200,7 +200,7 @@ onMounted(async () => {
                                     <div class="row-actions">
                                         <button v-if="isOpen(row)" type="button" class="bq-quick pay-now" :disabled="busy" @click="makeInvoice(row)">Make Bill</button>
                                         <a v-else-if="row.invoice" class="pf-link" :href="`${base()}/invoices?edit=${row.invoice.id}`">Open Bill</a>
-                                        <button type="button" class="bq-quick" @click="print(row)">Print</button>
+                                        <button type="button" class="bq-quick" @click="print(row)">Preview / Print</button>
                                         <RowActionMenu :open="menu === row.id" :show-view="false" more-label="More" more-title="Proforma actions" @toggle="menu = menu === row.id ? null : row.id" @close="menu = null">
                                             <button v-if="isOpen(row)" type="button" @click="open(row)">Edit</button>
                                             <button type="button" @click="open(row, true)">Make a copy</button>

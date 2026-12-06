@@ -196,32 +196,58 @@ const close = () => {
     emit('close');
 };
 
+const checkForm = () => {
+    error.value = '';
+    if (!form.customer_id) { error.value = 'Choose the customer.'; return false; }
+    if (!form.items.length) { error.value = 'Add at least one item.'; return false; }
+    if (form.items.some((item) => number(item.quantity) <= 0)) { error.value = 'Every item needs a quantity.'; return false; }
+    if (form.valid_until && form.valid_until < form.quotation_date) { error.value = 'Valid till date is before the proforma date.'; return false; }
+    return true;
+};
+
+const buildPayload = () => ({
+    ...form,
+    branch_id: form.branch_id || null,
+    valid_until: form.valid_until || null,
+    tax_type: form.tax_type || null,
+    discount_type: number(form.discount_value) > 0 ? form.discount_type : null,
+    discount_value: form.discount_value || 0,
+    shipping_amount: form.shipping_amount || 0,
+    status: record.status === 'accepted' ? 'accepted' : 'sent',
+    items: form.items.map((item) => ({
+        product_id: item.product_id, variant_id: item.variant_id || null, batch_id: item.batch_id || null, unit_id: item.unit_id || null,
+        description: item.description || null, quantity: item.quantity, unit_price: item.unit_price || 0,
+        discount_type: number(item.discount_value) > 0 ? item.discount_type : null, discount_value: item.discount_value || 0,
+        gst_rate: item.gst_rate || 0, cess_rate: item.cess_rate || 0, tax_inclusive: Boolean(item.tax_inclusive),
+    })),
+});
+
+const previewing = ref(false);
+const preview = async () => {
+    if (previewing.value || saving.value || !checkForm()) return;
+    previewing.value = true;
+    const tab = window.open('', '_blank');
+    try {
+        const base = '/app/sales/proforma/preview';
+        const { data } = await axios.post(isNew ? base : `${base}/${record.id}`, buildPayload(), { responseType: 'text', transformResponse: (r) => r });
+        const url = URL.createObjectURL(new Blob([data], { type: 'text/html' }));
+        if (tab) tab.location.href = url; else window.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } catch (e) {
+        tab?.close();
+        error.value = firstError(e, 'Could not make the preview. Please check the form.');
+    } finally {
+        previewing.value = false;
+    }
+};
+
 const save = async (printAfter = false) => {
     if (saving.value) return;
-    error.value = '';
-    if (!form.customer_id) { error.value = 'Choose the customer.'; return; }
-    if (!form.items.length) { error.value = 'Add at least one item.'; return; }
-    if (form.items.some((item) => number(item.quantity) <= 0)) { error.value = 'Every item needs a quantity.'; return; }
-    if (form.valid_until && form.valid_until < form.quotation_date) { error.value = 'Valid till date is before the proforma date.'; return; }
+    if (!checkForm()) return;
     saving.value = true;
     const tab = printAfter ? window.open('', '_blank') : null;
     try {
-        const payload = {
-            ...form,
-            branch_id: form.branch_id || null,
-            valid_until: form.valid_until || null,
-            tax_type: form.tax_type || null,
-            discount_type: number(form.discount_value) > 0 ? form.discount_type : null,
-            discount_value: form.discount_value || 0,
-            shipping_amount: form.shipping_amount || 0,
-            status: record.status === 'accepted' ? 'accepted' : 'sent',
-            items: form.items.map((item) => ({
-                product_id: item.product_id, variant_id: item.variant_id || null, batch_id: item.batch_id || null, unit_id: item.unit_id || null,
-                description: item.description || null, quantity: item.quantity, unit_price: item.unit_price || 0,
-                discount_type: number(item.discount_value) > 0 ? item.discount_type : null, discount_value: item.discount_value || 0,
-                gst_rate: item.gst_rate || 0, cess_rate: item.cess_rate || 0, tax_inclusive: Boolean(item.tax_inclusive),
-            })),
-        };
+        const payload = buildPayload();
         const { data } = isNew
             ? await axios.post('/app/sales/proforma', payload)
             : await axios.put(`/app/sales/proforma/${record.id}`, payload);
@@ -338,6 +364,7 @@ onMounted(() => {
             <p class="pf-hint">A proforma does not change stock or accounts.</p>
             <p v-if="error" class="pf-error" role="alert">{{ error }}</p>
             <div class="pf-foot">
+                <button type="button" class="secondary" :disabled="saving || previewing" @click="preview">{{ previewing ? 'Opening…' : 'Preview' }}</button>
                 <button type="button" :disabled="saving" @click="save(true)">Save &amp; Print</button>
                 <button type="button" class="primary" :disabled="saving" @click="save(false)">{{ saving ? 'Saving…' : 'Save' }}</button>
             </div>

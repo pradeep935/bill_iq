@@ -41,6 +41,9 @@ class AccountingService
             'customers' => Customer::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('customer_name')->limit(5000)->get(),
             'suppliers' => Supplier::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('supplier_name')->limit(5000)->get(),
             'settings' => BusinessAccountSetting::query()->where('business_id', $businessId)->first(),
+            'periods' => \Illuminate\Support\Facades\Schema::hasTable('accounting_periods')
+                ? \Illuminate\Support\Facades\DB::table('accounting_periods')->where('business_id', $businessId)->orderByDesc('start_date')->get(['id', 'financial_year', 'start_date', 'end_date', 'status'])
+                : [],
         ];
     }
 

@@ -13,6 +13,10 @@ const AccountingApi = {
         const response = id ? await axios.put(`/app/accounting/accounts/${id}`, payload) : await axios.post('/app/accounting/accounts', payload);
         return response.data;
     },
+    async createFinancialYear() {
+        const response = await axios.post('/app/accounting/financial-years', {});
+        return response.data;
+    },
     async saveSettings(payload) {
         const response = await axios.post('/app/accounting/settings', payload);
         return response.data;

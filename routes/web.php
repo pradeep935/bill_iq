@@ -652,6 +652,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/accounts', [AccountingController::class, 'saveAccount'])->name('accounts.store');
             Route::put('/accounts/{account}', [AccountingController::class, 'saveAccount'])->name('accounts.update');
             Route::post('/settings', [AccountingController::class, 'settings'])->name('settings');
+            Route::post('/financial-years', [AccountingController::class, 'createFinancialYear'])->name('financial-years.store');
             Route::get('/vouchers', [AccountingController::class, 'vouchers'])->name('vouchers');
             Route::get('/journals/list', [AccountingController::class, 'journalList'])->name('journals.list');
             Route::post('/journals', [AccountingController::class, 'journalStore'])->name('journals.store');

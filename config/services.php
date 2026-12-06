@@ -14,6 +14,11 @@ return [
     |
     */
 
+    // Shared secret the marketing website sends to open a new account. Empty = switched off.
+    'website_signup' => [
+        'key' => env('WEBSITE_SIGNUP_KEY'),
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],

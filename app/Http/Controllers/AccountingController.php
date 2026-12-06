@@ -86,6 +86,26 @@ class AccountingController extends Controller
         return response()->json(['message' => 'Account settings saved.', 'settings' => $this->accounting->updateSettings($request->all())]);
     }
 
+    public function createFinancialYear(Request $request)
+    {
+        abort_unless(AppController::canOpen('accounts'), 403);
+        $businessId = AppController::businessId();
+        $data = $request->validate(['start_year' => ['nullable', 'integer', 'min:2000', 'max:2100']]);
+        $today = now();
+        $startYear = (int) ($data['start_year'] ?? ($today->month >= 4 ? $today->year : $today->year - 1));
+        $label = $startYear . '-' . substr((string) ($startYear + 1), -2);
+        $exists = \Illuminate\Support\Facades\DB::table('accounting_periods')->where('business_id', $businessId)->where('financial_year', $label)->exists();
+        if ($exists) {
+            return response()->json(['message' => 'Financial year ' . $label . ' already exists.', 'created' => false]);
+        }
+        \Illuminate\Support\Facades\DB::table('accounting_periods')->insert([
+            'business_id' => $businessId, 'financial_year' => $label,
+            'start_date' => $startYear . '-04-01', 'end_date' => ($startYear + 1) . '-03-31',
+            'status' => 'open', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        return response()->json(['message' => 'Financial year ' . $label . ' created.', 'created' => true]);
+    }
+
     public function journalList(Request $request)
     {
         abort_unless(AppController::canOpen('vouchers'), 403);

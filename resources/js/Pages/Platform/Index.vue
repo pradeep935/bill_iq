@@ -261,7 +261,11 @@ tr.off { opacity: .6; }
 .red { color: #dc2626 !important; font-weight: 800; }
 .empty { text-align: center; color: #8490a2; padding: 28px; }
 .bq-name strong { display: block; }
-.bq-actions .row-actions { flex-wrap: wrap; }
+.bill-main .pf .bq-table td.bq-actions { width: 270px; min-width: 270px; }
+.bill-main .pf .bq-actions .row-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bill-main .pf .bq-actions .bq-quick { min-width: 0; min-height: 32px; padding: 4px 6px; font-size: 12px; }
+.bill-main .pf .bq-table th { text-align: left; }
+.bill-main .pf .bq-table th.num, .bill-main .pf .bq-table td.num { text-align: right; }
 .bq-quick.wa { background: #16a34a; color: #fff; border: 1px solid #16a34a; border-radius: 8px; font-weight: 750; cursor: pointer; }
 .bq-quick.wa:disabled { background: #cbd5e1; border-color: #cbd5e1; cursor: not-allowed; }
 .bq-quick:disabled { opacity: .5; cursor: not-allowed; }

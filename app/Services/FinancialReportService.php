@@ -192,11 +192,11 @@ class FinancialReportService
         // the opening stock value brought in is the owner's capital.
         $stock = $this->stockAdjustment($filters);
         if ($stock['closing'] != 0.0) {
-            $sections[] = ['section' => 'Inventory', 'accounts' => [['account_id' => null, 'account_code' => '', 'account_name' => 'Closing Stock (from stock ledger)', 'amount' => $stock['closing']]], 'total' => $stock['closing']];
+            $sections = $this->addToSection($sections, 'Inventory', 'Closing Stock (from stock ledger)', $stock['closing']);
             $assets = round($assets + $stock['closing'], 2);
         }
         if ($stock['opening'] != 0.0) {
-            $sections[] = ['section' => 'Capital', 'accounts' => [['account_id' => null, 'account_code' => '', 'account_name' => 'Opening Stock Capital', 'amount' => $stock['opening']]], 'total' => $stock['opening']];
+            $sections = $this->addToSection($sections, 'Capital', 'Opening Stock Capital', $stock['opening']);
             $equity = round($equity + $stock['opening'], 2);
         }
         $rightSide = round($liabilities + $equity + $currentProfit, 2);
@@ -529,6 +529,21 @@ class FinancialReportService
 
         $closing = max(0.0, $closing - $posted);
         return ['opening' => round(max(0.0, $opening), 2), 'closing' => round($closing, 2)];
+    }
+
+    /** Adds a computed line to a statement section, creating the section if the books have none. */
+    private function addToSection(array $sections, string $name, string $label, float $amount): array
+    {
+        $row = ['account_id' => null, 'account_code' => '', 'account_name' => $label, 'amount' => $amount];
+        foreach ($sections as $i => $section) {
+            if ($section['section'] === $name) {
+                $sections[$i]['accounts'][] = $row;
+                $sections[$i]['total'] = round($section['total'] + $amount, 2);
+                return $sections;
+            }
+        }
+        $sections[] = ['section' => $name, 'accounts' => [$row], 'total' => $amount];
+        return $sections;
     }
 
     private function inventoryValue(array $filters): float

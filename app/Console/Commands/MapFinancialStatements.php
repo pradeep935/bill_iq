@@ -87,41 +87,9 @@ class MapFinancialStatements extends Command
         return self::SUCCESS;
     }
 
-    /** [statement type, section] for an account. */
+    /** [statement type, section] for an account (shared with the automatic mapping for new companies). */
     private function classify(Account $a): array
     {
-        $n = mb_strtolower($a->account_name);
-        $code = (string) $a->account_code;
-        $group = $a->group->group_name ?? '';
-        $t = $a->account_type;
-
-        return match (true) {
-            $code === 'TLY-UNREC' => [self::BS, 'Current Assets'],
-            $code === 'AR' => [self::BS, 'Accounts Receivable'],
-            $code === 'AP' => [self::BS, 'Accounts Payable'],
-            $code === 'INV' => [self::BS, 'Inventory'],
-            $code === 'OPEN-EQ' => [self::BS, 'Retained Earnings'],
-            $code === 'PETTY-ADV' => [self::BS, 'Loans and Advances'],
-            str_starts_with($code, 'OUT-') => [self::BS, 'Tax Liabilities'],
-            str_starts_with($code, 'IN-') => [self::BS, 'Current Assets'],
-            in_array($n, ['output cgst', 'output sgst', 'output igst', 'output cess'], true) => [self::BS, 'Tax Liabilities'],
-            in_array($n, ['input cgst', 'input sgst', 'input igst', 'input cess'], true) => [self::BS, 'Current Assets'],
-            $t === 'cash' => [self::BS, 'Cash and Cash Equivalents'],
-            $t === 'bank' => [self::BS, 'Bank Accounts'],
-            $code === 'SALES' || $group === 'Sales Accounts' => [self::PL, 'Sales Revenue'],
-            $code === 'SALES-RET' => [self::PL, 'Direct Expenses'],
-            $code === 'PUR-RET' => [self::PL, 'Other Operating Revenue'],
-            $code === 'SHIP-I' => [self::PL, 'Other Operating Revenue'],
-            $code === 'PURCHASE' || $code === 'COGS' || $group === 'Purchase Accounts' => [self::PL, 'Cost of Goods Sold'],
-            $group === 'Direct Expenses' => [self::PL, 'Direct Expenses'],
-            $group === 'Capital Account' => [self::BS, 'Capital'],
-            $group === 'Unsecured Loans' => [self::BS, 'Loans and Borrowings'],
-            $group === 'Current Assets' => [self::BS, 'Current Assets'],
-            $t === 'expense' => [self::PL, 'Indirect Expenses'],
-            $t === 'income' => [self::PL, 'Other Income'],
-            $t === 'equity' => [self::BS, 'Capital'],
-            $t === 'liability' => [self::BS, 'Current Liabilities'],
-            default => [self::BS, 'Current Assets'],
-        };
+        return app(\App\Services\FinancialStatementMapper::class)->classify($a);
     }
 }

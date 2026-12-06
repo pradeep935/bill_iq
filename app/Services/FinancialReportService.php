@@ -379,6 +379,8 @@ class FinancialReportService
 
     private function statementSections(string $type, array $filters, bool $closing = false): array
     {
+        // A new company's standard accounts start unmapped; fill them so the statements are not empty.
+        app(FinancialStatementMapper::class)->ensure(AppController::businessId());
         $accounts = Account::query()->with('group')->where('business_id', AppController::businessId())->whereHas('group', fn (Builder $q) => $q->where('financial_statement_type', $type))->orderBy('report_order')->get();
         return $accounts->groupBy(fn ($a) => $a->financial_statement_section ?: optional($a->group)->financial_statement_section ?: 'Unmapped')->map(function ($items, $section) use ($filters, $closing) {
             $rows = $items->map(function ($account) use ($filters, $closing) {

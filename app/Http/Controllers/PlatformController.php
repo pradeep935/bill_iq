@@ -245,9 +245,7 @@ class PlatformController extends Controller
     {
         abort_unless($request->user()?->isSuperAdmin(), 403);
         // The website's plans show up here by themselves the first time.
-        if (DB::table('subscription_plans')->count() === 0) {
-            \App\Services\PlanCatalog::ensure();
-        }
+        \App\Services\PlanCatalog::ensure();
 
         $subs = DB::table('business_subscriptions')
             ->join('companies', 'companies.id', '=', 'business_subscriptions.business_id')
@@ -295,10 +293,19 @@ class PlatformController extends Controller
             'warehouse_limit' => ['nullable', 'integer', 'min:0'],
             'invoice_limit' => ['nullable', 'integer', 'min:0'],
             'status' => ['required', 'in:active,inactive'],
+            'quarterly_price' => ['nullable', 'numeric', 'min:0'],
         ]);
+        $quarterly = $data['quarterly_price'] ?? null;
+        unset($data['quarterly_price']);
         $row = collect($data)->map(fn ($v, $k) => $k === 'name' || $k === 'status' ? $v : ($v ?? 0))->all();
         if ($id) {
-            abort_unless(DB::table('subscription_plans')->where('id', $id)->exists(), 404);
+            $old = DB::table('subscription_plans')->where('id', $id)->first();
+            abort_unless($old, 404);
+            // Quarterly has no price column of its own: its price and months are kept together.
+            $f = json_decode((string) $old->feature_limits, true);
+            if (is_array($f) && ($f['months'] ?? 0) == 3 && $quarterly !== null) {
+                $row['feature_limits'] = json_encode(['price' => (float) $quarterly, 'months' => 3]);
+            }
             DB::table('subscription_plans')->where('id', $id)->update($row + ['updated_at' => now()]);
         } else {
             DB::table('subscription_plans')->insert($row + ['created_at' => now(), 'updated_at' => now()]);

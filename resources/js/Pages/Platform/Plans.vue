@@ -41,22 +41,24 @@ const paths = {
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[n]}</svg>`;
 
-const blank = { id: null, name: '', monthly_price: '', yearly_price: '', trial_days: 14, user_limit: 5, branch_limit: 1, warehouse_limit: 1, invoice_limit: 0, status: 'active' };
+const blank = { id: null, quarterly: false, quarterly_price: '', name: '', monthly_price: '', yearly_price: '', trial_days: 14, user_limit: 5, branch_limit: 1, warehouse_limit: 1, invoice_limit: 0, status: 'active' };
 const form = reactive({ ...blank });
 const formOpen = ref(false);
 const openForm = (p) => {
-  Object.assign(form, p ? { id: p.id, name: p.name, monthly_price: p.monthly_price, yearly_price: p.yearly_price, trial_days: p.trial_days, user_limit: p.user_limit, branch_limit: p.branch_limit, warehouse_limit: p.warehouse_limit, invoice_limit: p.invoice_limit, status: p.status } : blank);
+  Object.assign(form, p ? { id: p.id, quarterly: !!featureOf(p)?.months, quarterly_price: featureOf(p)?.price ?? '', name: p.name, monthly_price: p.monthly_price, yearly_price: p.yearly_price, trial_days: p.trial_days, user_limit: p.user_limit, branch_limit: p.branch_limit, warehouse_limit: p.warehouse_limit, invoice_limit: p.invoice_limit, status: p.status } : blank);
   formOpen.value = true;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 const save = () => {
-  const { id, ...body } = form;
+  const { id, quarterly, ...body } = form;
+  if (!quarterly) delete body.quarterly_price;
   const opts = { preserveScroll: true, onSuccess: () => { formOpen.value = false; } };
   if (id) router.put(`/app/platform/plans/${id}`, body, opts);
   else router.post('/app/platform/plans', body, opts);
 };
+const featureOf = (p) => (typeof p.feature_limits === 'string' ? JSON.parse(p.feature_limits || 'null') : p.feature_limits);
 const priceLine = (p) => {
-  const f = typeof p.feature_limits === 'string' ? JSON.parse(p.feature_limits || 'null') : p.feature_limits;
+  const f = featureOf(p);
   if (f && f.months) return `${money(f.price)} / ${f.months} months`;
   if (!Number(p.monthly_price) && !Number(p.yearly_price)) return 'Free';
   return [Number(p.monthly_price) ? `${money(p.monthly_price)} / month` : '', Number(p.yearly_price) ? `${money(p.yearly_price)} / year` : ''].filter(Boolean).join(' · ');
@@ -88,8 +90,11 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
         <div class="bq-entry-head"><strong>{{ form.id ? 'Edit plan' : 'New plan' }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="save">
           <label>Plan name<input v-model="form.name" required placeholder="e.g. Starter"></label>
-          <label>Monthly price (Rs)<input v-model="form.monthly_price" type="number" min="0" step="0.01"></label>
-          <label>Yearly price (Rs)<input v-model="form.yearly_price" type="number" min="0" step="0.01"></label>
+          <label v-if="form.quarterly">Price for 3 months (Rs)<input v-model="form.quarterly_price" type="number" min="0" step="0.01"></label>
+          <template v-else>
+            <label>Monthly price (Rs)<input v-model="form.monthly_price" type="number" min="0" step="0.01"></label>
+            <label>Yearly price (Rs)<input v-model="form.yearly_price" type="number" min="0" step="0.01"></label>
+          </template>
           <label>Free trial days<input v-model="form.trial_days" type="number" min="0"></label>
           <label>Users (0 = unlimited)<input v-model="form.user_limit" type="number" min="0"></label>
           <label>Branches (0 = unlimited)<input v-model="form.branch_limit" type="number" min="0"></label>
@@ -101,6 +106,7 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
       </div>
 
       <section class="panel">
+        <p class="note">Monthly, Quarterly and Yearly prices and the free trial days here are what billiq.co.in shows. Change a price and the website follows within a few minutes. Make a plan Inactive to hide it on the website.</p>
         <div class="panel-head"><h2>Plans</h2><button type="button" class="mini" @click="openForm(null)">+ New plan</button></div>
         <div class="list">
           <div v-for="p in plans" :key="p.id" :class="['row', { off: p.status !== 'active' }]">
@@ -149,6 +155,7 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
 .kpi strong{font-size:23px;font-weight:800;line-height:1.25}
 .kpi small{grid-column:1/-1;margin-top:10px;color:#758197;font-size:12px}
 .kpi.in .kpi-icon{color:#168757;background:#e7f7ef}.kpi.out .kpi-icon{color:#c4323d;background:#fdecee}.kpi.sale .kpi-icon{color:#2457d6;background:#eaf1ff}.kpi.buy .kpi-icon{color:#b45309;background:#fff3e0}
+.note{margin:0 0 12px;padding:9px 12px;color:#1d4ed8;background:#eef4ff;border-radius:8px;font-size:13px}
 .list{display:grid}
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #eef2f7}
 .row:last-child{border-bottom:0}

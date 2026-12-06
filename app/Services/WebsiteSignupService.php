@@ -84,7 +84,7 @@ class WebsiteSignupService
         }
         [$label, $price, $months] = self::PLANS[$plan] ?? ['Free Trial', 0, 0];
         $planId = PlanCatalog::id($label, $price, $months);
-        $ends = now()->addDays(self::TRIAL_DAYS)->toDateString();
+        $ends = now()->addDays(PlanCatalog::trialDays())->toDateString();
         DB::table('business_subscriptions')->insert([
             'business_id' => $companyId,
             'subscription_plan_id' => $planId,

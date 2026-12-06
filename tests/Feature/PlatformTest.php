@@ -23,6 +23,10 @@ class PlatformTest extends TestCase
         $this->assertSame(4, DB::table('subscription_plans')->count());
         $this->actingAs($super)->post('/app/platform/plans', ['name' => 'Gold', 'status' => 'active'])->assertRedirect();
         $this->assertSame(1, DB::table('subscription_plans')->where('name', 'Gold')->count());
+        $q = DB::table('subscription_plans')->where('name', 'Quarterly')->first();
+        $this->actingAs($super)->put("/app/platform/plans/{$q->id}", ['name' => 'Quarterly', 'status' => 'active', 'quarterly_price' => 1199])->assertRedirect();
+        $this->getJson('/api/website/plans')->assertOk()->assertJsonPath('quarterly', 1199)->assertJsonPath('monthly', 349)->assertJsonPath('trial_days', 7);
+        $this->assertSame(0, (int) DB::table('subscription_plans')->where('name', 'Monthly')->value('user_limit'));
         $this->actingAs($super)->get('/app/setup/saas')->assertRedirect('/app/platform/plans');
 
         $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);

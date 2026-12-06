@@ -39,4 +39,10 @@ class WebsiteSignupController extends Controller
 
         return response()->json(['message' => 'Account created. The login details are on their way to your email.'], 201);
     }
+
+    /** Prices for the marketing website, set by the Super Admin under Plans. Public: the website shows them anyway. */
+    public function plans()
+    {
+        return response()->json(\App\Services\PlanCatalog::websitePrices())->header('Cache-Control', 'public, max-age=60');
+    }
 }

@@ -26,6 +26,42 @@ class PlanCatalog
         foreach (self::PLANS as [$name, $price, $months]) {
             self::id($name, $price, $months);
         }
+        // The website plans have the same features, so no limits. Only the untouched defaults are changed.
+        DB::table('subscription_plans')
+            ->whereIn(DB::raw('lower(name)'), ['free trial', 'monthly', 'quarterly', 'yearly'])
+            ->where('user_limit', 1)->where('branch_limit', 1)->where('warehouse_limit', 1)->where('invoice_limit', 0)
+            ->update(['user_limit' => 0, 'branch_limit' => 0, 'warehouse_limit' => 0, 'updated_at' => now()]);
+    }
+
+    /** Free trial length set on the Free Trial plan (falls back to 7). */
+    public static function trialDays(): int
+    {
+        if (!Schema::hasTable('subscription_plans')) {
+            return self::TRIAL_DAYS;
+        }
+        $days = DB::table('subscription_plans')->whereRaw('lower(name) = ?', ['free trial'])->value('trial_days');
+
+        return $days === null ? self::TRIAL_DAYS : (int) $days;
+    }
+
+    /** Prices the website shows. A plan that is inactive or has no price is left out, so the website hides it. */
+    public static function websitePrices(): array
+    {
+        self::ensure();
+        $out = ['trial_days' => self::trialDays(), 'monthly' => 0, 'quarterly' => 0, 'yearly' => 0];
+        foreach (DB::table('subscription_plans')->where('status', 'active')->get() as $p) {
+            $name = strtolower($p->name);
+            if ($name === 'monthly') {
+                $out['monthly'] = (float) $p->monthly_price;
+            } elseif ($name === 'yearly') {
+                $out['yearly'] = (float) $p->yearly_price;
+            } elseif ($name === 'quarterly') {
+                $f = json_decode((string) $p->feature_limits, true);
+                $out['quarterly'] = (float) ($f['price'] ?? 0);
+            }
+        }
+
+        return $out;
     }
 
     /** Id of the plan with this name (created when missing). */

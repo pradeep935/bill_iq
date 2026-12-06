@@ -1932,3 +1932,23 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
     /* iPhones zoom the page when a field under 16px gets focus. Keep the real size at 16px there. */
     @supports (-webkit-touch-callout: none) { input, select, textarea { font-size: 16px !important; } }
 }
+
+/* Phone: a sales invoice as a tidy card. Number and status on top, customer and amount below, then the buttons. */
+@media (max-width: 760px) {
+    body .bill-main table.si-table[data-cards] > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 14px; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 34, 66, .05); }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td { grid-column: auto; padding: 0; font-size: 13px; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td::before { display: none !important; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Bill no."] { grid-column: 1; grid-row: 1; font-weight: 800; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Status"] { grid-column: 2; grid-row: 1; justify-self: end; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Customer"] { grid-column: 1; grid-row: 2; font-size: 14px; font-weight: 700; color: #142139; overflow-wrap: anywhere; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Amount"] { grid-column: 2; grid-row: 2; justify-self: end; text-align: right; font-size: 15px; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Date"] { grid-column: 1; grid-row: 3; color: #758197; font-size: 12px; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Mobile"] { grid-column: 1; grid-row: 4; color: #758197; font-size: 12px; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Due"] { grid-column: 2; grid-row: 3; justify-self: end; text-align: right; font-size: 12px; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Due"]::before { display: inline !important; content: 'Due '; color: #8490a2; font-size: 11px; font-weight: 600; text-transform: none; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Type"], body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Branch"], body .bill-main table.si-table[data-cards] > tbody > tr > td[data-label="Warehouse"] { display: none; }
+    body .bill-main table.si-table[data-cards] > tbody > tr > td.si-actions { grid-column: 1 / -1; grid-row: 5; margin-top: 8px; padding-top: 10px; border-top: 1px solid #eef2f6; }
+    body .bill-main table.si-table[data-cards] .row-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    body .bill-main table.si-table[data-cards] .row-actions > button, body .bill-main table.si-table[data-cards] .row-actions > .row-menu, body .bill-main table.si-table[data-cards] .row-actions > div { flex: 0 0 auto; }
+    body .bill-main table.si-table[data-cards] .row-actions button { min-height: 34px; padding: 4px 14px; font-size: 12px; }
+}

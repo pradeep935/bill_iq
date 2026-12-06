@@ -19,6 +19,9 @@ const todayStr = new Date().toISOString().slice(0, 10);
 const due = computed(() => props.companies.filter((c) => c.next_follow_up && String(c.next_follow_up).slice(0, 10) <= todayStr && !['converted', 'lost'].includes(c.stage)));
 const stageCount = (s) => props.companies.filter((c) => c.stage === s).length;
 const stages = ['new', 'contacted', 'interested', 'demo', 'converted', 'lost'];
+const chips = computed(() => isCrm.value
+  ? [{ value: 'all', label: `All ${props.companies.length}` }, { value: 'due', label: `Due ${due.value.length}` }, ...stages.map((s) => ({ value: s, label: `${s[0].toUpperCase()}${s.slice(1)} ${stageCount(s)}` }))]
+  : [{ value: 'all', label: 'All' }, { value: 'expiring', label: `Plan expiring ${expiring.value.length}` }, { value: 'noplan', label: 'No plan' }, { value: 'suspended', label: 'Suspended' }]);
 const day = (v) => (v ? String(v).slice(0, 10) : '-');
 const digits = (v) => String(v || '').replace(/\D+/g, '');
 
@@ -53,9 +56,13 @@ const left = (c) => (c.days_left === null ? '' : c.days_left < 0 ? `expired ${-c
 // Add / edit company
 const form = reactive({ id: null, name: '', gstin: '', phone: '', email: '' });
 const formOpen = ref(false);
+const closePanels = () => { formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
+const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 const openForm = (c) => {
   Object.assign(form, c ? { id: c.id, name: c.name, gstin: c.gstin || '', phone: c.phone || '', email: c.email || '' } : { id: null, name: '', gstin: '', phone: '', email: '' });
+  closePanels();
   formOpen.value = true;
+  scrollTop();
 };
 const saveForm = () => {
   const body = { name: form.name, gstin: form.gstin, phone: form.phone, email: form.email };
@@ -84,7 +91,9 @@ const openPlan = (c) => {
   // Renewing starts from the old end date when it is still ahead.
   const base = c.plan_ends && c.days_left > 0 ? String(c.plan_ends).slice(0, 10) : iso(new Date());
   Object.assign(pl, { company: c, name: c.plan || '', billing_cycle: c.plan ? 'yearly' : 'trial', starts_at: base, ends_at: addDays(base, c.plan ? 'yearly' : 'trial'), amount: '' });
+  closePanels();
   plOpen.value = true;
+  scrollTop();
 };
 const planCycle = () => { pl.ends_at = addDays(pl.starts_at, pl.billing_cycle); };
 const savePlan = () => {
@@ -97,7 +106,9 @@ const history = ref([]);
 const fuOpen = ref(false);
 const openFollow = async (c, channel = 'note') => {
   Object.assign(fu, { company: c, channel, stage: c.stage === 'new' ? 'contacted' : c.stage, note: '', next_follow_up_at: '' });
+  closePanels();
   fuOpen.value = true;
+  scrollTop();
   history.value = [];
   try {
     const r = await fetch(`/app/platform/companies/${c.id}/followups`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
@@ -124,77 +135,39 @@ const mail = (c) => {
 
 <template>
   <Layout :page="page" :title="title">
-    <div class="pf-wrap">
-      <h1 class="pf-title">{{ isCrm ? 'CRM: leads & follow-ups' : 'Companies & users' }}</h1>
-      <p class="pf-sub">{{ isCrm ? 'Every signup from the website is a lead. Contact them on WhatsApp or email and track the stage.' : 'All companies, plans and users. Customer business data is not shown here.' }}</p>
-      <div class="pf-tiles">
-        <div v-for="t in tiles" :key="t[0]" class="pf-tile"><span>{{ t[0] }}</span><b>{{ t[1] ?? 0 }}</b></div>
+    <template #topbar-title>
+      <div class="bill-page-title">
+        <span>{{ isCrm ? 'CRM' : 'PLATFORM' }}</span>
+        <h1>{{ isCrm ? 'Leads & Follow-ups' : 'Companies & Users' }}</h1>
+        <p>{{ isCrm ? 'Every website signup is a lead. Contact them on WhatsApp or email and track the stage.' : 'All companies on Bill IQ with their users and plans. Customer business data is not shown here.' }}</p>
       </div>
+    </template>
 
-      <div v-if="isCrm" class="pf-stages">
-        <button :class="{ on: filter === 'all' }" @click="filter = 'all'">All {{ companies.length }}</button>
-        <button :class="{ on: filter === 'due' }" @click="filter = 'due'">Due {{ due.length }}</button>
-        <button v-for="s in stages" :key="s" :class="{ on: filter === s }" @click="filter = s">{{ s }} {{ stageCount(s) }}</button>
+    <section class="pf">
+      <div class="bq-cards">
+        <div v-for="t in tiles" :key="t[0]" class="bq-card"><span>{{ t[0] }}</span><strong>{{ t[1] ?? 0 }}</strong></div>
       </div>
 
       <div v-if="!isCrm && expiring.length" class="pf-alert">
         <b>Plan expiring / expired:</b>
-        <span v-for="c in expiring.slice(0, 8)" :key="c.id" class="pf-chip" :class="{ bad: c.days_left < 0 }" @click="filter = 'expiring'">{{ c.name }} · {{ left(c) }}</span>
+        <button v-for="c in expiring.slice(0, 8)" :key="c.id" type="button" class="pf-pill" :class="{ bad: c.days_left < 0 }" @click="filter = 'expiring'">{{ c.name }} · {{ left(c) }}</button>
       </div>
       <p v-if="!followups_ready" class="pf-warn">Follow-up table is not created yet, so follow-ups cannot be saved. Run the SQL once.</p>
 
-      <div class="pf-actions">
-        <button class="pf-btn" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button>
-        <select v-if="!isCrm" v-model="filter" class="pf-search sel">
-          <option value="all">All companies</option>
-          <option value="expiring">Plan expiring (30 days)</option>
-          <option value="noplan">No plan</option>
-          <option value="suspended">Suspended</option>
-          <option v-for="s in stages" :key="s" :value="s">Lead: {{ s }}</option>
-        </select>
-        <input v-model="q" class="pf-search" placeholder="Search company, owner, phone, GSTIN">
-      </div>
-
-      <div class="pf-table-wrap">
-        <table class="pf-table" data-no-cards>
-          <thead><tr><th>Company</th><th>Owner / contact</th><th v-if="!isCrm">Users</th><th v-if="!isCrm">Plan</th><th>Lead stage</th><th v-if="!isCrm">Last bill</th><th>Joined</th><th>Actions</th></tr></thead>
-          <tbody>
-            <tr v-for="c in rows" :key="c.id" :class="{ off: c.suspended }">
-              <td><b>{{ c.name }}</b><small>{{ c.gstin || '' }}</small><small v-if="c.suspended" class="red">Suspended</small></td>
-              <td>{{ c.owner?.name || '-' }}<small>{{ c.owner?.email || '' }}</small><small>{{ c.phone || '' }}</small></td>
-              <td v-if="!isCrm">{{ c.users }}</td>
-              <td v-if="!isCrm">{{ c.plan || '-' }}<small>{{ c.plan_status }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template></small><small v-if="c.days_left !== null" :class="{ red: c.days_left <= 7 }">{{ left(c) }}</small></td>
-              <td><span class="pf-stage" :class="c.stage">{{ c.stage }}</span><small v-if="c.last_contact">{{ c.last_channel }} · {{ day(c.last_contact) }}</small><small v-if="c.next_follow_up">next: {{ day(c.next_follow_up) }}</small></td>
-              <td v-if="!isCrm">{{ day(c.last_invoice_at) }}<small>{{ c.invoices }} bills</small></td>
-              <td>{{ day(c.created_at) }}</td>
-              <td class="pf-acts">
-                <button :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
-                <button :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
-                <button @click="openFollow(c)">Follow-up</button>
-                <button @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
-                <button @click="openForm(c)">Edit</button>
-                <button :class="c.suspended ? 'ok' : 'danger'" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
-              </td>
-            </tr>
-            <tr v-if="!rows.length"><td colspan="8" class="pf-empty">No companies found.</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div v-if="formOpen" class="pf-modal" @click.self="formOpen = false">
-        <form class="pf-card" @submit.prevent="saveForm">
-          <h3>{{ form.id ? 'Edit company' : 'Add company' }}</h3>
+      <div v-if="formOpen" class="bq-entry open">
+        <div class="bq-entry-head"><strong>{{ form.id ? 'Edit company' : (isCrm ? 'Add lead' : 'Add company') }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
+        <form class="pf-form" @submit.prevent="saveForm">
           <label>Company name<input v-model="form.name" required></label>
           <label>GSTIN<input v-model="form.gstin"></label>
           <label>Phone<input v-model="form.phone"></label>
           <label>Email<input v-model="form.email" type="email"></label>
-          <div class="row"><button type="button" @click="formOpen = false">Cancel</button><button class="primary">Save</button></div>
+          <div class="pf-form-actions"><button type="submit" class="primary-action">Save</button></div>
         </form>
       </div>
 
-      <div v-if="plOpen" class="pf-modal" @click.self="plOpen = false">
-        <form class="pf-card" @submit.prevent="savePlan">
-          <h3>{{ pl.company?.plan ? 'Renew plan' : 'Give plan' }}: {{ pl.company?.name }}</h3>
+      <div v-if="plOpen" class="bq-entry open">
+        <div class="bq-entry-head"><strong>{{ pl.company?.plan ? 'Renew plan' : 'Give plan' }}: {{ pl.company?.name }}</strong><button type="button" class="bq-entry-close" @click="plOpen = false">Close</button></div>
+        <form class="pf-form" @submit.prevent="savePlan">
           <label>Plan name<input v-model="pl.name" list="pf-plans" required placeholder="e.g. Starter"></label>
           <datalist id="pf-plans"><option v-for="n in plan_names" :key="n" :value="n" /></datalist>
           <label>Type
@@ -203,74 +176,101 @@ const mail = (c) => {
           <label>Starts<input v-model="pl.starts_at" type="date" required @change="planCycle"></label>
           <label>Ends<input v-model="pl.ends_at" type="date" required></label>
           <label>Amount (Rs)<input v-model="pl.amount" type="number" min="0" step="0.01"></label>
-          <div class="row"><button type="button" @click="plOpen = false">Cancel</button><button class="primary">Save plan</button></div>
+          <div class="pf-form-actions"><button type="submit" class="primary-action">Save plan</button></div>
         </form>
       </div>
 
-      <div v-if="fuOpen" class="pf-modal" @click.self="fuOpen = false">
-        <form class="pf-card" @submit.prevent="saveFollow">
-          <h3>Follow-up: {{ fu.company?.name }}</h3>
+      <div v-if="fuOpen" class="bq-entry open">
+        <div class="bq-entry-head"><strong>Follow-up: {{ fu.company?.name }}</strong><button type="button" class="bq-entry-close" @click="fuOpen = false">Close</button></div>
+        <form class="pf-form" @submit.prevent="saveFollow">
           <label>Contacted by
             <select v-model="fu.channel"><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="call">Call</option><option value="note">Note only</option></select>
           </label>
           <label>Lead stage
             <select v-model="fu.stage"><option v-for="s in stages" :key="s" :value="s">{{ s }}</option></select>
           </label>
-          <label>Note<textarea v-model="fu.note" rows="3" placeholder="What did they say?"></textarea></label>
           <label>Next follow-up date<input v-model="fu.next_follow_up_at" type="date"></label>
-          <div class="row"><button type="button" @click="fuOpen = false">Close</button><button class="primary">Save</button></div>
-          <div v-if="history.length" class="hist">
-            <b>History</b>
-            <p v-for="h in history" :key="h.id"><span>{{ day(h.created_at) }} · {{ h.channel }} · {{ h.stage }}</span>{{ h.note }}</p>
-          </div>
+          <label class="wide">Note<textarea v-model="fu.note" rows="2" placeholder="What did they say?"></textarea></label>
+          <div class="pf-form-actions"><button type="submit" class="primary-action">Save follow-up</button></div>
         </form>
+        <div v-if="history.length" class="pf-hist">
+          <b>History</b>
+          <p v-for="h in history" :key="h.id"><span>{{ day(h.created_at) }} · {{ h.channel }} · {{ h.stage }}</span>{{ h.note }}</p>
+        </div>
       </div>
-    </div>
+
+      <div class="pf-panel">
+        <form class="bq-search" role="search" @submit.prevent>
+          <input v-model="q" type="search" aria-label="Search" placeholder="Search company, owner, phone or GSTIN" />
+          <button type="button" class="primary-action" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button>
+        </form>
+        <div class="bq-chips">
+          <button v-for="chip in chips" :key="chip.value" type="button" :class="{ active: filter === chip.value }" :aria-pressed="filter === chip.value" @click="filter = chip.value">{{ chip.label }}</button>
+        </div>
+
+        <div class="pf-wrap">
+          <table class="bq-table bq-labeled">
+            <thead><tr><th>Company</th><th>Owner / contact</th><th v-if="!isCrm" class="num">Users</th><th v-if="!isCrm">Plan</th><th>Lead stage</th><th v-if="!isCrm" class="num">Last bill</th><th>Joined</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="c in rows" :key="c.id" :class="{ off: c.suspended }">
+                <td data-label="Company" class="bq-name"><strong>{{ c.name }}</strong><small v-if="c.gstin">{{ c.gstin }}</small><span v-if="c.suspended" class="bq-badge off">Suspended</span></td>
+                <td data-label="Owner">{{ c.owner?.name || '—' }}<small v-if="c.owner?.email">{{ c.owner.email }}</small><small v-if="c.phone">{{ c.phone }}</small></td>
+                <td v-if="!isCrm" data-label="Users" class="num">{{ c.users }}</td>
+                <td v-if="!isCrm" data-label="Plan">{{ c.plan || 'No plan' }}<small>{{ c.plan_status }}<template v-if="c.plan_ends"> · till {{ day(c.plan_ends) }}</template></small><small v-if="c.days_left !== null" :class="{ red: c.days_left <= 7 }">{{ left(c) }}</small></td>
+                <td data-label="Lead stage"><span class="bq-badge" :class="'st-' + c.stage">{{ c.stage }}</span><small v-if="c.last_contact">{{ c.last_channel }} · {{ day(c.last_contact) }}</small><small v-if="c.next_follow_up" :class="{ red: String(c.next_follow_up).slice(0, 10) <= todayStr }">next: {{ day(c.next_follow_up) }}</small></td>
+                <td v-if="!isCrm" data-label="Last bill" class="num">{{ day(c.last_invoice_at) }}<small>{{ c.invoices }} bills</small></td>
+                <td data-label="Joined">{{ day(c.created_at) }}</td>
+                <td class="bq-actions">
+                  <div class="row-actions">
+                    <button type="button" class="bq-quick wa" :disabled="!c.phone" :title="c.phone ? 'Message on WhatsApp' : 'No mobile number'" @click="whatsapp(c)">WhatsApp</button>
+                    <button type="button" class="bq-quick" :disabled="!(c.owner?.email || c.email)" @click="mail(c)">Email</button>
+                    <button type="button" class="bq-quick" @click="openFollow(c)">Follow-up</button>
+                    <button type="button" class="bq-quick" @click="openPlan(c)">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
+                    <button type="button" class="bq-quick" @click="openForm(c)">Edit</button>
+                    <button type="button" class="bq-quick" :class="c.suspended ? 'ok' : 'danger'" @click="toggle(c)">{{ c.suspended ? 'Activate' : 'Suspend' }}</button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!rows.length"><td colspan="8" class="empty">No companies found.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </Layout>
 </template>
 
 <style scoped>
-.pf-wrap{padding:18px;max-width:1300px}
-.pf-title{font-size:20px;font-weight:700;margin:0}
-.pf-sub{color:#64748b;margin:4px 0 14px;font-size:13px}
-.pf-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
-.pf-tile{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px}
-.pf-tile span{display:block;font-size:12px;color:#64748b}
-.pf-tile b{font-size:22px}
-.pf-stages{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-.pf-stages button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:5px 12px;font-size:12px;text-transform:capitalize;cursor:pointer}
-.pf-stages button.on{background:#0f172a;color:#fff;border-color:#0f172a}
-.pf-alert{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:10px;margin-bottom:12px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.pf-chip{background:#fff;border:1px solid #fdba74;border-radius:999px;padding:3px 10px;cursor:pointer}
-.pf-chip.bad{border-color:#f87171;color:#b91c1c}
-.pf-warn{background:#fef2f2;color:#b91c1c;border-radius:8px;padding:8px 10px;font-size:13px}
-.pf-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.pf-btn{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:13px;text-decoration:none;cursor:pointer}
-.pf-btn.alt{background:#fff;color:#2563eb;border:1px solid #2563eb}
-.pf-search{border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:13px;min-width:200px}
-.pf-search:not(.sel){margin-left:auto}
-.pf-table-wrap{overflow-x:auto;background:#fff;border:1px solid #e2e8f0;border-radius:10px}
-.pf-table{width:100%;border-collapse:collapse;font-size:13px}
-.pf-table th,.pf-table td{padding:9px 10px;text-align:left;border-bottom:1px solid #f1f5f9;vertical-align:top}
-.pf-table small{display:block;color:#64748b;font-size:11px}
-.pf-table small.red,.red{color:#dc2626}
-tr.off{opacity:.6}
-.pf-empty{text-align:center;color:#64748b;padding:20px}
-.pf-stage{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;background:#e2e8f0;text-transform:capitalize}
-.pf-stage.converted{background:#dcfce7;color:#166534}.pf-stage.lost{background:#fee2e2;color:#991b1b}.pf-stage.interested,.pf-stage.demo{background:#dbeafe;color:#1e40af}
-.pf-acts{display:flex;flex-wrap:wrap;gap:4px;min-width:210px}
-.pf-acts button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 8px;font-size:11px;cursor:pointer}
-.pf-acts button:disabled{opacity:.4;cursor:not-allowed}
-.pf-acts .danger{color:#dc2626;border-color:#fca5a5}.pf-acts .ok{color:#16a34a;border-color:#86efac}
-.pf-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:200;padding:12px}
-.pf-card{background:#fff;border-radius:12px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto;display:grid;gap:10px}
-.pf-card h3{margin:0;font-size:16px}
-.pf-card label{display:grid;gap:4px;font-size:12px;color:#475569}
-.pf-card input,.pf-card select,.pf-card textarea{border:1px solid #cbd5e1;border-radius:8px;padding:8px;font-size:14px}
-.pf-card .row{display:flex;justify-content:flex-end;gap:8px}
-.pf-card .row button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer}
-.pf-card .row .primary{background:#2563eb;color:#fff;border-color:#2563eb}
-.hist{border-top:1px solid #e2e8f0;padding-top:8px;font-size:12px}
-.hist p{margin:6px 0}.hist span{display:block;color:#64748b}
-@media (max-width:760px){.pf-tiles{grid-template-columns:repeat(2,1fr)}.pf-search{margin-left:0!important;width:100%}.pf-wrap{padding:12px}}
+.pf { padding: 8px 0 40px; }
+.pf-panel { background: #fff; border: 1px solid #dfe6ef; border-radius: 10px; padding: 18px; }
+.pf-wrap { overflow-x: auto; }
+.pf-alert { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; padding: 10px 14px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; font-size: 13px; color: #7c2d12; }
+.pf-pill { background: #fff; border: 1px solid #fdba74; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #7c2d12; cursor: pointer; }
+.pf-pill.bad { border-color: #f87171; color: #b91c1c; }
+.pf-warn { background: #fef2f2; color: #b91c1c; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+.pf-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; }
+.pf-form label { display: grid; gap: 4px; color: #5f6d82; font-size: 12px; font-weight: 800; }
+.pf-form label.wide { grid-column: 1 / -1; }
+.pf-form input, .pf-form select, .pf-form textarea { min-height: 38px; padding: 8px 12px; color: #344159; background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; font-size: 14px; font-weight: 500; }
+.pf-form-actions { display: flex; align-items: end; }
+.pf-form-actions .primary-action { min-height: 38px; padding: 8px 20px; color: #fff; background: #2457d6; border: 1px solid #2457d6; border-radius: 8px; font-weight: 800; cursor: pointer; }
+.pf-hist { margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 12px; }
+.pf-hist p { margin: 6px 0; }
+.pf-hist span { display: block; color: #758197; }
+tr.off { opacity: .6; }
+.red { color: #dc2626 !important; font-weight: 800; }
+.empty { text-align: center; color: #8490a2; padding: 28px; }
+.bq-name strong { display: block; }
+.bq-actions .row-actions { flex-wrap: wrap; }
+.bq-quick.wa { background: #16a34a; color: #fff; border: 1px solid #16a34a; border-radius: 8px; font-weight: 750; cursor: pointer; }
+.bq-quick.wa:disabled { background: #cbd5e1; border-color: #cbd5e1; cursor: not-allowed; }
+.bq-quick:disabled { opacity: .5; cursor: not-allowed; }
+.bq-quick.danger { color: #dc2626 !important; border-color: #fca5a5 !important; }
+.bq-quick.ok { color: #16a34a !important; border-color: #86efac !important; }
+.bq-badge { text-transform: capitalize; }
+.bq-badge.off { color: #b91c1c; background: #fee2e2; margin-top: 4px; }
+.bq-badge.st-converted { color: #166534; background: #dcfce7; }
+.bq-badge.st-lost { color: #991b1b; background: #fee2e2; }
+.bq-badge.st-interested, .bq-badge.st-demo { color: #1e40af; background: #dbeafe; }
+.bq-badge.st-new { color: #475569; background: #eef2f7; }
 </style>

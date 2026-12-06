@@ -136,6 +136,17 @@
       <PageHelp ref="pageHelpRef" :key="page + title" :page="page" :title="title" />
       <slot />
     </main>
+    <!-- Phone only (see app.css): the main places one thumb away, like an app. -->
+    <nav v-if="tabs.length" class="app-tabbar" aria-label="Main">
+      <a v-for="tab in tabs" :key="tab.page" :href="tab.href" :class="{ active: tabActive(tab), main: tab.main }">
+        <span class="bill-nav-icon" v-html="iconSvg(tab.icon)"></span>
+        <span class="app-tab-label">{{ tab.label }}</span>
+      </a>
+      <button type="button" :class="{ active: menuOpen }" @click="menuOpen = true">
+        <span class="bill-nav-icon" v-html="iconSvg('ellipsis')"></span>
+        <span class="app-tab-label">More</span>
+      </button>
+    </nav>
     <AssistantChat v-if="!departmentPages" :page="page" />
   </div>
 </template>
@@ -191,6 +202,14 @@ const departmentPages = computed(() => inertiaPage.props.auth?.user?.pages || nu
 const canVoucher = computed(() => !departmentPages.value && roleId.value !== 3 && permissions.value['accounting.create'] !== false);
 const canBill = computed(() => !departmentPages.value || departmentPages.value.includes('pos'));
 const canReports = computed(() => !departmentPages.value && roleId.value !== 3 && permissions.value['reports.view'] !== false);
+
+const tabs = computed(() => [
+  !departmentPages.value && { page: 'dashboard', label: 'Home', icon: 'layout-dashboard', href: routeUrl('business.dashboard', '/business-dashboard') },
+  canBill.value && { page: 'sales', label: 'Invoices', icon: 'receipt', href: routeUrl('app.sales.invoices', '/app/sales/invoices') },
+  canBill.value && { page: 'pos', label: 'New Bill', icon: 'scan-barcode', href: routeUrl('app.sales.pos', '/app/sales/pos'), main: true },
+  canBill.value && !departmentPages.value && { page: 'customers', label: 'Customers', icon: 'users', href: routeUrl('app.sales.customers', '/app/sales/customers') },
+].filter(Boolean));
+const tabActive = (tab) => navPage.value === tab.page;
 
 const roleLabel = computed(() => {
   if (roleId.value === 1) return 'Super Admin';
@@ -329,6 +348,7 @@ const sections = [
 ];
 
 const iconPaths = {
+  ellipsis: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   'layout-dashboard': '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/>',
   'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',

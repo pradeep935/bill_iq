@@ -1903,3 +1903,24 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
 
 /* Phone: the floating assistant button must never cover the last row of a page. */
 @media (max-width: 760px) { body .bill-app .bill-main { padding-bottom: 84px; } }
+
+/* Phone app shell: a bottom tab bar like a mobile app. Screens with their own bottom buttons (POS, forms) hide it. */
+.app-tabbar { display: none; }
+@media (max-width: 760px) {
+    .app-tabbar { position: fixed; z-index: 55; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #dfe6ef; box-shadow: 0 -6px 20px rgba(15, 34, 66, .08); }
+    .app-tabbar a, .app-tabbar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; padding: 4px 2px; color: #667085; background: transparent; border: 0; border-radius: 10px; font: inherit; font-size: 11px; font-weight: 700; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .app-tabbar .bill-nav-icon { width: 24px; height: 24px; display: grid; place-items: center; background: transparent !important; box-shadow: none !important; color: inherit !important; }
+    .app-tabbar .bill-nav-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .app-tabbar a.active, .app-tabbar button.active { color: #2457d6; }
+    .app-tabbar a.active .app-tab-label { font-weight: 900; }
+    .app-tabbar a.main .bill-nav-icon { width: 42px; height: 42px; margin-top: -16px; color: #fff !important; background: #2457d6 !important; border-radius: 50%; box-shadow: 0 6px 14px rgba(36, 87, 214, .35) !important; }
+    .app-tabbar a.main .bill-nav-icon svg { width: 22px; height: 22px; }
+    .app-tabbar a.main { color: #2457d6; }
+    body:has(.bill-action-footer) .app-tabbar, body:has(.pf-backdrop) .app-tabbar { display: none; }
+    /* Room for the bar, and the quick-action row is not needed: the bar and the menu carry it. */
+    body .bill-app .bill-main { padding-bottom: 96px; }
+    body:has(.bill-action-footer) .bill-app .bill-main { padding-bottom: 84px; }
+    body .bill-app .bill-main .bill-top-actions { display: none; }
+    body .aic .aic-fab { bottom: 88px !important; right: 10px !important; transform: scale(.8); transform-origin: bottom right; }
+    body:has(.bill-action-footer) .aic .aic-fab { bottom: 124px !important; }
+}

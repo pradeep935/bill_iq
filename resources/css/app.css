@@ -1994,3 +1994,23 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
     body .bill-main table[data-cards] > tbody > tr:has(> td:nth-child(8)):not(:has(> td.si-actions)) > td:not(:first-child):not([colspan]),
     body .bill-main .bq-table.bq-labeled tr:has(> td:nth-child(8)):not(:has(> td[data-label="GSTIN"])) > td:not(.bq-name):not(.bq-actions) { grid-column: auto; font-size: 12px; overflow-wrap: anywhere; }
 }
+
+/* Phone: form fields two to a row (wide ones, notes and descriptions stay full width). */
+@media (max-width: 760px) {
+    body .bill-main .form-grid, body .bill-main .settings-grid, body .bill-main .line-grid, body .bill-main .return-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px 10px !important; }
+    body .bill-main .form-grid > *, body .bill-main .settings-grid > *, body .bill-main .line-grid > *, body .bill-main .return-info-grid > * { min-width: 0; }
+    body .bill-main .form-grid > :is(.span-2, .wide, .full, .span-all, .return-span-2, .return-span-5), body .bill-main .settings-grid > :is(.span-2, .wide, .full, .span-all),
+    body .bill-main .form-grid > :has(textarea), body .bill-main .settings-grid > :has(textarea),
+    body .bill-main .form-grid > :is(h2, h3, h4, p, small, .hint), body .bill-main .settings-grid > :is(h2, h3, h4, p, small, .hint, .print-option-card, .logo-upload-row),
+    body .bill-main .return-info-grid > :is(.return-span-2, .return-span-5) { grid-column: 1 / -1; }
+    body .bill-main .form-grid label, body .bill-main .settings-grid label { font-size: 11px; }
+    body .bill-main .form-grid input, body .bill-main .form-grid select, body .bill-main .settings-grid input, body .bill-main .settings-grid select { min-height: 38px; padding: 6px 8px; }
+}
+
+/* Phone: tabs in one row, tick-box lists two to a row, summary text a normal size. */
+@media (max-width: 760px) {
+    body .bill-main section.tabs { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    body .bill-main section.tabs > button { min-height: 36px; padding: 4px 2px; font-size: 12px; border-radius: 999px; }
+    body .bill-main .print-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+    body .bill-main .print-check-grid > label { min-height: 38px; padding: 6px 8px; font-size: 12px; }
+}

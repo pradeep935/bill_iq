@@ -169,10 +169,10 @@ const pending = computed(() => [
   { key: 'new', count: stageCount('new'), label: 'Leads not contacted yet', hint: 'Start with a WhatsApp', f: 'new' },
 ]);
 const quick = computed(() => [
-  { label: 'Add company', icon: 'building', run: () => openForm(null), main: true },
-  { label: 'Leads & follow-ups', icon: 'users', href: '/app/platform?view=crm' },
-  { label: 'Plans', icon: 'cloud', href: '/app/platform/plans' },
-  { label: 'Companies', icon: 'building', href: '/app/platform' },
+  { label: isCrm.value ? 'Add lead' : 'Add company', icon: 'building', run: () => openForm(null), main: true },
+  { label: 'Companies & users', icon: 'building', href: '/app/platform', active: !isCrm.value },
+  { label: 'Leads & follow-ups', icon: 'users', href: '/app/platform?view=crm', active: isCrm.value },
+  { label: 'Plans & subscriptions', icon: 'cloud', href: '/app/platform/plans' },
 ]);
 const recent = computed(() => [...props.companies].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 6));
 const barData = computed(() => ({ labels: props.chart.labels || [], datasets: [{ label: 'New companies', data: props.chart.signups || [], backgroundColor: '#2457d6', borderRadius: 4, maxBarThickness: 28 }] }));
@@ -217,7 +217,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         <h2>What do you want to do?</h2>
         <div class="actions-grid">
           <template v-for="a in quick" :key="a.label">
-            <a v-if="a.href" :href="a.href" class="action"><span v-html="icon(a.icon)"></span>{{ a.label }}</a>
+            <a v-if="a.href" :href="a.href" :class="['action', { active: a.active }]" :aria-current="a.active ? 'page' : null"><span v-html="icon(a.icon)"></span>{{ a.label }}</a>
             <button v-else type="button" :class="['action', { sale: a.main }]" @click="a.run"><span v-html="icon(a.icon)"></span>{{ a.label }}</button>
           </template>
         </div>
@@ -410,6 +410,8 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .action:hover{border-color:#2457d6;background:#f5f8ff}
 .action span{display:grid;place-items:center;width:42px;height:42px;color:#2457d6;background:#eaf1ff;border-radius:50%}
 .action span :deep(svg){width:21px;height:21px}
+.action.active{border-color:#2457d6;background:#eaf1ff;box-shadow:0 0 0 2px rgba(36,87,214,.18);color:#1d49b8}
+.action.active span{color:#fff;background:#2457d6}
 .action.sale{color:#fff;background:#2457d6;border-color:#2457d6}.action.sale:hover{background:#1d49b8}.action.sale span{color:#2457d6;background:#fff}
 
 .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}

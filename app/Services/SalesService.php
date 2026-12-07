@@ -67,6 +67,8 @@ class SalesService
             ->when(($filters['status'] ?? '') === 'posted', fn (Builder $q) => $q->whereIn('status', ['approved', 'confirmed', 'posted', 'completed']))
             ->when(!empty($filters['status']) && $filters['status'] !== 'posted', fn (Builder $q) => $q->where('status', $filters['status']))
             ->when(!empty($filters['tax_type']), fn (Builder $q) => $q->where('tax_type', $filters['tax_type']))
+            // Reversed bills stay out of the everyday lists; they are under "Reversed", or found by searching.
+            ->when(empty($filters['status']) && empty($filters['search']), fn (Builder $q) => $q->where('status', '!=', 'reversed'))
             // Earlier versions of edited invoices are listed only under "Reversed".
             ->when(($filters['status'] ?? '') !== 'reversed', fn (Builder $q) => $q->where('voucher_number', 'not like', '%-R_%'));
 

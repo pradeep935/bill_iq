@@ -24,8 +24,9 @@ const settled = posted ? Math.max(0, round(number(props.sale.paid_amount) - Math
 const form = reactive({
     ...JSON.parse(JSON.stringify(props.sale)),
     due_date: props.sale.due_date || '',
-    voucher_discount_type: props.sale.voucher_discount_type || '',
-    items: (props.sale.items || []).map((item) => ({ ...item, discount_type: item.discount_type || '', batches: [] })),
+    voucher_discount_type: props.sale.voucher_discount_type || (Number(props.sale.voucher_discount_value) > 0 ? 'amount' : ''),
+    // A saved discount with no type is a rupee discount.
+    items: (props.sale.items || []).map((item) => ({ ...item, discount_type: item.discount_type || (Number(item.discount_value) > 0 ? 'amount' : ''), batches: [] })),
     payments: (props.sale.payments || []).map((p) => ({ ...p })),
 });
 const saving = ref('');
@@ -40,7 +41,7 @@ const taxFree = computed(() => ['exempt', 'nil_rated'].includes(form.tax_type) |
 const line = (item) => {
     const gross = round(number(item.quantity) * number(item.selling_rate));
     const value = number(item.discount_value);
-    const discount = value > 0 && item.discount_type ? round(item.discount_type === 'percentage' ? gross * Math.min(value, 100) / 100 : Math.min(gross, value)) : 0;
+    const discount = value > 0 ? round(item.discount_type === 'percentage' ? gross * Math.min(value, 100) / 100 : Math.min(gross, value)) : 0;
     const net = Math.max(0, gross - discount);
     const rate = taxFree.value ? 0 : number(item.gst_rate) + number(item.cess_rate);
     const taxable = item.tax_inclusive && rate > 0 ? round(net * 100 / (100 + rate)) : net;
@@ -52,7 +53,7 @@ const totals = computed(() => {
     const taxable = lines.reduce((sum, l) => sum + l.taxable, 0);
     const tax = lines.reduce((sum, l) => sum + l.tax, 0);
     const value = number(form.voucher_discount_value);
-    const discount = value > 0 && form.voucher_discount_type ? (form.voucher_discount_type === 'percentage' ? taxable * Math.min(value, 100) / 100 : Math.min(taxable, value)) : 0;
+    const discount = value > 0 ? (form.voucher_discount_type === 'percentage' ? taxable * Math.min(value, 100) / 100 : Math.min(taxable, value)) : 0;
     const after = Math.max(0, taxable - discount);
     const taxAfter = taxable > 0 ? round(tax * after / taxable) : 0;
     const before = round(after + taxAfter + number(form.shipping_amount) + number(form.other_charges));

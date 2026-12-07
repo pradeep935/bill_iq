@@ -348,13 +348,13 @@ const fieldError = (field) => {
 };
 
 const allErrors = computed(() => {
-    return [
+    return [...new Set([
         ...Object.values(clientErrors.value),
         ...(attemptedSave.value ? Object.values(pricingErrors.value) : []),
         ...Object.values(props.errors || {})
             .map((value) => value?.[0])
             .filter(Boolean),
-    ];
+    ])];
 });
 
 const displayNameWithBrand = computed(() => {
@@ -2233,10 +2233,10 @@ const saveProduct = () => {
                                 <div class="pack-rates pack-buying">
                                     <h4>Bought in bags or boxes (optional)</h4>
                                     <p>Fill this if you buy a bigger packing but sell in {{ form.unit || 'unit' }}. While entering a purchase you can then type the number of bags and the rate of one bag.</p>
-                                    <div class="pack-row">
+                                    <div class="pack-row pack-row-buy">
                                         <label>Packing<select v-model="form.pack_unit" @change="form.pack_unit || (form.pack_size = '')"><option value="">None</option><option v-for="u in packUnits" :key="u.value" :value="u.value">{{ u.label }}</option></select></label>
-                                        <label>{{ form.unit || 'Units' }} in one packing<input v-model="form.pack_size" type="number" min="0" step="any" placeholder="50" :disabled="!form.pack_unit" /></label>
-                                        <span class="pack-amount">{{ form.pack_unit && Number(form.pack_size) > 1 ? `1 ${form.pack_unit} = ${form.pack_size} ${form.unit || ''}` : '' }}</span>
+                                        <label>{{ (form.unit || 'Units').toUpperCase() }} in one packing<input v-model="form.pack_size" type="number" min="0" step="any" placeholder="50" :disabled="!form.pack_unit" /></label>
+                                        <span class="pack-amount pack-hint" :class="{ on: form.pack_unit && Number(form.pack_size) > 1 }">{{ form.pack_unit && Number(form.pack_size) > 1 ? `1 ${form.pack_unit} = ${form.pack_size} ${form.unit || ''}` : (form.pack_unit ? 'Enter how many in one packing' : 'Choose a packing to turn this on') }}</span>
                                     </div>
                                     <div v-if="fieldError('pack_unit') || fieldError('pack_size')" class="field-error">{{ fieldError('pack_unit') || fieldError('pack_size') }}</div>
                                 </div>
@@ -3965,5 +3965,16 @@ const saveProduct = () => {
 .pack-amount{align-self:center;color:#168757;font-size:12px;font-weight:800}
 .pack-row button{min-height:38px;color:#d23f49;background:#fff3f4;border:1px solid #ffd6da;border-radius:8px;cursor:pointer}
 .pack-add{min-height:38px;padding:7px 14px;color:#2457d6;background:#edf4ff;border:1px solid #cfe0ff;border-radius:8px;font-weight:800;cursor:pointer}
+
+.pack-rates input,.pack-rates select{box-sizing:border-box;width:100%;min-height:42px;padding:8px 12px;color:#142139;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font:inherit;font-size:14px;font-weight:600}
+.pack-rates select{appearance:none;cursor:pointer;padding-right:34px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2369758a' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center}
+.pack-rates input:focus,.pack-rates select:focus{outline:none;border-color:#2563eb;box-shadow:0 0 0 3px #2563eb22}
+.pack-rates input:disabled{color:#98a2b3;background:#f1f4f8;cursor:not-allowed}
+.pack-rates input::placeholder{color:#a3adbd;font-weight:500}
+.pack-row label{font-size:12px}
+.pack-row-buy{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pack-row-buy .pack-hint{grid-column:1/-1;margin:2px 0 0;padding:8px 12px;color:#667085;background:#eef1f6;border-radius:8px;font-size:12px;font-weight:600}
+.pack-row-buy .pack-hint.on{color:#0f6b43;background:#e6f6ee;font-weight:800}
+.pack-rates p{line-height:1.45}
 @media(max-width:700px){.pack-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

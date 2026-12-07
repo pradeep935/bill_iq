@@ -722,9 +722,13 @@ class CrmService
 
     private function quotationConversionRate(int $businessId): float
     {
-        if (!SchemaGuard::tableExists('quotations')) return 0;
-        $total = Quotation::query()->where('business_id', $businessId)->count();
-        return $total ? round(Quotation::query()->where('business_id', $businessId)->where('status', 'converted')->count() / $total * 100, 2) : 0;
+        if (!SchemaGuard::tableExists('quotations') || !SchemaGuard::tableExists('opportunities')) return 0;
+        // Only quotations raised from a CRM opportunity count here, not every quotation in the company.
+        $ids = DB::table('opportunities')->where('business_id', $businessId)->whereNotNull('quotation_id')->pluck('quotation_id');
+        $total = $ids->count();
+        if (!$total) return 0;
+        $converted = Quotation::query()->where('business_id', $businessId)->whereIn('id', $ids)->where('status', 'converted')->count();
+        return round($converted / $total * 100, 2);
     }
 
     private function groupCount(string $base, string $join, string $foreign, string $label, array $filters): array

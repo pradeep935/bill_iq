@@ -106,7 +106,11 @@ class PayrollService
             $businessId = AppController::businessId();
             $employee = $id ? Employee::query()->where('business_id', $businessId)->findOrFail($id) : new Employee(['business_id' => $businessId, 'created_by' => Auth::id()]);
             $data['display_name'] = $data['display_name'] ?: trim($data['first_name'] . ' ' . ($data['middle_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
-            $employee->fill(array_merge($data, ['updated_by' => Auth::id()]))->save();
+            try {
+                $employee->fill(array_merge($data, ['updated_by' => Auth::id()]))->save();
+            } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+                throw ValidationException::withMessages(['employee_code' => 'This employee code is already used. Please use a different code.']);
+            }
             return $employee->fresh(['branch', 'department', 'designation']);
         });
     }
@@ -123,8 +127,12 @@ class PayrollService
         ];
         if (!isset($map[$type])) abort(404);
         [$class, $allowed] = $map[$type];
-        $row = $id ? $class::query()->where('business_id', $businessId)->findOrFail($id) : new $class(['business_id' => $businessId, 'created_by' => Auth::id()]);
-        $row->fill(array_intersect_key($data, array_flip($allowed)))->save();
+        $row = $id ? $class::query()->where('business_id', $businessId)->findOrFail($id) : new $class(array_filter(['business_id' => $businessId, 'created_by' => Auth::id()], fn ($v, $k) => $k === 'business_id' || \Illuminate\Support\Facades\Schema::hasColumn((new $class)->getTable(), $k), ARRAY_FILTER_USE_BOTH));
+        try {
+            $row->fill(array_intersect_key($data, array_flip($allowed)))->save();
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['form' => 'This code is already used. Please use a different code.']);
+        }
         return $row;
     }
 
@@ -334,9 +342,9 @@ class PayrollService
     private function payrollAccounts(int $businessId): array
     {
         $s = BusinessAccountSetting::query()->where('business_id', $businessId)->first();
-        $expense = $this->firstAccount($businessId, [$s->salary_expense_account_id ?? null, $s->payroll_expense_account_id ?? null], ['expense']);
-        $payable = $this->firstAccount($businessId, [$s->salary_payable_account_id ?? null, $s->accounts_payable_id ?? null], ['liability']);
-        $statutory = $this->firstAccount($businessId, [$s->pf_payable_account_id ?? null, $s->professional_tax_payable_account_id ?? null, $s->accounts_payable_id ?? null], ['liability']);
+        $expense = $this->firstAccount($businessId, [$s->salary_expense_account_id ?? null, $s->payroll_expense_account_id ?? null], ['expense'], ['SAL-EXP', 'Salary Expense']);
+        $payable = $this->firstAccount($businessId, [$s->salary_payable_account_id ?? null, $s->accounts_payable_id ?? null], ['liability'], ['SAL-PAY', 'Salary Payable']);
+        $statutory = $this->firstAccount($businessId, [$s->pf_payable_account_id ?? null, $s->professional_tax_payable_account_id ?? null, $s->accounts_payable_id ?? null], ['liability'], ['STAT-PAY', 'Payroll Statutory Payable']);
         return ['expense' => $expense, 'payable' => $payable, 'statutory' => $statutory, 'payment' => $s->default_payment_account_id ?? $s->cash_account_id ?? null];
     }
 
@@ -352,12 +360,15 @@ class PayrollService
         $batch->update(['journal_voucher_id' => $journal->id, 'processed_by' => Auth::id(), 'processed_at' => now()]);
     }
 
-    private function firstAccount(int $businessId, array $ids, array $types): int
+    private function firstAccount(int $businessId, array $ids, array $types, ?array $default = null): int
     {
         foreach ($ids as $id) if ($id) return (int) $id;
-        $account = Account::query()->where('business_id', $businessId)->whereIn('account_type', $types)->first();
-        if (!$account) throw ValidationException::withMessages(['account_settings' => 'Payroll account mappings are required.']);
-        return (int) $account->id;
+        // No mapping saved: use (or create) a dedicated payroll account, never an unrelated expense or liability.
+        [$code, $name] = $default ?? [strtoupper($types[0]) . '-PAYROLL', 'Payroll ' . ucfirst($types[0])];
+        return (int) Account::query()->firstOrCreate(
+            ['business_id' => $businessId, 'account_code' => $code],
+            ['account_name' => $name, 'name' => $name, 'account_type' => $types[0], 'opening_balance' => 0, 'opening_balance_type' => 'debit', 'current_balance' => 0, 'is_system' => true, 'status' => 'active', 'created_by' => Auth::id()]
+        )->id;
     }
 
     private function nextNumber(string $prefix, string $class, string $column): string

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
 import FinancialApi from './FinancialApi';
+import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 
 defineProps({ page: { type: String, default: 'reports' }, title: { type: String, default: 'Financial Reports' } });
 
@@ -41,7 +42,7 @@ const load = async () => {
     } catch (e) { capture(e); } finally { loading.value = false; }
 };
 const loadRefs = async () => { refs.value = await FinancialApi.references(); };
-const switchTab = async (next) => { tab.value = next; await load(); };
+const switchTab = async (next) => { tab.value = next; data.value = {}; await load(); };
 const exportCsv = () => {
     const source = data.value.items || data.value.rows || data.value.transactions || data.value.sections || data.value;
     const rows = Array.isArray(source) ? source : Object.entries(source).map(([key, value]) => ({ key, value: typeof value === 'object' ? JSON.stringify(value) : value }));
@@ -63,8 +64,10 @@ onMounted(async () => { await loadRefs(); await load(); });
         <div class="financial-page">
             <div class="page-toolbar"><button @click="printReport">Print</button><button @click="exportCsv">Export</button></div>
             <section class="tabs"><button v-for="t in tabs" :key="t" :class="{active:tab===t}" @click="switchTab(t)">{{ t }}</button></section>
-            <section class="panel filters"><select aria-label="Branches" v-model="filters.branch_id"><option value="">All Branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select><select aria-label="Account" v-model="filters.account_id"><option value="">Account</option><option v-for="a in refs.accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option></select><select aria-label="Schedule section" v-model="filters.section"><option value="">Schedule Section</option><option v-for="g in refs.groups" :key="g.id" :value="g.financial_statement_section">{{ g.financial_statement_section || g.group_name }}</option></select><label class="bq-field"><span>From date</span><input v-model="filters.date_from" type="date" /></label><label class="bq-field"><span>To date</span><input v-model="filters.date_to" type="date" /></label><label><input v-model="filters.include_zero" type="checkbox" /> Zero rows</label><button :disabled="loading" @click="load">Apply</button></section>
+            <section class="panel filters"><select aria-label="Branches" v-model="filters.branch_id"><option value="">All Branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select><select v-if="tab==='ledger'" aria-label="Account" v-model="filters.account_id"><option value="">Account</option><option v-for="a in refs.accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option></select><select v-if="tab==='schedules'" aria-label="Schedule section" v-model="filters.section"><option value="">Schedule Section</option><option v-for="g in refs.groups" :key="g.id" :value="g.financial_statement_section">{{ g.financial_statement_section || g.group_name }}</option></select><label class="bq-field"><span>From date</span><input v-model="filters.date_from" type="date" /></label><label class="bq-field"><span>To date</span><input v-model="filters.date_to" type="date" /></label><label v-if="['trial balance','schedules','ledger'].includes(tab)" class="zero-rows"><input v-model="filters.include_zero" type="checkbox" /> Show zero rows</label><button :disabled="loading" @click="load">Apply</button></section>
             <div v-if="errors.form" class="alert">{{ errors.form[0] }}</div>
+            <AppLoadingState v-if="loading" />
+            <div v-show="!loading">
 
             <section v-if="tab==='dashboard'" class="panel cards"><div><span>Total Revenue</span><strong>₹{{ money(data.total_revenue) }}</strong></div><div><span>Gross Profit</span><strong>₹{{ money(data.gross_profit) }}</strong></div><div><span>Net Profit</span><strong>₹{{ money(data.net_profit) }}</strong></div><div><span>Cash</span><strong>₹{{ money(data.cash_balance) }}</strong></div><div><span>Bank</span><strong>₹{{ money(data.bank_balance) }}</strong></div><div><span>Receivables</span><strong>₹{{ money(data.receivables) }}</strong></div><div><span>Payables</span><strong>₹{{ money(data.payables) }}</strong></div><div><span>Inventory</span><strong>₹{{ money(data.inventory_value) }}</strong></div></section>
 
@@ -96,9 +99,11 @@ onMounted(async () => { await loadRefs(); await load(); });
 
             <section v-if="tab==='closing'" class="panel"><h3>Year-End Closing</h3><div class="filters"><label class="bq-field"><span>Financial Year</span><input v-model="closing.financial_year" placeholder="Financial Year" /></label><label class="bq-field"><span>Closing date</span><input v-model="closing.closing_date" type="date" /></label><label class="bq-field"><span>Retained earnings account</span><select v-model="closing.retained_earnings_account_id"><option value="">Retained Earnings Account</option><option v-for="a in refs.accounts" :key="a.id" :value="a.id">{{ a.account_name }}</option></select></label><label class="bq-field"><span>Status</span><select v-model="closing.status"><option value="under_review">Under review</option><option value="closed">Closed</option></select></label><button class="bq-primary" :disabled="saving" @click="closeYear">Save Closing</button></div></section>
         </div>
+        </div>
     </Layout>
 </template>
 
 <style scoped>
 .financial-page{padding:4px 0 28px}.page-heading,.tabs,.actions,.statement-head,.section-row,.total-row{display:flex;align-items:center;gap:12px}.page-heading{justify-content:space-between;margin-bottom:18px}.page-heading span{color:#2457d6;font-size:10px;font-weight:800;letter-spacing:1.2px}.page-heading h1{margin:0;color:#142139}.page-heading p{margin:6px 0 0;color:#758197;font-size:13px}.tabs{justify-content:flex-start;flex-wrap:wrap;margin-bottom:12px}.tabs .active{color:#fff;background:#2457d6;border-color:#2457d6}.panel{margin-bottom:18px;padding:18px;background:#fff;border:1px solid #dfe6ef;border-radius:8px}.filters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cards div{padding:14px;border:1px solid #edf1f5;border-radius:8px}.cards span{display:block;color:#69758a;font-size:11px}.cards strong{display:block;margin-top:6px;color:#142139;font-size:18px}.statement-head,.section-row,.total-row{justify-content:space-between}.section-row,.total-row{padding:10px 0;border-bottom:1px solid #edf1f5}.total-row{font-size:15px}input,select,button{min-height:38px;padding:8px 10px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px}button{font-weight:750;cursor:pointer}.alert{padding:10px 12px;margin-bottom:12px;border-radius:8px;background:#fff4f4;color:#b42318;border:1px solid #ffd5d5;font-size:12px}.table-wrapper{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{padding:11px 10px;border-bottom:1px solid #edf1f5;text-align:left;white-space:nowrap;font-size:12px}th{color:#69758a;background:#f8fafc;font-size:10px;text-transform:uppercase}@media print{.tabs,.filters,.actions{display:none}.panel{border:0}}@media(max-width:1000px){.filters,.cards{grid-template-columns:1fr}.page-heading{align-items:stretch;flex-direction:column}}
+.tabs button{text-transform:capitalize}.zero-rows{display:flex;align-items:center;gap:6px;font-size:12px}.zero-rows input{min-height:auto;width:auto}
 </style>

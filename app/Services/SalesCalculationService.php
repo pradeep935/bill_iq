@@ -13,9 +13,11 @@ class SalesCalculationService
 
     public function calculateLineDiscount(float $amount, ?string $type, float $value): float
     {
-        if ($value <= 0 || !$type) {
+        if ($value <= 0) {
             return 0.0;
         }
+
+        // No type means a rupee discount: the billing screens show it that way.
 
         if ($type === 'percentage') {
             return round($amount * min($value, 100) / 100, 2);

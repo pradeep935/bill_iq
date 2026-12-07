@@ -452,8 +452,8 @@ class InvoiceDocumentRenderer
             return $path;
         }
 
-        // Logos shipped with the code live in public/images (tracked in git); uploads live in storage.
-        if (str_starts_with(ltrim($path, '/'), 'images/')) {
+        // public/images (shipped with the code) and public/uploads (uploaded files) are served directly; anything else lives in storage.
+        if (str_starts_with(ltrim($path, '/'), 'images/') || str_starts_with(ltrim($path, '/'), 'uploads/')) {
             return asset(ltrim($path, '/'));
         }
 

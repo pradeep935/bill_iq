@@ -78,6 +78,7 @@ const logoPreview = computed(() => {
     const path = profileForm.logo_url || profileForm.logo_path || '';
     if (!path) return '';
     if (String(path).startsWith('http') || String(path).startsWith('/')) return path;
+    if (/^(uploads|images)\//.test(String(path))) return `/${path}`;
     return `/storage/${String(path).replace(/^\/+/, '')}`;
 });
 const copy = {

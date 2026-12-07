@@ -234,13 +234,24 @@ const suggestedVariant = computed(() => extractVariant(normalizedProductName.val
 const hsnSacLabel = computed(() => form.product_type === 'service' ? 'SAC Code' : 'HSN Code');
 const isTaxable = computed(() => !['exempt', 'non_gst', 'nil_rated'].includes(form.taxability));
 const canEditCurrentGstRate = computed(() => props.canEditGstRate && isTaxable.value);
-const profitAmount = computed(() => Number(form.selling_price || 0) - Number(form.cost_price || 0));
+// Tax in a selling price belongs to the government, so profit is worked out on the price without tax.
+// Cost price is taken without GST (input credit is claimed on purchases).
+const taxRate = computed(() => (isTaxable.value ? Number(form.gst_rate || 0) + Number(form.cess_rate || 0) : 0));
+const sellingWithoutTax = computed(() => {
+    const selling = Number(form.selling_price || 0);
+    return form.tax_inclusive ? selling * 100 / (100 + taxRate.value) : selling;
+});
+const sellingTax = computed(() => (form.tax_inclusive
+    ? Number(form.selling_price || 0) - sellingWithoutTax.value
+    : sellingWithoutTax.value * taxRate.value / 100));
+const customerPays = computed(() => sellingWithoutTax.value + sellingTax.value);
+const profitAmount = computed(() => sellingWithoutTax.value - Number(form.cost_price || 0));
 const profitPercent = computed(() => {
     const cost = Number(form.cost_price || 0);
     return cost > 0 ? (profitAmount.value / cost) * 100 : 0;
 });
 const marginPercent = computed(() => {
-    const selling = Number(form.selling_price || 0);
+    const selling = sellingWithoutTax.value;
     return selling > 0 ? (profitAmount.value / selling) * 100 : 0;
 });
 
@@ -288,15 +299,20 @@ const pricingErrors = computed(() => {
 });
 
 const pricingWarnings = computed(() => {
-    if (
-        numericSellingPrice.value > 0 &&
-        numericCostPrice.value > 0 &&
-        numericSellingPrice.value < numericCostPrice.value
-    ) {
-        return ['Selling price is below cost price.'];
+    const warnings = [];
+    const mrp = Number(form.mrp || 0);
+
+    if (numericSellingPrice.value > 0 && numericCostPrice.value > 0 && sellingWithoutTax.value < numericCostPrice.value - 0.005) {
+        warnings.push(form.tax_inclusive && taxRate.value > 0
+            ? 'Selling price without GST is below cost price.'
+            : 'Selling price is below cost price.');
     }
 
-    return [];
+    if (!form.tax_inclusive && taxRate.value > 0 && mrp > 0 && numericSellingPrice.value <= mrp && customerPays.value > mrp + 0.005) {
+        warnings.push(`With GST the customer pays ₹${customerPays.value.toFixed(2)}, which is above the MRP.`);
+    }
+
+    return warnings;
 });
 
 const pricingStatus = computed(() => {
@@ -311,7 +327,7 @@ const pricingStatus = computed(() => {
     if (pricingWarnings.value.length) {
         return {
             label: 'Warning',
-            description: pricingWarnings.value[0],
+            description: pricingWarnings.value.join(' '),
             tone: 'warning',
         };
     }
@@ -2134,7 +2150,7 @@ const saveProduct = () => {
                                         placeholder="Enter Cost Price"
                                         cls="product-field"
                                         left_box_text="₹"
-                                        hint="Purchase or landing cost. Profit and margin are calculated from this value."
+                                        hint="Purchase or landing cost without GST. Profit and margin are calculated from this value."
                                         :req="true"
                                     />
 
@@ -2287,14 +2303,26 @@ const saveProduct = () => {
                                         <h4>Pricing Summary</h4>
 
                                         <div class="pricing-summary-row">
-                                            <span>Cost Price</span>
+                                            <span>Cost Price (without GST)</span>
                                             <strong>₹{{ formatMoney(numericCostPrice) }}</strong>
                                         </div>
 
                                         <div class="pricing-summary-row">
-                                            <span>Selling Price</span>
+                                            <span>Selling Price<template v-if="taxRate > 0"> ({{ form.tax_inclusive ? 'with GST' : 'without GST' }})</template></span>
                                             <strong>₹{{ formatMoney(numericSellingPrice) }}</strong>
                                         </div>
+
+                                        <template v-if="taxRate > 0">
+                                            <div class="pricing-summary-row">
+                                                <span>GST{{ Number(form.cess_rate || 0) > 0 ? ' + Cess' : '' }} ({{ taxRate }}%) {{ form.tax_inclusive ? 'inside the price' : 'added on the bill' }}</span>
+                                                <strong>₹{{ formatMoney(sellingTax) }}</strong>
+                                            </div>
+
+                                            <div class="pricing-summary-row">
+                                                <span>{{ form.tax_inclusive ? 'Selling price without GST' : 'Customer pays' }}</span>
+                                                <strong>₹{{ formatMoney(form.tax_inclusive ? sellingWithoutTax : customerPays) }}</strong>
+                                            </div>
+                                        </template>
 
                                         <div class="pricing-summary-row">
                                             <span>Profit</span>

@@ -511,10 +511,12 @@ class InvoiceDocumentRenderer
             $rate = (float) $items->avg(fn ($item) => (float) ($item['gst_rate'] ?? 0));
             $taxable = $items->sum(fn ($item) => (float) ($item['taxable_amount'] ?? 0));
             $tax = $items->sum(fn ($item) => max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0)));
-            $split = '<td class="center">' . $this->percent($rate / 2) . '</td><td class="right">' . $money($tax / 2) . '</td>';
+            // SGST takes what CGST left, as on the saved bill, so the two add up to the tax shown.
+            $cgst = round(round($tax / 2, 6), 2);
+            $half = fn (float $amount): string => '<td class="center">' . $this->percent($rate / 2) . '</td><td class="right">' . $money($amount) . '</td>';
             $parts = $interstate
                 ? '<td class="center">' . $this->percent($rate) . '</td><td class="right">' . $money($tax) . '</td>'
-                : $split . $split;
+                : $half($cgst) . $half(round(round($tax, 2) - $cgst, 2));
 
             $rows[] = '<tr><td>' . e($hsn) . '</td>' . ($withTaxable ? '<td class="right">' . $money($taxable) . '</td>' : '') . $parts . '<td class="right">' . $money($tax) . '</td></tr>';
         }

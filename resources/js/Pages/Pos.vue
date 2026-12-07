@@ -5,6 +5,7 @@ import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
+import { saleLine, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Layout from './Layout.vue';
 import SalesApi from './Sales/SalesApi';
@@ -125,48 +126,25 @@ const filteredWarehouses = computed(() => {
 });
 const methodByType = (type) => paymentMethods.value.find((method) => method.type === type) || null;
 
-const line = (item) => {
-    const quantity = Number(item.quantity || 0);
-    const gross = quantity * Number(item.selling_rate || 0);
-    const discount = item.discount_type === 'percentage'
-        ? gross * Math.min(Number(item.discount_value || 0), 100) / 100
-        : Math.min(gross, Number(item.discount_value || 0));
-    const taxable = Math.max(0, gross - discount);
-    const rate = form.invoice_type === 'bill_of_supply' ? 0 : Number(item.gst_rate || 0) + Number(item.cess_rate || 0);
-    if (item.tax_inclusive && rate > 0) {
-        const inclusiveTaxable = taxable * 100 / (100 + rate);
-        const tax = taxable - inclusiveTaxable;
-        return { gross, discount, taxable: inclusiveTaxable, tax, total: taxable };
-    }
-    const tax = taxable * rate / 100;
-    return { gross, discount, taxable, tax, total: taxable + tax };
-};
+const line = (item) => saleLine(item, form.tax_type, form.invoice_type);
 
 const totals = computed(() => {
-    const subtotal = form.items.reduce((sum, item) => sum + line(item).gross, 0);
+    const sums = saleSums(form);
+    const subtotal = sums.subtotal;
     const mrpTotal = form.items.reduce((sum, item) => {
         const mrp = Number(item.mrp || 0);
         const rate = Number(item.selling_rate || 0);
         return sum + Number(item.quantity || 0) * (mrp > 0 ? mrp : rate);
     }, 0);
-    const lineDiscount = form.items.reduce((sum, item) => sum + line(item).discount, 0);
-    const taxableBeforeVoucher = form.items.reduce((sum, item) => sum + line(item).taxable, 0);
-    const voucherDiscount = form.voucher_discount_type === 'percentage'
-        ? taxableBeforeVoucher * Math.min(Number(form.voucher_discount_value || 0), 100) / 100
-        : Math.min(taxableBeforeVoucher, Number(form.voucher_discount_value || 0));
-    const taxableAfterVoucher = Math.max(0, taxableBeforeVoucher - voucherDiscount);
-    const taxRatio = taxableBeforeVoucher > 0 ? taxableAfterVoucher / taxableBeforeVoucher : 1;
-    const tax = form.items.reduce((sum, item) => sum + line(item).tax, 0) * taxRatio;
-    const beforeRound = Math.max(0, taxableAfterVoucher + tax + Number(form.shipping_amount || 0) + Number(form.other_charges || 0));
-    const grand = Math.round(beforeRound);
+    const { grand, tax } = sums;
     const paid = form.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     return {
         subtotal,
         mrpTotal,
         priceSaving: Math.max(0, mrpTotal - subtotal),
-        discount: lineDiscount + voucherDiscount,
+        discount: sums.lineDiscount + sums.voucherDiscount,
         tax,
-        roundOff: grand - beforeRound,
+        roundOff: sums.roundOff,
         grand,
         paid,
         balance: Math.max(0, grand - paid),

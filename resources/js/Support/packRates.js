@@ -25,13 +25,21 @@ export const rateFor = (packs, quantity, usualRate) => {
     return pack && number(pack.rate) > 0 ? number(pack.rate) : usualRate;
 };
 
-// Keeps the rate in step with the quantity, until someone types a rate by hand.
+export const mrpFor = (packs, quantity, usualMrp) => {
+    const amount = number(quantity);
+    const pack = (packs || []).find((row) => number(row.quantity) >= amount - 0.0000001);
+    return pack && number(pack.mrp) > 0 ? number(pack.mrp) : usualMrp;
+};
+
+// Keeps MRP in step with the quantity, and the rate too until someone types a rate by hand.
 export const applyPackRate = (item, rateKey = 'selling_rate') => {
-    if (!item.rate_auto || !item.sale_packs?.length || number(item.quantity) <= 0) return;
+    if (!item.sale_packs?.length || number(item.quantity) <= 0) return;
+    if (item.sale_packs.some((pack) => number(pack.mrp) > 0)) item.mrp = mrpFor(item.sale_packs, item.quantity, item.usual_mrp);
+    if (!item.rate_auto) return;
     item[rateKey] = rateFor(item.sale_packs, item.quantity, item.usual_rate);
 };
 
 export const packFields = (product, priceType = 'retail') => {
     const packs = priceType === 'retail' ? (product.sale_packs || []) : [];
-    return { sale_packs: packs, usual_rate: number(product.selling_rate), rate_auto: packs.length > 0 };
+    return { sale_packs: packs, usual_rate: number(product.selling_rate), usual_mrp: product.mrp || '', rate_auto: packs.length > 0 };
 };

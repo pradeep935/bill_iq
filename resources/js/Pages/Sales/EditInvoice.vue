@@ -6,13 +6,13 @@ import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
 import { applyPackRate, packFields } from '../../Support/packRates.js';
+import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
 
 // Direct edit of a saved sales invoice. A posted invoice keeps its number; the server corrects stock and accounts.
 const props = defineProps({ sale: { type: Object, required: true }, references: { type: Object, required: true } });
 const emit = defineEmits(['close', 'saved']);
 
 const number = (value) => Number(value || 0);
-const round = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const money = (value) => number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = new Date().toISOString().slice(0, 10);
 
@@ -37,29 +37,11 @@ const cameraOpen = ref(false);
 const scanning = ref(false);
 closeSuggestions('.ei-results', () => { results.value = []; });
 
-const taxFree = computed(() => ['exempt', 'nil_rated'].includes(form.tax_type) || form.invoice_type === 'bill_of_supply');
-const line = (item) => {
-    const gross = round(number(item.quantity) * number(item.selling_rate));
-    const value = number(item.discount_value);
-    const discount = value > 0 ? round(item.discount_type === 'percentage' ? gross * Math.min(value, 100) / 100 : Math.min(gross, value)) : 0;
-    const net = Math.max(0, gross - discount);
-    const rate = taxFree.value ? 0 : number(item.gst_rate) + number(item.cess_rate);
-    const taxable = item.tax_inclusive && rate > 0 ? round(net * 100 / (100 + rate)) : net;
-    const tax = item.tax_inclusive && rate > 0 ? round(net - taxable) : round(taxable * rate / 100);
-    return { taxable, tax, total: taxable + tax };
-};
+const line = (item) => saleLine(item, form.tax_type, form.invoice_type);
 const totals = computed(() => {
-    const lines = form.items.map(line);
-    const taxable = lines.reduce((sum, l) => sum + l.taxable, 0);
-    const tax = lines.reduce((sum, l) => sum + l.tax, 0);
-    const value = number(form.voucher_discount_value);
-    const discount = value > 0 ? (form.voucher_discount_type === 'percentage' ? taxable * Math.min(value, 100) / 100 : Math.min(taxable, value)) : 0;
-    const after = Math.max(0, taxable - discount);
-    const taxAfter = taxable > 0 ? round(tax * after / taxable) : 0;
-    const before = round(after + taxAfter + number(form.shipping_amount) + number(form.other_charges));
-    const grand = Math.round(before);
+    const sums = saleSums(form);
     const paid = round(form.payments.reduce((sum, p) => sum + number(p.amount), 0));
-    return { taxable: after, discount, tax: taxAfter, roundOff: grand - before, grand, paid, balance: Math.max(0, round(grand - paid - settled)) };
+    return { taxable: sums.taxable, discount: sums.voucherDiscount, tax: sums.tax, roundOff: sums.roundOff, grand: sums.grand, paid, balance: Math.max(0, round(sums.grand - paid - settled)) };
 });
 
 // A cash bill paid with one entry stays fully paid when the total changes.

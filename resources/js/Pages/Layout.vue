@@ -155,6 +155,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
+import { revokeOfflineAccess } from '../Support/offlineAccess.js';
 import AssistantChat from '../Components/Assistant/AssistantChat.vue';
 import PageHelp from '../Components/Help/PageHelp.vue';
 import GovtNotices from '../Components/Common/GovtNotices.vue';
@@ -494,7 +495,17 @@ const runGlobalSearch = () => {
 };
 
 const showNotice = (text) => window.alert(text);
-const logout = () => router.post(routeUrl('logout', '/logout'));
+const logout = () => {
+  const url = routeUrl('logout', '/logout');
+  const base = new URL(url, window.location.origin).pathname.replace(/\/logout$/, '') || '/';
+  revokeOfflineAccess(base, inertiaPage.props.auth?.user?.id);
+  if ('BroadcastChannel' in window && inertiaPage.props.auth?.user?.id) {
+    const channel = new BroadcastChannel(`billiq-pos-session:${base}`);
+    channel.postMessage(Number(inertiaPage.props.auth.user.id));
+    channel.close();
+  }
+  return router.post(url);
+};
 
 watchEffect(() => {
   selectedSectionKey.value = currentPageSection.value.key;

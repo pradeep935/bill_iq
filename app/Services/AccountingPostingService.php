@@ -18,6 +18,7 @@ use App\Models\SalesReturnVoucher;
 use App\Models\SalesVoucher;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class AccountingPostingService
@@ -222,6 +223,22 @@ class AccountingPostingService
             $this->round($entries, $s->round_off_account_id, (float) $sale->round_off);
             return $this->sourceVoucher('sales', $sale, $sale->invoice_date, $sale->invoice_number, $entries);
         });
+    }
+
+    public function prepareOfflineSalesPosting(int $businessId): void
+    {
+        if (! Schema::hasTable('journal_vouchers') || BusinessAccountSetting::query()->where('business_id', $businessId)->exists()) {
+            return;
+        }
+
+        // The defaults seeders can lock the company. Initialize them before
+        // an offline sale holds product locks or writes inventory.
+        DB::transaction(function () use ($businessId) {
+            DB::table('companies')->where('id', $businessId)->lockForUpdate()->first();
+            if (! BusinessAccountSetting::query()->where('business_id', $businessId)->lockForUpdate()->first()) {
+                $this->createDefaultSettings($businessId);
+            }
+        }, 3);
     }
 
     public function postPurchaseVoucher(PurchaseVoucher $purchase): ?JournalVoucher

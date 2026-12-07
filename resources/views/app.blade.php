@@ -16,6 +16,17 @@
     <link rel="apple-touch-icon" href="{{ url('/assets/images/billiq-app-192.png') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="asset-version" content="{{ $assetVersion }}">
+    @if (!config('pos.offline_enabled'))
+        <meta name="pos-service-worker-disabled" content="{{ url('/pos-service-worker.js') }}">
+    @elseif (is_file($manifest) && !is_file(public_path('hot')))
+        @php
+            $offlineVersion = hash('sha256', md5_file($manifest)
+                . md5_file(public_path('pos-service-worker.js'))
+                . md5_file(public_path('pos-offline.html'))
+                . md5_file(public_path('manifest.webmanifest')));
+        @endphp
+        <meta name="pos-service-worker" content="{{ url('/pos-service-worker.js') }}?v={{ $offlineVersion }}">
+    @endif
     <link rel="icon" type="image/svg+xml" href="{{ url('/assets/images/billiq-favicon.svg') }}?v={{ $assetVersion }}">
     @inertiaHead
     @vite(['resources/css/app.css', 'resources/js/app.js'])

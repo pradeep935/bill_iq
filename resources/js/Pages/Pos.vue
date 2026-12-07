@@ -6,6 +6,7 @@ import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import Layout from './Layout.vue';
 import SalesApi from './Sales/SalesApi';
 import ActionFooter from '@/Components/Billing/ActionFooter.vue';
@@ -15,17 +16,55 @@ import SerialAssignment from '../Components/Common/SerialAssignment.vue';
 import ProductTable from '@/Components/Billing/ProductTable.vue';
 import SummaryCard from '@/Components/Billing/SummaryCard.vue';
 import AppToast from '@/Components/Common/AppToast.vue';
+import PosOfflineStatus from '@/Components/Billing/PosOfflineStatus.vue';
+import PosPendingBills from '@/Components/Billing/PosPendingBills.vue';
+import PosRecovery from '@/Components/Billing/PosRecovery.vue';
+import { createOfflineDatabase } from '../Support/offlineDatabase.js';
+import { offlineBasePath, offlineScope } from '../Support/offlineContext.js';
+import { enrollOfflineAccess } from '../Support/offlineAccess.js';
+import { catalogExpired, catalogRequest } from '../Support/offlineStorage.js';
+import { syncOfflineCounter } from '../Support/offlineSync.js';
+import { calculateOfflineLine, calculateOfflineSale } from '../Support/offlineSaleCalculation.js';
+import { beginOnlineAttempt, findOfflineProducts, offlineBillForPrint, offlineReferences, pendingBills, resolveOnlineAttempt, saveOfflineCashSale, unsupportedOfflineInventory } from '../Support/offlineSales.js';
+import { preferredOfflinePrintFormat, renderOfflineBill } from '../Support/offlineBillPrint.js';
 
 const props = defineProps({
     page: { type: String, default: 'pos' },
     title: { type: String, default: 'POS Billing' },
     role_id: { type: [Number, String], default: 2 },
     endpoints: { type: Object, default: () => ({}) },
+    offlineCatalogUrl: { type: String, default: null },
+    offlinePilotCounters: { type: Array, default: null },
+    offlineWorkspace: { type: Object, default: null },
     context: { type: Object, default: () => ({}) },
     pos: { type: Object, default: () => ({ categories: [], recent_products: [], held_bills: [] }) },
 });
+const inertiaPage = props.offlineWorkspace ? null : usePage();
+const operatorId = computed(() => Number(props.offlineWorkspace?.operator_id || inertiaPage?.props.auth?.user?.id));
+const localBase = props.offlineCatalogUrl ? offlineBasePath(props.offlineCatalogUrl) : null;
+const localDb = localBase && window.isSecureContext && typeof crypto.randomUUID === 'function'
+    ? createOfflineDatabase(localBase) : null;
+const localMode = ref(Boolean(props.offlineWorkspace));
+const localStatus = ref({ connection: 'Checking API', locked: false, downloaded: false });
+const localCatalog = ref(null);
+const catalogRefreshRequired = ref(false);
+const localCartPrice = ref(null);
+const localBills = ref([]);
+const setupAccess = ref(false);
+const accessPassphrase = ref('');
+const preparingLocal = ref(false);
+let sessionChannel;
+let disposed = false;
+let syncTimer;
+const syncRunning = ref(false);
+const syncMessage = ref('');
+const browserOnline = ref(navigator.onLine);
 
 const today = new Date().toISOString().slice(0, 10);
+const localDate = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 const scanInput = ref(null);
 const cameraOpen = ref(false);
 const customerSelect = ref(null);
@@ -42,6 +81,8 @@ const scanning = ref(false);
 const message = ref('');
 const messageTone = ref('info');
 const lastSale = ref(null);
+const lastOfflineUuid = ref(null);
+const offlinePrintWindows = new Set();
 const invoiceStatus = ref('draft');
 const scannerFocused = ref(false);
 const highlightedRowKey = ref('');
@@ -56,8 +97,8 @@ const postSaleActions = reactive({
     whatsapp: false,
 });
 // A new item is added in Product Master; the bill in this tab is kept.
-const canAddProduct = computed(() => [1, 2].includes(Number(props.role_id)));
-const canChangeCounterScope = computed(() => Number(props.role_id || 0) === 1);
+const canAddProduct = computed(() => !localMode.value && [1, 2].includes(Number(props.role_id)));
+const canChangeCounterScope = computed(() => !localMode.value && Number(props.role_id || 0) === 1);
 let customerLookupTimer = null;
 let toastTimer = null;
 let syncingCustomerLookup = false;
@@ -77,7 +118,7 @@ const quickCustomer = reactive({
 const form = reactive({
     id: null,
     branch_id: props.context?.branch?.id || '',
-    warehouse_id: '',
+    warehouse_id: props.offlineWorkspace?.warehouse_id || '',
     customer_id: '',
     invoice_date: today,
     sale_type: 'cash',
@@ -94,7 +135,13 @@ const form = reactive({
     payments: [],
 });
 
-const contextSettings = computed(() => props.context?.settings || {});
+const counter = computed(() => {
+    const scope = offlineScope(operatorId.value, props.context?.business?.id, form.branch_id, form.warehouse_id);
+    if (!scope || !props.offlinePilotCounters) return scope;
+    return props.offlinePilotCounters.some((entry) => Number(entry.branch_id) === scope.branch_id
+        && Number(entry.warehouse_id) === scope.warehouse_id) ? scope : null;
+});
+const contextSettings = computed(() => localCatalog.value?.settings || props.context?.settings || {});
 const currencySymbol = computed(() => contextSettings.value.currency_symbol || '₹');
 const printSettings = computed(() => ({
     defaultFormat: ['a4', 'thermal'].includes(contextSettings.value.default_print_format) ? contextSettings.value.default_print_format : 'a4',
@@ -126,6 +173,10 @@ const filteredWarehouses = computed(() => {
 const methodByType = (type) => paymentMethods.value.find((method) => method.type === type) || null;
 
 const line = (item) => {
+    if (localMode.value) {
+        const detail = calculateOfflineLine(item, form.tax_type, form.invoice_type);
+        return { taxable: detail.taxable_amount, tax: detail.line_total - detail.taxable_amount, total: detail.line_total };
+    }
     const quantity = Number(item.quantity || 0);
     const gross = quantity * Number(item.selling_rate || 0);
     const discount = item.discount_type === 'percentage'
@@ -143,12 +194,22 @@ const line = (item) => {
 };
 
 const totals = computed(() => {
-    const subtotal = form.items.reduce((sum, item) => sum + line(item).gross, 0);
     const mrpTotal = form.items.reduce((sum, item) => {
         const mrp = Number(item.mrp || 0);
         const rate = Number(item.selling_rate || 0);
         return sum + Number(item.quantity || 0) * (mrp > 0 ? mrp : rate);
     }, 0);
+    if (localMode.value) {
+        const local = calculateOfflineSale(form);
+        return {
+            subtotal: local.subtotal, mrpTotal, priceSaving: Math.max(0, mrpTotal - local.subtotal),
+            taxable: local.taxable_amount, discount: local.item_discount_amount + local.voucher_discount_amount,
+            tax: local.cgst_amount + local.sgst_amount + local.igst_amount + local.cess_amount,
+            roundOff: local.round_off, grand: local.grand_total, paid: form.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
+            balance: local.balance_amount, change: local.change_returned,
+        };
+    }
+    const subtotal = form.items.reduce((sum, item) => sum + line(item).gross, 0);
     const lineDiscount = form.items.reduce((sum, item) => sum + line(item).discount, 0);
     const taxableBeforeVoucher = form.items.reduce((sum, item) => sum + line(item).taxable, 0);
     const voucherDiscount = form.voucher_discount_type === 'percentage'
@@ -197,7 +258,7 @@ const summaryRows = computed(() => [
     { label: 'Price Saving (MRP - Rate)', value: `-${formatMoney(totals.value.priceSaving)}`, saving: true },
     { label: 'Selling Price Total', value: formatMoney(totals.value.subtotal), divider: true },
     { label: 'Additional Discount', value: formatMoney(totals.value.discount) },
-    { label: 'Taxable Value', value: formatMoney(Math.max(0, totals.value.subtotal - totals.value.discount)) },
+    { label: 'Taxable Value', value: formatMoney(totals.value.taxable ?? Math.max(0, totals.value.subtotal - totals.value.discount)) },
     { label: hasInclusiveTax.value ? 'Tax (included)' : 'Total Tax', value: formatMoney(totals.value.tax) },
     { label: 'Round-off', value: formatMoney(totals.value.roundOff) },
     { label: 'Grand Total', value: formatMoney(totals.value.grand), grand: true },
@@ -271,7 +332,7 @@ const updateCustomerTaxTreatment = () => {
     form.invoice_type = customer.gstin ? 'tax_invoice' : 'retail_invoice';
     // Start from the same state, so the last customer's "Interstate" does not carry over.
     form.tax_type = 'intrastate';
-    const sourceStateId = props.context?.branch?.state_id || props.context?.business?.state_id;
+    const sourceStateId = localCatalog.value?.settings.branch?.state_id || props.context?.branch?.state_id || props.context?.business?.state_id;
     if (customer.state_id && sourceStateId) {
         form.tax_type = Number(customer.state_id) === Number(sourceStateId) ? 'intrastate' : 'interstate';
     }
@@ -300,6 +361,10 @@ const validateCartStock = () => {
 };
 const validatePaymentBeforeSave = (status) => {
     const paid = Number(totals.value.paid.toFixed(2));
+    if (localMode.value && totals.value.grand > 0 && (!methodByType('cash') || paid < totals.value.grand)) {
+        showToast('An active cash payment method and sufficient cash received are required.', 'error');
+        return false;
+    }
     if (!['confirmed', 'approved'].includes(status)) {
         // Cash, UPI and Card fill the amount by themselves, so it must not stop a bill from being held. Amounts
         // typed for a part or split payment are real money: those bills have to be completed.
@@ -335,6 +400,143 @@ const loadReferences = async () => {
     form.customer_id = customers.value.find((customer) => Number(customer.id) === asked)?.id
         || customers.value.find((customer) => customer.customer_type === 'walk_in')?.id || customers.value[0]?.id || '';
     setPaymentMode('cash');
+};
+
+const pendingVerification = computed(() => localBills.value.some((bill) => bill.status === 'pending_verification'));
+const lastSynchronizedAt = computed(() => localBills.value.reduce(
+    (latest, bill) => bill.synced_at && (!latest || bill.synced_at > latest) ? bill.synced_at : latest, null,
+));
+const refreshLocalBills = async () => {
+    const scope = counter.value;
+    if (!localDb || !scope || localStatus.value.locked) return;
+    try {
+        const bills = await pendingBills(localDb, scope);
+        if (scope === counter.value && !localStatus.value.locked) localBills.value = bills;
+    } catch {
+        // The status panel reports storage availability.
+    }
+};
+
+const synchronize = async (manual = false, onlyUuid = null) => {
+    catalogRefreshRequired.value = catalogExpired(localCatalog.value);
+    const scope = counter.value;
+    if (!localDb || !scope || syncRunning.value || saving.value || !navigator.onLine || localStatus.value.locked) return;
+    syncRunning.value = true;
+    syncMessage.value = '';
+    try {
+        await syncOfflineCounter(localDb, props.offlineCatalogUrl.replace(/-catalog$/, '-sync'), scope, {
+            manual,
+            onlyUuid,
+            active: () => !disposed && !saving.value && scope === counter.value && !localStatus.value.locked,
+            changed: refreshLocalBills,
+        });
+        await refreshLocalBills();
+    } catch {
+        if (!disposed) syncMessage.value = 'Local synchronization state could not be saved. Retry to verify the original bill.';
+    } finally {
+        syncRunning.value = false;
+        if (disposed && !saving.value) localDb.close();
+    }
+};
+
+const connectivityChanged = () => {
+    browserOnline.value = navigator.onLine;
+    if (browserOnline.value) void synchronize();
+};
+
+const useLocalCounter = async () => {
+    const scope = counter.value;
+    if (!localDb || !scope || localStatus.value.locked || preparingLocal.value) return;
+    if (form.items.length || form.id) {
+        showToast('Clear the cart before opening offline checkout.', 'error');
+        return;
+    }
+    preparingLocal.value = true;
+    try {
+        const { record, references: downloaded } = await offlineReferences(localDb, scope);
+        if (record.settings.offline_checkout_version !== 1) throw new Error('Refresh the catalog to enable offline checkout.');
+        if (scope !== counter.value || localStatus.value.locked) return;
+        localCatalog.value = record;
+        catalogRefreshRequired.value = catalogExpired(record);
+        localMode.value = true;
+        references.value = downloaded;
+        newBill();
+        productResults.value = [];
+        await refreshLocalBills();
+    } catch (error) {
+        showToast(error.message, 'error');
+    } finally {
+        preparingLocal.value = false;
+    }
+};
+
+const saveOfflineAccess = async () => {
+    const scope = counter.value;
+    if (!scope || preparingLocal.value || localStatus.value.connection !== 'Online') return;
+    preparingLocal.value = true;
+    try {
+        await catalogRequest(props.offlineCatalogUrl, { ...scope, section: 'settings' });
+        const { record } = await offlineReferences(localDb, scope);
+        if (record.settings.offline_checkout_version !== 1) throw new Error('Refresh the catalog first.');
+        await enrollOfflineAccess(localBase, scope, accessPassphrase.value,
+            () => !disposed && scope === counter.value && !localStatus.value.locked && localStatus.value.connection === 'Online');
+        setupAccess.value = false;
+        showToast('Offline reopening enabled for this counter.', 'success');
+    } catch (error) {
+        showToast(error.message, 'error');
+    } finally {
+        accessPassphrase.value = '';
+        preparingLocal.value = false;
+    }
+};
+
+const updateLocalStatus = (status) => {
+    localStatus.value = status;
+    if (status.locked) {
+        closeOfflinePrintWindows();
+        localBills.value = [];
+        if (localMode.value) window.location.reload();
+    }
+};
+
+function closeOfflinePrintWindows() {
+    for (const popup of offlinePrintWindows) popup.close();
+    offlinePrintWindows.clear();
+}
+
+const openOfflinePrintWindow = () => {
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) {
+        showToast('Allow pop-ups for Bill IQ to open the print view.', 'error');
+        return null;
+    }
+    for (const previous of offlinePrintWindows) {
+        if (previous.closed) offlinePrintWindows.delete(previous);
+    }
+    popup.opener = null;
+    offlinePrintWindows.add(popup);
+    return popup;
+};
+
+const printSavedOfflineBill = async (uuid, format, target = null, autoPrint = false) => {
+    const scope = counter.value;
+    if (!localDb || !scope || localStatus.value.locked) {
+        target?.close();
+        return;
+    }
+    const popup = target || openOfflinePrintWindow();
+    if (!popup) return;
+    try {
+        const { bill, profile } = await offlineBillForPrint(localDb, scope, uuid);
+        if (scope !== counter.value || localStatus.value.locked || disposed || popup.closed) {
+            popup.close();
+            return;
+        }
+        await renderOfflineBill(popup, bill, profile, format || preferredOfflinePrintFormat(profile || {}), autoPrint);
+    } catch (error) {
+        popup.close();
+        showToast(error.message || 'The offline print view could not be opened.', 'error');
+    }
 };
 
 const addOrReplaceCustomerReference = (customer) => {
@@ -456,7 +658,7 @@ const quickCreateCustomer = async () => {
 };
 
 const loadCustomerInsight = async () => {
-    if (!form.customer_id || selectedIsWalkIn.value) {
+    if (localMode.value || !form.customer_id || selectedIsWalkIn.value) {
         customerInsight.value = null;
         return;
     }
@@ -480,20 +682,34 @@ const searchProducts = async () => {
         productResults.value = [];
         return;
     }
-    const found = await SalesApi.searchProducts(q, {
-        branch_id: form.branch_id,
-        warehouse_id: form.warehouse_id,
-        price_type: priceType.value,
-    });
-    // An answer for what was typed a moment ago must not replace the newer one.
-    if (search.value.trim() === q) productResults.value = found;
+    const scope = counter.value;
+    const mode = localMode.value;
+    try {
+        const found = mode ? await findOfflineProducts(localDb, scope, q, priceType.value) : await SalesApi.searchProducts(q, {
+            branch_id: form.branch_id,
+            warehouse_id: form.warehouse_id,
+            price_type: priceType.value,
+        });
+        // An answer for what was typed a moment ago must not replace the newer one.
+        if (search.value.trim() === q && mode === localMode.value && (!mode || scope === counter.value)) productResults.value = found;
+    } catch (error) {
+        if (mode) showToast(error.message, 'error');
+    }
 };
 
 const addProduct = async (product, fromScan = false) => {
+    if (localMode.value && (!localCatalog.value || localStatus.value.locked || product.generation !== localCatalog.value.generation || unsupportedOfflineInventory(product, product.batch_id))) {
+        showToast(`${product.name} requires online inventory validation or a current offline catalog.`, 'error');
+        return false;
+    }
+    if (localMode.value && form.items.length && localCartPrice.value !== priceType.value) {
+        showToast('The customer uses a different price list. Clear the cart and add the items again.', 'error');
+        return false;
+    }
     const batch = (product.batches || []).find((item) => Number(item.id || 0) === Number(product.batch_id || 0));
     const available = Number(batch?.available_stock ?? product.available_stock ?? 0);
     const allowNegative = Boolean(product.allow_negative_stock) && !(batch?.id || product.batch_id);
-    if (product.product_type !== 'service' && product.item_type !== 'non_stock' && !allowNegative && available <= 0) {
+    if (!(localMode.value && product.available_stock === null) && product.product_type !== 'service' && product.item_type !== 'non_stock' && !allowNegative && available <= 0) {
         showStockHelp(`Not enough stock of ${product.name}: ${Math.max(0, available)} available, 1 needed.`);
         return false;
     }
@@ -529,7 +745,7 @@ const addProduct = async (product, fromScan = false) => {
             gst_rate: product.gst_rate ?? '',
             cess_rate: product.cess_rate ?? '',
             batches: product.batches || [],
-            available_stock: product.product_type === 'service' || product.item_type === 'non_stock' ? null : available,
+            available_stock: (localMode.value && product.available_stock === null) || product.product_type === 'service' || product.item_type === 'non_stock' ? null : available,
             allow_negative: allowNegative,
             tax_inclusive: product.tax_inclusive || false,
             serial_required: Boolean(product.serial_required),
@@ -544,11 +760,12 @@ const addProduct = async (product, fromScan = false) => {
         form.items.push(touched);
         touched = form.items[form.items.length - 1];
     }
+    if (localMode.value) localCartPrice.value = priceType.value;
     search.value = '';
     productResults.value = [];
     if (fromScan) showToast('Product added to cart.', 'success');
     flashRow(touched);
-    if (form.customer_id && !selectedIsWalkIn.value) {
+    if (!localMode.value && form.customer_id && !selectedIsWalkIn.value) {
         try {
             const response = await SalesApi.productLastPurchase(form.customer_id, product.id);
             touched.previous_purchase = response.last_purchase;
@@ -573,16 +790,18 @@ const scan = async (code) => {
     }
     scanning.value = true;
     try {
-        const product = await SalesApi.scanProduct(barcode, {
+        const product = localMode.value ? (await findOfflineProducts(localDb, counter.value, barcode, priceType.value, true))[0] : await SalesApi.scanProduct(barcode, {
             branch_id: form.branch_id,
             warehouse_id: form.warehouse_id,
             price_type: priceType.value,
         });
+        if (!product) throw new Error('Product not found in the offline catalog.');
+        if (localMode.value && unsupportedOfflineInventory(product, product.batch_id)) throw new Error('This item requires online batch or serial validation.');
         const added = await addProduct(product, true);
         return added ? { ok: true, text: `Added: ${product.name}` } : { ok: false, text: `Not enough stock of ${product.name}. Add its stock first.` };
     } catch (error) {
         const serverMessage = error.response?.data?.message || Object.values(error.response?.data?.errors || {})?.[0]?.[0] || '';
-        const problem = serverMessage || 'Product not found';
+        const problem = serverMessage || (localMode.value ? error.message : 'Product not found');
         showToast(problem, 'error');
         return { ok: false, text: problem };
     } finally {
@@ -643,11 +862,12 @@ const paymentPayload = (method, amount) => ({
     payment_method_id: method?.id || '',
     amount: Number(amount || 0),
     reference_number: '',
-    payment_date: today,
+    payment_date: localMode.value ? localDate() : today,
     notes: '',
 });
 
 const setPaymentMode = (mode) => {
+    if (localMode.value && mode !== 'cash') return;
     paymentMode.value = mode;
     form.sale_type = ['credit', 'partial'].includes(mode) ? 'credit' : 'cash';
     if (mode === 'credit') {
@@ -666,7 +886,7 @@ const setPaymentMode = (mode) => {
         form.payments = cash ? [paymentPayload(cash, Math.floor(totals.value.grand / 2))] : [];
         return;
     }
-    const method = methodByType(mode) || paymentMethods.value[0];
+    const method = methodByType(mode) || (!localMode.value && paymentMethods.value[0]);
     form.payments = method ? [paymentPayload(method, totals.value.grand)] : [];
 };
 
@@ -681,8 +901,8 @@ const newBill = (options = {}) => {
     const previousSale = lastSale.value;
     Object.assign(form, {
         id: null,
-        customer_id: customers.value.find((customer) => customer.customer_type === 'walk_in')?.id || customers.value[0]?.id || '',
-        invoice_date: today,
+        customer_id: customers.value.find((customer) => customer.customer_type === 'walk_in')?.id || (!localMode.value && customers.value[0]?.id) || '',
+        invoice_date: localMode.value ? localDate() : today,
         sale_type: 'cash',
         invoice_type: 'retail_invoice',
         tax_type: 'intrastate',
@@ -790,9 +1010,49 @@ const save = async (status, options = {}) => {
     saving.value = true;
     savingAction.value = status;
     message.value = '';
+    let attemptUuid;
+    let dispatched = false;
     try {
         if (status === 'approved' && paymentMode.value !== 'credit' && !form.payments.length) setPaymentMode('cash');
-        const response = await SalesApi.saveSale(payload(status), form.id);
+        const scope = counter.value;
+        if (localMode.value) {
+            if (!scope || !localCatalog.value || localStatus.value.locked || status !== 'approved' || paymentMode.value !== 'cash' || form.id) {
+                throw new Error('Only new cash bills can be completed offline.');
+            }
+            if (localCartPrice.value !== priceType.value) throw new Error('The customer uses a different price list. Clear the cart and add the items again.');
+            const bill = await saveOfflineCashSale(localDb, scope, localCatalog.value.generation, crypto.randomUUID(), payload(status));
+            newBill();
+            lastOfflineUuid.value = bill.transaction_uuid;
+            await refreshLocalBills();
+            showToast(`Saved locally as ${bill.temporary_reference}. Pending synchronization.`, 'success');
+            return bill;
+        }
+        if (pendingVerification.value || (localDb && scope && localStatus.value.locked)) {
+            throw new Error('Verify the pending checkout or reload your POS session before saving.');
+        }
+        if (localDb && scope && (!navigator.onLine || localStatus.value.connection === 'API unavailable')) {
+            throw new Error('The online cart has not been sent. Open offline checkout to save a cash bill locally.');
+        }
+        const config = {};
+        const requestPayload = payload(status);
+        const saleId = form.id;
+        let submitted = requestPayload;
+        if (localDb && scope && status === 'approved') {
+            submitted = JSON.parse(JSON.stringify(requestPayload));
+            const uuid = crypto.randomUUID();
+            await beginOnlineAttempt(localDb, scope, uuid, totals.value.grand, submitted);
+            attemptUuid = uuid;
+            config.headers = {
+                'X-BillIQ-Transaction': uuid, 'X-BillIQ-Operator': scope.operator_id, 'X-BillIQ-Business': scope.business_id,
+            };
+        }
+        dispatched = true;
+        const response = await SalesApi.saveSale(submitted, saleId, config);
+        if (attemptUuid) {
+            if (!response?.sale?.id) throw new Error('The server did not confirm the completed sale.');
+            await resolveOnlineAttempt(localDb, attemptUuid, 'online_confirmed', response.sale).catch(() => {});
+            attemptUuid = null;
+        }
         lastSale.value = response.sale;
         invoiceStatus.value = status === 'approved' ? 'paid' : status;
         showToast(response.message || 'Sale saved.', 'success');
@@ -804,11 +1064,27 @@ const save = async (status, options = {}) => {
         if (options.reset) newBill({ keepLastSale: options.keepLastSale });
         return response.sale;
     } catch (error) {
+        if (attemptUuid && dispatched) {
+            // A network failure or server error can occur after posting committed.
+            const rejected = [400, 401, 403, 404, 405, 419, 422, 429].includes(error.response?.status);
+            if (rejected) await resolveOnlineAttempt(localDb, attemptUuid, 'online_rejected').catch(() => {});
+            await refreshLocalBills();
+            if (!rejected) {
+                showToast(`Checkout pending verification. Reference ${attemptUuid}.`, 'error');
+                return null;
+            }
+        }
+        if (localMode.value || (localDb && !dispatched)) {
+            showToast(error.message || 'The bill could not be saved.', 'error');
+            await refreshLocalBills();
+            return null;
+        }
         showToast(error.response?.data?.message || Object.values(error.response?.data?.errors || {})?.[0]?.[0] || 'POS sale could not be saved.', 'error');
         return null;
     } finally {
         saving.value = false;
         savingAction.value = '';
+        if (disposed) localDb?.close();
     }
 };
 
@@ -860,6 +1136,16 @@ const shareLastSaleWhatsApp = async (sale = lastSale.value, targetWindow = null)
 
 const selectedPostSaleActionCount = computed(() => Object.values(postSaleActions).filter(Boolean).length);
 const completeSale = async () => {
+    if (localMode.value) {
+        const settings = localCatalog.value?.settings;
+        const autoPrint = settings?.print_profile?.auto_print_after_payment ?? settings?.auto_print_after_payment;
+        // Open while the checkout click is active, before the IndexedDB write.
+        const target = autoPrint ? openOfflinePrintWindow() : null;
+        const bill = await save('approved');
+        if (bill && target) await printSavedOfflineBill(bill.transaction_uuid, null, target, true);
+        else target?.close();
+        return;
+    }
     const printA4Window = postSaleActions.printA4 ? window.open('about:blank', '_blank') : null;
     const printThermalWindow = postSaleActions.printThermal ? window.open('about:blank', '_blank') : null;
     const whatsappWindow = postSaleActions.whatsapp ? window.open('about:blank', '_blank') : null;
@@ -877,6 +1163,7 @@ const completeSale = async () => {
 
 // Preview: keep the bill as a draft and show it as an invoice in a new tab, before taking payment.
 const previewBill = async () => {
+    if (localMode.value) return;
     const previewWindow = window.open('about:blank', '_blank');
     const sale = await save('draft', { print: true, printWindow: previewWindow, printFormat: 'a4' });
     if (!sale && previewWindow) previewWindow.close();
@@ -895,12 +1182,20 @@ const handleShortcut = (event) => {
     if (event.key === 'F1') newBill();
     if (event.key === 'F2') customerSelect.value?.focus();
     if (event.key === 'F3') scanInput.value?.focus();
-    if (event.key === 'F4') save('hold');
+    if (event.key === 'F4' && !localMode.value) save('hold');
     if (event.key === 'F5') document.getElementById('payment-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (event.key === 'F6') printInvoice();
+    if (event.key === 'F6' && localMode.value && lastOfflineUuid.value) printSavedOfflineBill(lastOfflineUuid.value);
+    if (event.key === 'F6' && !localMode.value) printInvoice();
 };
 
 watch(() => totals.value.grand, syncPaymentAmount);
+watch(counter, () => {
+    closeOfflinePrintWindows();
+    lastOfflineUuid.value = null;
+    localBills.value = [];
+    if (!localMode.value) localStatus.value = { connection: 'Checking API', locked: false, downloaded: false };
+    void refreshLocalBills().then(() => synchronize());
+});
 watch(() => form.branch_id, () => {
     form.warehouse_id = firstWarehouseForBranch(form.branch_id);
 });
@@ -926,15 +1221,37 @@ watch(() => quickCustomer.mobile, (mobile) => {
     if (quickCustomer.whatsapp_same_as_mobile) quickCustomer.whatsapp_number = mobile;
 });
 watch(customerMobileLookup, () => {
-    if (syncingCustomerLookup) return;
+    if (syncingCustomerLookup || localMode.value) return;
     clearTimeout(customerLookupTimer);
     customerLookupTimer = setTimeout(lookupCustomerByMobile, 450);
 });
 
 onMounted(async () => {
-    SalesApi.configure(props.endpoints);
     window.addEventListener('keydown', handleShortcut);
-    await loadReferences();
+    if (localDb) {
+        window.addEventListener('online', connectivityChanged);
+        window.addEventListener('offline', connectivityChanged);
+        syncTimer = window.setInterval(() => synchronize(), 15000);
+    }
+    if (localBase && 'BroadcastChannel' in window) {
+        sessionChannel = new BroadcastChannel(`billiq-pos-session:${localBase}`);
+        sessionChannel.onmessage = ({ data }) => {
+            if (data === operatorId.value) updateLocalStatus({ locked: true });
+        };
+    }
+    if (props.offlineWorkspace) {
+        await useLocalCounter();
+        await synchronize();
+        return;
+    }
+    SalesApi.configure(props.endpoints);
+    try {
+        await loadReferences();
+    } catch (error) {
+        if (!localDb) throw error;
+        showToast('Online counter details are unavailable. Use the offline workspace if enabled.', 'error');
+        return;
+    }
     // Opened from Sales Invoices > Complete.
     const bill = Number(new URLSearchParams(window.location.search).get('bill'));
     if (bill) {
@@ -944,13 +1261,21 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    disposed = true;
+    closeOfflinePrintWindows();
     window.removeEventListener('keydown', handleShortcut);
+    window.removeEventListener('online', connectivityChanged);
+    window.removeEventListener('offline', connectivityChanged);
+    clearInterval(syncTimer);
     if (toastTimer) clearTimeout(toastTimer);
+    clearTimeout(customerLookupTimer);
+    sessionChannel?.close();
+    if (!saving.value && !syncRunning.value) localDb?.close();
 });
 </script>
 
 <template>
-    <Layout page="pos" title="POS Billing">
+    <component :is="offlineWorkspace ? 'main' : Layout" page="pos" title="POS Billing">
         <template #topbar-title>
             <div class="bill-page-title">
                 <span>SALES</span>
@@ -960,6 +1285,48 @@ onUnmounted(() => {
         </template>
 
         <div class="pos-saas-page">
+            <PosOfflineStatus
+                v-if="localDb && counter && !offlineWorkspace && !localMode"
+                :key="`${counter.branch_id}:${counter.warehouse_id}`"
+                :endpoint="offlineCatalogUrl"
+                :operator-id="operatorId"
+                :business-id="Number(context.business?.id)"
+                :branch-id="Number(form.branch_id)"
+                :warehouse-id="Number(form.warehouse_id)"
+                :last-synchronized-at="lastSynchronizedAt"
+                @state="updateLocalStatus"
+            />
+            <p v-if="offlineCatalogUrl && !localDb" role="status">Offline checkout requires a secure browser connection.</p>
+            <div v-if="localDb && counter && !localStatus.locked" class="pos-local-controls">
+                <template v-if="localMode">
+                    <strong>Offline checkout · Cash only</strong>
+                    <span>Stock is based on this counter's downloaded catalog.</span>
+                    <span v-if="localCatalog?.downloadedAt">Catalog refreshed {{ new Date(localCatalog.downloadedAt).toLocaleString() }}</span>
+                    <strong v-if="catalogRefreshRequired" role="status">Refresh the catalog online before starting another offline bill.</strong>
+                    <a :href="offlineCatalogUrl.replace('/offline-catalog', '')">Reconnect or lock</a>
+                </template>
+                <template v-else-if="localStatus.downloaded">
+                    <button v-if="localStatus.connection === 'Online'" type="button" @click="setupAccess = !setupAccess">Enable offline reopening</button>
+                    <button v-else-if="['Offline', 'API unavailable'].includes(localStatus.connection)" type="button" :disabled="preparingLocal" @click="useLocalCounter">Open offline checkout</button>
+                    <form v-if="setupAccess && localStatus.connection === 'Online'" @submit.prevent="saveOfflineAccess">
+                        <label>Offline passphrase <input v-model="accessPassphrase" type="password" autocomplete="new-password" required minlength="8" /></label>
+                        <button :disabled="preparingLocal">Enable reopening</button>
+                    </form>
+                </template>
+                <a v-if="!localMode && !localStatus.downloaded && ['Offline', 'API unavailable'].includes(localStatus.connection)"
+                    :href="`${localBase === '/' ? '' : localBase}/pos-offline.html`">Open saved counter</a>
+            </div>
+            <PosPendingBills v-if="!localStatus.locked" :bills="localBills" :format-money="formatMoney"
+                :sync-running="syncRunning" :online="browserOnline" :message="syncMessage"
+                @sync="synchronize(true, $event)" @print="printSavedOfflineBill" />
+            <PosRecovery v-if="localDb && counter && !localStatus.locked"
+                :key="`${counter.business_id}:${counter.operator_id}:${counter.branch_id}:${counter.warehouse_id}`"
+                :db="localDb" :context="counter" :endpoint="offlineCatalogUrl.replace(/-catalog$/, '-sync')"
+                :online="browserOnline" @restored="refreshLocalBills().then(() => synchronize())" />
+            <div v-if="localMode && lastOfflineUuid && !localStatus.locked" class="pos-local-controls">
+                <button type="button" @click="printSavedOfflineBill(lastOfflineUuid)">Print last offline bill</button>
+            </div>
+            <p v-if="pendingVerification" role="status">An online checkout is pending verification at this counter.</p>
 	            <AppToast
 	                :show="Boolean(message)"
 	                title="POS Billing"
@@ -987,7 +1354,7 @@ onUnmounted(() => {
                     <FilterCard title="Counter Details" eyebrow="BILLING">
                         <div class="pos-print-preview">
                             <div>
-                                <strong>TAX INVOICE</strong>
+                                <strong>{{ localMode ? 'OFFLINE BILL' : 'TAX INVOICE' }}</strong>
                                 <span>{{ invoicePartyLabel }}</span>
                             </div>
                             <small>{{ selectedCustomer?.customer_name || 'Walk-in Customer' }} | {{ selectedCustomer?.gstin || (invoicePartyType === 'B2B' ? 'GSTIN optional' : 'No GSTIN') }}</small>
@@ -1033,10 +1400,10 @@ onUnmounted(() => {
                         <div class="bill-field pos-customer-field">
                             <div class="pos-customer-picker-row">
                                 <PartyPicker ref="customerSelect" v-model="form.customer_id" :parties="customers" empty-label="Walk-in Customer" />
-                                <button type="button" class="pos-add-customer" @click="startQuickCustomer">+ New Customer</button>
+                                <button v-if="!localMode" type="button" class="pos-add-customer" @click="startQuickCustomer">+ New Customer</button>
                             </div>
                         </div>
-                        <label class="bill-field pos-customer-field">
+                        <label v-if="!localMode" class="bill-field pos-customer-field">
                             <span>Mobile / WhatsApp Lookup</span>
                             <input v-model="customerMobileLookup" type="search" placeholder="Enter mobile number" />
                         </label>
@@ -1070,7 +1437,7 @@ onUnmounted(() => {
 	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" placeholder="Scan barcode or search product" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchProducts" />
                             <button type="button" class="pos-camera-button" title="Scan a barcode with the camera of this phone or computer" @click.prevent="cameraOpen = true">Scan with camera</button>
                             <div v-if="productResults.length" class="pos-autocomplete">
-                                <button v-for="product in productResults" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
+                                <button v-for="product in productResults" :key="`${product.id}:${product.product_variant_id || 0}`" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                     <span class="pos-product-thumb">
                                         <img v-if="product.image_url" :src="product.image_url" :alt="product.name" />
                                         <b v-else>{{ product.name.slice(0, 2).toUpperCase() }}</b>
@@ -1081,7 +1448,7 @@ onUnmounted(() => {
                             </div>
                         </label>
                         <CameraScanner v-if="cameraOpen" :on-code="scan" @close="cameraOpen = false" />
-                        <div class="pos-recent-products">
+                        <div v-if="!localMode" class="pos-recent-products">
                             <button v-for="product in recentProducts" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                 <span class="pos-product-thumb">
                                     <img v-if="product.image_url" :src="product.image_url" :alt="product.name" />
@@ -1121,7 +1488,7 @@ onUnmounted(() => {
                         <textarea v-model="form.remarks" rows="2" maxlength="2000" placeholder="e.g. delivery on Friday, paid by son"></textarea>
                     </label>
 
-                    <FilterCard v-if="heldBills.length" title="Held Bills" eyebrow="RECALL">
+                    <FilterCard v-if="!localMode && heldBills.length" title="Held Bills" eyebrow="RECALL">
                         <template #actions>
                             <span class="bill-status-badge hold">{{ heldBills.length }} held</span>
                         </template>
@@ -1167,9 +1534,10 @@ onUnmounted(() => {
                     </SummaryCard>
 
                     <PaymentPanel
+                        :cash-only="localMode"
                         v-model:payment-mode="paymentMode"
                         :payments="form.payments"
-                        :methods="paymentMethods"
+                        :methods="localMode ? paymentMethods.filter((method) => method.type === 'cash') : paymentMethods"
                         :grand-total="formatMoney(totals.grand)"
                         :received="formatMoney(totals.paid)"
                         :balance="formatMoney(totals.balance)"
@@ -1177,7 +1545,7 @@ onUnmounted(() => {
                         @update:payment-mode="setPaymentMode"
                     >
                         <template #actions>
-                            <div class="pos-post-sale-actions">
+                            <div v-if="!localMode" class="pos-post-sale-actions">
                                 <div class="pos-post-sale-actions-head">
                                     <span>After Complete</span>
                                     <strong>{{ selectedPostSaleActionCount }} selected</strong>
@@ -1210,29 +1578,32 @@ onUnmounted(() => {
 	                </div>
 	                <div class="pos-footer-metrics">
 	                    <div><span>Total Quantity</span><strong>{{ Math.round(totalQuantity * 1000) / 1000 }}</strong></div>
-	                    <div><span>Taxable Value</span><strong>{{ formatMoney(Math.max(0, totals.subtotal - totals.discount)) }}</strong></div>
+	                    <div><span>Taxable Value</span><strong>{{ formatMoney(totals.taxable ?? Math.max(0, totals.subtotal - totals.discount)) }}</strong></div>
 	                    <div><span>Total Tax</span><strong>{{ formatMoney(totals.tax) }}</strong></div>
 	                    <div class="grand"><span>Grand Total</span><strong>{{ formatMoney(totals.grand) }}</strong></div>
 	                </div>
 	                <div class="pos-footer-actions">
-                    <div class="pos-footer-group">
+                    <div v-if="!localMode" class="pos-footer-group">
                         <button class="pos-action secondary" type="button" title="See how the invoice will look (saves it as a draft)" :disabled="saving || !hasCartItems" @click="previewBill">Preview</button>
                         <button class="pos-action secondary" type="button" title="Save invoice as draft" :disabled="saving || !hasCartItems" @click="save('draft')">{{ saving && savingAction === 'draft' ? 'Saving...' : 'Save Draft' }}</button>
                         <button class="pos-action secondary" type="button" title="Hold invoice for later recall" :disabled="saving || !hasCartItems" @click="save('hold')">{{ saving && savingAction === 'hold' ? 'Holding...' : 'Hold Bill' }}</button>
                     </div>
                     <div class="pos-footer-group">
-	                        <button class="pos-action complete primary" type="button" title="Complete sale and post invoice" :disabled="saving || !hasCartItems || sharingWhatsApp" @click.stop.prevent="completeSale">
-                            <span>{{ saving && savingAction === 'approved' ? 'Completing...' : 'Complete Sale' }}</span>
+	                        <button class="pos-action complete primary" type="button" :title="localMode ? 'Save cash bill locally' : 'Complete sale and post invoice'" :disabled="saving || !hasCartItems || sharingWhatsApp || pendingVerification || (counter && localStatus.locked) || (localMode && catalogRefreshRequired)" @click.stop.prevent="completeSale">
+                            <span>{{ saving && savingAction === 'approved' ? 'Completing...' : (localMode ? 'Save Offline Cash Bill' : 'Complete Sale') }}</span>
                             <strong>{{ formatMoney(totals.grand) }}</strong>
                         </button>
                     </div>
                 </div>
             </ActionFooter>
         </div>
-    </Layout>
+    </component>
 </template>
 
 <style scoped>
+.pos-local-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .6rem 0; }
+.pos-local-controls button, .pos-local-controls a { color: #1749b9; text-decoration: underline; }
+.pos-local-controls input { margin: 0 .5rem; border: 1px solid #a7b4c8; border-radius: .25rem; }
 a.pos-manual-product-button{display:inline-flex;align-items:center;text-decoration:none}
 .pos-saas-page {
     display: grid;

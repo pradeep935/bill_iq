@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2457d6">
+<title>Bill IQ POS</title>
+<style>
+    body { margin: 0; background: #eef3f8; color: #18274a; font: 1rem system-ui, sans-serif; }
+    #offline-intro { max-width: 32rem; margin: 10vh auto; background: white; border-radius: 1rem; padding: 2rem; }
+    #offline-intro a { color: #1948bf; }
+    #offline-unlock input, #offline-unlock button { border: 1px solid #a7b4c8; border-radius: .25rem; padding: .4rem; }
+    #offline-checkout:not(:empty) { padding: 1rem; }
+</style>
+<!-- OFFLINE_ASSETS -->
+<main id="offline-intro">
+    <h1>Bill IQ POS</h1>
+    <p role="status">The billing server is unreachable.</p>
+    <p>Unlock this counter if offline reopening was enabled, or reconnect to open your POS session.</p>
+    <form id="offline-unlock" hidden>
+        <label>Offline passphrase <input type="password" autocomplete="off" required></label>
+        <button type="submit">Unlock offline POS</button>
+        <p id="offline-unlock-error" role="alert"></p>
+    </form>
+    <a href="" id="offline-retry">Retry POS</a>
+</main>
+<div id="offline-checkout"></div>
+</html>

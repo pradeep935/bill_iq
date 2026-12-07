@@ -115,8 +115,15 @@ class StockService
     {
         $eligibleScope = $scope;
         $eligibleScope['sale_eligible'] = true;
+        $eligibleScope['stock_status'] = 'saleable';
+        // A locking read must reach the ledger rows, even under an earlier
+        // repeatable-read snapshot. An aggregate over a derived table is insufficient.
+        $onHand = $lockReservations && DB::transactionLevel() > 0
+            ? $this->baseLedgerQuery($eligibleScope)->lockForUpdate()->get(['quantity_in', 'quantity_out'])
+                ->sum(fn ($row) => (float) $row->quantity_in - (float) $row->quantity_out)
+            : $this->quantityQuery($eligibleScope)->value('available_quantity');
         return max(0, round(
-            (float) $this->quantityQuery(array_merge($eligibleScope, ['stock_status' => 'saleable']))->value('available_quantity')
+            (float) $onHand
                 - $this->getActiveReservedQuantity($scope, $excludeReservationReferenceId, $lockReservations), 3
         ));
 
@@ -196,9 +203,8 @@ class StockService
         $available = $this->getCurrentStock($scope);
 
         if ($available < $requiredQuantity) {
-            throw ValidationException::withMessages([
-                'quantity' => $this->shortStockMessage($product, $available, $requiredQuantity),
-            ]);
+            throw new StockShortfallException($this->shortStockMessage($product, $available, $requiredQuantity),
+                $this->shortfallDetails($scope, $product, $available, $requiredQuantity, 'saleable_on_hand'));
         }
     }
 
@@ -210,15 +216,25 @@ class StockService
             return;
         }
 
+        $lockReservations = $lockReservations || DB::transactionLevel() > 0;
         $available = $this->getAvailableToSell($scope, $excludeReservationReferenceId, $lockReservations);
 
         if ($available < $requiredQuantity) {
-            $reserved = $this->getActiveReservedQuantity($scope, $excludeReservationReferenceId);
+            $reserved = $this->getActiveReservedQuantity($scope, $excludeReservationReferenceId, $lockReservations);
 
-            throw ValidationException::withMessages([
-                'quantity' => $this->shortStockMessage($product, $available, $requiredQuantity, $reserved),
-            ]);
+            throw new StockShortfallException($this->shortStockMessage($product, $available, $requiredQuantity, $reserved),
+                $this->shortfallDetails($scope, $product, $available, $requiredQuantity, 'available_to_sell'));
         }
+    }
+
+    private function shortfallDetails(array $scope, Product $product, float $available, float $required, string $measure): array
+    {
+        return [
+            'product_id' => (int) $product->id, 'product' => $product->name,
+            'product_variant_id' => isset($scope['product_variant_id']) ? (int) $scope['product_variant_id'] : null,
+            'batch_id' => isset($scope['batch_id']) ? (int) $scope['batch_id'] : null,
+            'available_quantity' => $available, 'required_for_check' => $required, 'measure' => $measure,
+        ];
     }
 
     // Says which item is short and by how much, so that the person knows what to do.

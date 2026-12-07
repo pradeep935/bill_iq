@@ -175,6 +175,12 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::get('/platform', [\App\Http\Controllers\PlatformController::class, 'index'])->name('platform');
+        Route::get('/platform/companies/{business}/offline-pos', [\App\Http\Controllers\PosOfflinePilotController::class, 'index'])
+            ->whereNumber('business')->name('platform.offline-pos.index');
+        Route::put('/platform/companies/{business}/offline-pos', [\App\Http\Controllers\PosOfflinePilotController::class, 'update'])
+            ->whereNumber('business')->name('platform.offline-pos.update');
+        Route::put('/platform/companies/{business}/offline-pos/recovery', [\App\Http\Controllers\PosOfflineRecoveryController::class, 'update'])
+            ->whereNumber('business')->name('platform.offline-pos.recovery.update');
         Route::get('/platform/plans', [\App\Http\Controllers\PlatformController::class, 'plans'])->name('platform.plans.index');
         Route::get('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'index'])->name('platform.notices.index');
         Route::post('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'save'])->name('platform.notices.store');
@@ -208,6 +214,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/payment-reminders/{customer}/whatsapp', [PaymentReminderController::class, 'whatsapp'])->whereNumber('customer')->name('payment-reminders.whatsapp');
             Route::post('/payment-reminders/{customer}/email', [PaymentReminderController::class, 'email'])->whereNumber('customer')->name('payment-reminders.email');
             Route::get('/pos', [PosController::class, 'index'])->name('pos');
+            Route::get('/pos/offline-catalog', \App\Http\Controllers\PosOfflineCatalogController::class)->name('pos.offline-catalog');
+            Route::get('/pos/offline-sync', [\App\Http\Controllers\PosOfflineSyncController::class, 'session'])->name('pos.offline-sync.session');
+            Route::post('/pos/offline-sync', [\App\Http\Controllers\PosOfflineSyncController::class, 'submit'])->name('pos.offline-sync.submit');
             Route::get('/invoices', [SalesController::class, 'invoices'])->name('invoices');
             Route::get('/invoices/create', [SalesController::class, 'invoices'])->name('invoices.create');
             Route::get('/invoices/list', [SalesController::class, 'list'])->name('invoices.list');

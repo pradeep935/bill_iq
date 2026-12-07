@@ -9,7 +9,7 @@
     </div>
     <div class="bill-payment-methods">
       <button
-        v-for="mode in modes"
+        v-for="mode in cashOnly ? modes.slice(0, 1) : modes"
         :key="mode.value"
         type="button"
         :class="{ active: mode.value === paymentMode }"
@@ -20,7 +20,8 @@
       </button>
     </div>
     <p class="bill-payment-hint">
-      <template v-if="paymentMode === 'credit'">Unpaid: full amount is added to the customer's outstanding.</template>
+      <template v-if="cashOnly">Confirm the cash received before saving locally.</template>
+      <template v-else-if="paymentMode === 'credit'">Unpaid: full amount is added to the customer's outstanding.</template>
       <template v-else-if="paymentMode === 'partial'">Part paid: enter the amount received now; the balance stays outstanding.</template>
       <template v-else>Paid in full.</template>
     </p>
@@ -29,7 +30,7 @@
         <select v-model="payment.payment_method_id" title="Payment method" aria-label="Payment method">
           <option v-for="method in methods" :key="method.id" :value="method.id">{{ method.name }}</option>
         </select>
-        <input v-model.number="payment.amount" type="number" min="0" placeholder="Received amount" title="Received amount" aria-label="Received amount" />
+        <input v-model.number="payment.amount" type="number" min="0" :step="cashOnly ? '0.01' : undefined" placeholder="Received amount" title="Received amount" aria-label="Received amount" />
       </div>
     </div>
     <div class="bill-payment-balance">
@@ -43,6 +44,7 @@
 
 <script setup>
 defineProps({
+  cashOnly: Boolean,
   paymentMode: { type: String, default: 'cash' },
   payments: { type: Array, default: () => [] },
   methods: { type: Array, default: () => [] },

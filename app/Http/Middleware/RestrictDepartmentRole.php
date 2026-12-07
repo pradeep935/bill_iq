@@ -17,7 +17,8 @@ class RestrictDepartmentRole
         }
 
         // Opening a closed screen leads back to their own work; anything else is refused.
-        if ($request->isMethod('GET') && (!$request->expectsJson() || $request->header('X-Inertia'))) {
+        if (! $request->routeIs('app.sales.pos.offline-sync.*')
+            && $request->isMethod('GET') && (!$request->expectsJson() || $request->header('X-Inertia'))) {
             return redirect(DepartmentRole::home($role));
         }
 

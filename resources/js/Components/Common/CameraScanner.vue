@@ -60,6 +60,8 @@ const found = async (code) => {
         const answer = await props.onCode(code);
         result.value = { code, ...answer };
         beep(answer.ok);
+    } catch {
+        if (!closed) result.value = { code, ok: false, text: 'Could not look up this barcode. Move it away and try again.' };
     } finally {
         busy = false;
         lastSeen = Date.now();
@@ -74,32 +76,62 @@ const stop = () => {
     stream = null;
 };
 
-// Android and Mac Chrome read barcodes themselves. Others (iPhone, Windows, Firefox) use the ZXing library.
-const read = async () => {
-    // ITF and Code 39 are left out: they have no check digit and "read" numbers from shadows and patterns.
-    const wanted = ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'];
-    let formats = [];
-    try { formats = window.BarcodeDetector ? await window.BarcodeDetector.getSupportedFormats() : []; } catch (e) { formats = []; }
-    if (formats.includes('code_128') && formats.includes('ean_13')) {
-        const detector = new window.BarcodeDetector({ formats: wanted.filter((format) => formats.includes(format)) });
-        const mine = stream;
-        const look = async () => {
-            if (closed || stream !== mine) return;
-            try {
-                const [first] = await detector.detect(video.value);
-                if (first?.rawValue) await found(first.rawValue);
-            } catch (e) { /* frame not ready yet */ }
-            if (!closed && stream === mine) timer = setTimeout(look, 150);
-        };
-        look();
-        return;
-    }
+const readWithZxing = async (activeStream) => {
     const { BrowserMultiFormatReader } = await import('@zxing/browser');
     const { BarcodeFormat, DecodeHintType } = await import('@zxing/library');
-    const hints = new Map([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.QR_CODE]]]);
+    if (closed || stream !== activeStream) return;
+
+    const hints = new Map([
+        [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.QR_CODE]],
+        [DecodeHintType.TRY_HARDER, true],
+    ]);
     const zxing = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150, delayBetweenScanSuccess: 150 });
-    if (closed || !stream) return;
-    reader = await zxing.decodeFromVideoElement(video.value, (scan) => { if (scan) found(scan.getText()); });
+    const controls = await zxing.decodeFromVideoElement(video.value, (scan) => {
+        if (scan && !closed && stream === activeStream) found(scan.getText());
+    });
+    if (closed || stream !== activeStream) controls.stop();
+    else reader = controls;
+};
+
+const read = async (activeStream) => {
+    const wanted = ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'qr_code'];
+    let detector;
+    try {
+        const formats = await window.BarcodeDetector?.getSupportedFormats();
+        if (wanted.every((format) => formats?.includes(format))) {
+            detector = new window.BarcodeDetector({ formats: wanted });
+        }
+    } catch {
+        // A browser can expose BarcodeDetector without a working implementation.
+    }
+    if (closed || stream !== activeStream) return;
+    if (!detector) return readWithZxing(activeStream);
+
+    let failures = 0;
+    const look = async () => {
+        if (closed || stream !== activeStream) return;
+        let matches;
+        try {
+            matches = await detector.detect(video.value);
+            failures = 0;
+        } catch {
+            failures++;
+        }
+        if (closed || stream !== activeStream) return;
+        if (failures >= 3) {
+            try {
+                await readWithZxing(activeStream);
+            } catch {
+                if (closed || stream !== activeStream) return;
+                stop();
+                error.value = 'Could not read barcodes from this camera. Press Try again.';
+            }
+            return;
+        }
+        if (matches?.[0]?.rawValue) await found(matches[0].rawValue);
+        if (!closed && stream === activeStream) timer = setTimeout(look, 150);
+    };
+    look();
 };
 
 const start = async () => {
@@ -122,10 +154,14 @@ const start = async () => {
         // Keep a close-up label sharp where the camera allows it.
         stream.getVideoTracks()[0]?.applyConstraints?.({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         // Camera names are known only after permission is given.
-        cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === 'videoinput');
-        cameraId.value = stream.getVideoTracks()[0]?.getSettings().deviceId || cameraId.value;
-        await read();
+        const devices = await navigator.mediaDevices.enumerateDevices?.().catch(() => []);
+        if (closed || stream !== opened) return;
+        cameras.value = (devices || []).filter((device) => device.kind === 'videoinput');
+        cameraId.value = opened.getVideoTracks()[0]?.getSettings().deviceId || cameraId.value;
+        await read(opened);
     } catch (e) {
+        if (closed) return;
+        stop();
         error.value = {
             NotAllowedError: 'Camera permission is blocked. Allow the camera for this site (lock icon in the address bar), then press Try again.',
             NotFoundError: 'No camera was found on this device.',

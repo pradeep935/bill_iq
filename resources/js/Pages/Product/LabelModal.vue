@@ -15,14 +15,11 @@ const emit = defineEmits([
     'update:modelValue',
 ]);
 
-// Scannable Code128 barcode. Uses the product barcode; falls back to the SKU when no barcode is set.
-const codeFor = (p) => {
-    const code = String(p?.primary_barcode || p?.barcode || '').trim();
-    return code && code !== '-' ? code : String(p?.sku || '').trim();
-};
-const barUri = (p) => {
-    try { return code128DataUri(codeFor(p), { height: 60, moduleWidth: 2 }); } catch (e) { return ''; }
-};
+// The POS can look up either a stored barcode or the product SKU.
+const codeFor = (product) => [product.primary_barcode, product.barcode, product.barcode_fallback, product.sku]
+    .map((value) => String(value ?? '').trim())
+    .find((value) => value !== '-' && /^[ -~]+$/.test(value)) || '';
+const barUri = (code) => code128DataUri(code, { height: 60, moduleWidth: 2 });
 
 // The list that will print: a product can be taken out without closing the popup.
 const chosen = ref([]);
@@ -57,6 +54,7 @@ const mm = computed(() => {
 
 // Not printed: tells the shop which labels will come without an MRP.
 const withoutMrp = computed(() => chosen.value.filter((p) => !(Number(p.mrp) > 0)).length);
+const withoutCode = computed(() => chosen.value.filter((product) => !codeFor(product)));
 const labels = computed(() => chosen.value.flatMap((p) => Array.from({ length: copyCount.value }, () => p)));
 
 const close = () => {
@@ -73,7 +71,9 @@ const labelHtml = (product, wide) => {
     const batch = batchNumber.value || product.batch_number || product.batch_no;
     const made = madeDate.value ? `<span>${escape(madeWord.value)}: ${escape(day(madeDate.value))}</span>` : '';
     const expires = expiryDate.value ? `<span>EXP: ${escape(day(expiryDate.value))}</span>` : '';
-    const barcode = barUri(product);
+    const code = codeFor(product);
+    const barcode = barUri(code);
+    const hasPrice = product.selling_price !== undefined && product.selling_price !== null && product.selling_price !== '';
 
     return `<article class="${wide ? 'wide' : 'stacked'}">
         <div class="details">
@@ -82,13 +82,13 @@ const labelHtml = (product, wide) => {
             ${batch ? `<span class="batch">Batch: ${escape(batch)}</span>` : ''}
             <div class="prices">
                 ${hasMrp ? `<span>MRP: ${escape(rupees(product.mrp))}</span>` : ''}
-                <b>${hasMrp ? 'Our Price' : 'Price'}: ${escape(rupees(priceWithTax(product)))}</b>
+                ${hasPrice ? `<b>${hasMrp ? 'Our Price' : 'Price'}: ${escape(rupees(priceWithTax(product)))}</b>` : ''}
             </div>
             ${made || expires ? `<div class="dates">${made}${expires}</div>` : ''}
         </div>
         <div class="barcode">
             ${barcode ? `<img src="${barcode}" alt="Barcode">` : ''}
-            <b>${escape(codeFor(product) || '-')}</b>
+            <b>${escape(code || 'No scannable code')}</b>
         </div>
     </article>`;
 };
@@ -131,11 +131,18 @@ const printHtml = () => {
 };
 const fitsPaper = computed(() => paper.value !== '5x8' || !mm.value || (mm.value.w <= 117 && mm.value.h <= 193.2));
 const printLabels = () => {
-    if (!fitsPaper.value || datesWrong.value) return;
+    if (!labels.value.length || !fitsPaper.value || datesWrong.value) return;
     const win = window.open('', '_blank');
     if (!win) { alert('The browser blocked the print window. Allow pop-ups for this site and press Print again.'); return; }
     win.document.write(printHtml());
-    win.onload = () => { win.focus(); win.print(); };
+    win.onload = async () => {
+        try {
+            await Promise.all(Array.from(win.document.images, (image) => image.decode()));
+            if (!win.closed) { win.focus(); win.print(); }
+        } catch {
+            if (!win.closed) win.alert('Some barcode images could not load. Close this window and try printing again.');
+        }
+    };
     win.document.close();
 };
 defineExpose({ printHtml });
@@ -181,6 +188,9 @@ defineExpose({ printHtml });
             </div>
 
             <main class="modal-body">
+                <p v-if="withoutCode.length" class="no-code" role="status">
+                    Add a valid barcode or SKU in Product Master to scan these labels: {{ withoutCode.map((product) => product.name).join(', ') }}.
+                </p>
                 <p v-if="!chosen.length" class="no-code">All labels were removed. Close and choose the products again.</p>
                 <div v-if="chosen.length" class="label-selection">
                     <button v-for="(product, index) in chosen" :key="index" type="button" class="secondary-button"

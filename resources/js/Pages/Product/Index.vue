@@ -581,13 +581,16 @@ const closeActionMenu = () => {
     openActionMenuId.value = null;
 };
 
-const openAllLabels = () => {
-    if (!rows.value.length) {
+const openPageLabels = () => {
+    const products = selectedIds.value.length
+        ? rows.value.filter((product) => selectedIds.value.includes(product.id))
+        : rows.value;
+    if (!products.length) {
         showMessage('No Products Available', 'There are no products available to print.', 'warning');
         return;
     }
 
-    labelProducts.value = rows.value.map((product) => ({ ...product }));
+    labelProducts.value = products.map((product) => ({ ...product }));
     showLabelModal.value = true;
 };
 
@@ -1048,7 +1051,7 @@ onMounted(() => {
                 <div class="file-tools">
                     <span class="showing">Showing {{ pagination.from || 0 }} to {{ pagination.to || 0 }} of {{ pagination.total || 0 }} products</span>
                     <a class="secondary-action" href="/app/inventory/hsn-master">HSN/SAC Master</a>
-                    <button type="button" class="secondary-action" @click="openAllLabels">Print Labels</button>
+                    <button type="button" class="secondary-action" @click="openPageLabels">{{ selectedIds.length ? 'Print Selected Labels' : 'Print This Page' }}</button>
                     <button type="button" class="secondary-action" :disabled="exportProcessing" @click="exportProducts">{{ exportProcessing ? 'Exporting...' : 'Export' }}</button>
                 </div>
             </section>

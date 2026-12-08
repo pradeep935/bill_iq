@@ -10,7 +10,7 @@ const modal = readFileSync(new URL('../../resources/js/Pages/Product/LabelModal.
 const script = modal.split('<script setup>')[1].split('</script>')[0].replace(/^import .*;\r?\n/gm, '');
 const product = { name: 'Forest Honey 250gm', mrp: 280, selling_price: 185, barcode: '890064031102' };
 
-function render(paperSize, labelSize = 'custom') {
+function render(paperSize, labelSize = 'custom', products = [product]) {
     const setup = new Function('computed', 'ref', 'watch', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'defineExpose',
         'localStorage', 'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'paperSize', 'labelSize', `
         ${script}
@@ -23,7 +23,7 @@ function render(paperSize, labelSize = 'custom') {
         expiryDate.value = '2028-11-12';
         return printHtml();
     `);
-    return setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products: [product] }), () => {}, () => {},
+    return setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products }), () => {}, () => {},
         { getItem: () => null, setItem: () => {} }, code128DataUri, packSize, priceWithTax, rupees, paperSize, labelSize);
 }
 
@@ -78,6 +78,26 @@ test('barcode preview and PDF share layout, with dates clear of barcode on label
             assert.ok(Math.abs(Number(pointsW) * 25.4 / 72 - width) < 0.4, pointsW);
             assert.ok(Math.abs(Number(pointsH) * 25.4 / 72 - height) < 0.4, pointsH);
         }
+    } finally {
+        await browser.close();
+    }
+});
+
+test('mixed products keep a printable page and use an available scannable code', async () => {
+    const products = [
+        { name: 'Stock row with placeholder barcode', barcode: '-', barcode_fallback: '12345678' },
+        { name: 'SKU fallback', primary_barcode: '\u2013', sku: 'ITEM-002', selling_price: 0 },
+        { name: 'No code product' },
+    ];
+    const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+    try {
+        const page = await browser.newPage();
+        await page.setContent(render('label', 'custom', products));
+        assert.deepEqual(await page.locator('.barcode b').allTextContents(), ['12345678', 'ITEM-002', 'No scannable code']);
+        assert.equal(await page.locator('.barcode img').count(), 2);
+        assert.equal(await page.getByText('Price: Rs. 0', { exact: true }).count(), 1);
+        const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
+        assert.equal([...pdf.matchAll(/\/MediaBox\s*\[/g)].length, 3);
     } finally {
         await browser.close();
     }

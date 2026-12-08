@@ -2,6 +2,7 @@
 import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
+import LabelModal from '../Product/LabelModal.vue';
 import InventoryApi from './InventoryApi';
 import CrudTable from '../../Components/Common/CrudTable.vue';
 import CrudDrawer from '../../Components/Common/CrudDrawer.vue';
@@ -27,6 +28,8 @@ const dashboard = ref({
 });
 const references = ref({ branches: [], warehouses: [], categories: [], brands: [] });
 const selectedDetail = ref(null);
+const showLabelModal = ref(false);
+const labelProducts = ref([]);
 const detailMode = ref('view');
 const openActionMenuId = ref(null);
 const expandedProducts = ref({});
@@ -279,11 +282,8 @@ const toggleExpand = async (row) => {
 
 const printBarcode = (row) => {
     closeActionMenu();
-    const popup = window.open('', '_blank', 'width=360,height=260');
-    if (!popup) return;
-    popup.document.write(`<html><head><title>Barcode</title></head><body style="font-family:Arial;text-align:center;padding:24px"><strong>${row.product_name}</strong><p>${row.sku || ''}</p><div style="font-size:22px;letter-spacing:2px;border:1px solid #111;padding:18px">${row.barcode || 'No Barcode'}</div></body></html>`);
-    popup.document.close();
-    popup.print();
+    labelProducts.value = [{ ...row, name: row.product_name }];
+    showLabelModal.value = true;
 };
 
 const exportRows = (type = 'csv') => {
@@ -691,6 +691,7 @@ onMounted(async () => {
                 </template>
             </div>
         </CrudDrawer>
+        <LabelModal v-model="showLabelModal" :products="labelProducts" />
     </Layout>
 </template>
 

@@ -8,6 +8,10 @@ class SalesCalculationService
 {
     public function calculateLineSubtotal(array $item): float
     {
+        if (!empty($item['pack_snapshot'])) {
+            return $this->money((float) $item['pack_snapshot']['count'] * (float) $item['pack_snapshot']['price']);
+        }
+
         return $this->money((float) ($item['quantity'] ?? 0) * (float) ($item['selling_rate'] ?? 0));
     }
 

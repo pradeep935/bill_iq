@@ -4,7 +4,7 @@ import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
-import { allowsFraction, applyPackRate, packFields } from '../Support/packRates.js';
+import { allowsFraction, applyPackRate, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { saleLine, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Layout from './Layout.vue';
@@ -134,12 +134,14 @@ const totals = computed(() => {
     const mrpTotal = form.items.reduce((sum, item) => {
         const mrp = Number(item.mrp || 0);
         const rate = Number(item.selling_rate || 0);
+        if (item.pack_snapshot) return sum + Number(item.pack_snapshot.count) * (mrp > 0 ? mrp : Number(item.pack_snapshot.price));
         return sum + Number(item.quantity || 0) * (mrp > 0 ? mrp : rate);
     }, 0);
     const { grand, tax } = sums;
     const paid = form.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     return {
         subtotal,
+        taxable: sums.taxable,
         mrpTotal,
         priceSaving: Math.max(0, mrpTotal - subtotal),
         discount: sums.lineDiscount + sums.voucherDiscount,
@@ -175,7 +177,7 @@ const summaryRows = computed(() => [
     { label: 'Price Saving (MRP - Rate)', value: `-${formatMoney(totals.value.priceSaving)}`, saving: true },
     { label: 'Selling Price Total', value: formatMoney(totals.value.subtotal), divider: true },
     { label: 'Additional Discount', value: formatMoney(totals.value.discount) },
-    { label: 'Taxable Value', value: formatMoney(Math.max(0, totals.value.subtotal - totals.value.discount)) },
+    { label: 'Taxable Value', value: formatMoney(totals.value.taxable) },
     { label: hasInclusiveTax.value ? 'Tax (included)' : 'Total Tax', value: formatMoney(totals.value.tax) },
     { label: 'Round-off', value: formatMoney(totals.value.roundOff) },
     { label: 'Grand Total', value: formatMoney(totals.value.grand), grand: true },
@@ -254,7 +256,11 @@ const updateCustomerTaxTreatment = () => {
         form.tax_type = Number(customer.state_id) === Number(sourceStateId) ? 'intrastate' : 'interstate';
     }
 };
-const rowKey = (item) => `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}`;
+const stockKey = (item) => `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}`;
+const rowKey = (item) => `${stockKey(item)}-${item.pack_snapshot?.factor || 'loose'}`;
+const cartStockQuantity = (item) => roundQty(form.items
+    .filter((other) => stockKey(other) === stockKey(item))
+    .reduce((sum, other) => sum + Number(other.quantity || 0) + Number(other.free_quantity || 0), 0));
 const flashRow = (item) => {
     highlightedRowKey.value = rowKey(item);
     window.setTimeout(() => {
@@ -265,8 +271,12 @@ const flashRow = (item) => {
 const isStockItem = (item) => item.available_stock !== null && item.available_stock !== undefined && !item.allow_negative;
 const validateCartStock = () => {
     for (const item of form.items) {
-        if (isStockItem(item) && Number(item.quantity || 0) + Number(item.free_quantity || 0) > Number(item.available_stock || 0)) {
-            showStockHelp(`Not enough stock of ${item.product}: ${item.available_stock} available, ${item.quantity} needed.`);
+        if (item.pack_snapshot && (!Number.isInteger(item.pack_snapshot.count) || item.pack_snapshot.count < 1)) {
+            showToast(`Enter a whole pack quantity for ${item.product}.`, 'error');
+            return false;
+        }
+        if (isStockItem(item) && cartStockQuantity(item) > Number(item.available_stock || 0)) {
+            showStockHelp(`Not enough stock of ${item.product}: ${item.available_stock} available, ${cartStockQuantity(item)} needed.`);
             return false;
         }
         if (item.serial_required && ((item.serials || []).length !== Number(item.quantity) + Number(item.free_quantity || 0) || !Number.isInteger(Number(item.quantity) + Number(item.free_quantity || 0)))) {
@@ -477,10 +487,10 @@ const addProduct = async (product, fromScan = false) => {
     }
     const variantId = product.product_variant_id || '';
     const batchId = batch?.id || product.batch_id || '';
-    const existing = form.items.find((item) => Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
+    const existing = form.items.find((item) => !item.pack_snapshot && Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
     let touched = existing;
     if (existing) {
-        if (isStockItem(existing) && Number(existing.quantity || 0) + 1 > Number(existing.available_stock || 0)) {
+        if (isStockItem(existing) && cartStockQuantity(existing) + 1 > Number(existing.available_stock || 0)) {
             showStockHelp(`Not enough stock of ${existing.product}: ${existing.available_stock} available, ${Number(existing.quantity || 0) + 1} needed.`);
             return false;
         }
@@ -580,12 +590,21 @@ const limitToStock = (item) => {
     }
 };
 const quantityChanged = (item) => {
-    limitToStock(item);
-    applyPackRate(item);
+    if (item.pack_snapshot) {
+        syncFixedPack(item);
+    } else {
+        limitToStock(item);
+        applyPackRate(item);
+    }
     flashRow(item);
     syncPaymentAmount();
 };
 const updateQty = (item, amount) => {
+    if (item.pack_snapshot) {
+        item.pack_snapshot.count = Math.max(1, Number(item.pack_snapshot.count || 0) + amount);
+        quantityChanged(item);
+        return;
+    }
     const next = roundQty(Number(item.quantity || 0) + amount);
     // Taking one off half a kilo leaves it as it is; type the smaller quantity or tap a packet.
     item.quantity = next >= smallestQty(item) ? next : Math.min(Number(item.quantity || 0), 1) || smallestQty(item);
@@ -593,10 +612,35 @@ const updateQty = (item, amount) => {
 };
 const normalizeQty = (item) => {
     // A loose quantity is typed digit by digit ("0.5"), so it is not forced up while typing.
-    if (!allowsFraction(item)) item.quantity = Math.max(1, Number(item.quantity || 1));
+    if (!item.pack_snapshot && !allowsFraction(item)) item.quantity = Math.max(1, Number(item.quantity || 1));
     quantityChanged(item);
 };
-const setPackQty = ({ item, quantity }) => {
+const setPackQty = ({ item, quantity, pack }) => {
+    if (pack && isFixedPack(pack)) {
+        const snapshot = selectFixedPack(pack, item.unit);
+        const existing = form.items.find((other) => stockKey(other) === stockKey(item) && other.pack_snapshot?.factor === snapshot.factor);
+        const unmodified = !item.remarks && !Number(item.discount_value) && !Number(item.free_quantity) && !item.serials?.length;
+        if (existing && (item.pack_snapshot || unmodified)) {
+            if (!item.pack_snapshot) form.items.splice(form.items.indexOf(item), 1);
+            updateQty(existing, 1);
+            return;
+        }
+
+        const target = item.pack_snapshot ? {
+            ...item,
+            serials: [],
+            free_quantity: 0,
+            discount_type: '',
+            discount_value: '',
+            remarks: '',
+        } : item;
+        target.pack_snapshot = snapshot;
+        target.mrp = Number(pack.mrp || 0) || null;
+        if (target !== item) form.items.push(target);
+        quantityChanged(target);
+        return;
+    }
+    if (item.pack_snapshot) return;
     item.quantity = quantity;
     // Choosing a packet means "charge the packet rate".
     if (item.sale_packs?.length) item.rate_auto = true;
@@ -719,6 +763,7 @@ const recallBill = async (bill) => {
             unit: item.unit || 'PCS',
             hsn_code: item.hsn_code_snapshot || item.hsn_code || '',
             quantity: item.quantity,
+            pack_snapshot: item.pack_snapshot || null,
             free_quantity: item.free_quantity || 0,
             selling_rate: item.selling_rate,
             mrp: item.mrp || '',
@@ -1188,7 +1233,7 @@ onUnmounted(() => {
 	                </div>
 	                <div class="pos-footer-metrics">
 	                    <div><span>Total Quantity</span><strong>{{ Math.round(totalQuantity * 1000) / 1000 }}</strong></div>
-	                    <div><span>Taxable Value</span><strong>{{ formatMoney(Math.max(0, totals.subtotal - totals.discount)) }}</strong></div>
+	                    <div><span>Taxable Value</span><strong>{{ formatMoney(totals.taxable) }}</strong></div>
 	                    <div><span>Total Tax</span><strong>{{ formatMoney(totals.tax) }}</strong></div>
 	                    <div class="grand"><span>Grand Total</span><strong>{{ formatMoney(totals.grand) }}</strong></div>
 	                </div>

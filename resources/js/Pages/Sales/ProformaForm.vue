@@ -5,7 +5,7 @@ import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
-import { applyPackRate, packFields, packName, smallUnit } from '../../Support/packRates.js';
+import { applyPackRate, isFixedPack, packFields, packName, smallUnit } from '../../Support/packRates.js';
 
 // New / edit form of a proforma invoice. The server calculates the saved totals; the ones here are a live preview.
 const props = defineProps({ record: { type: Object, required: true }, references: { type: Object, required: true } });
@@ -317,7 +317,7 @@ onMounted(() => {
                         <input v-model="item.description" maxlength="1000" placeholder="Example: 8MM × 50 PC × 100 PKT = 1 carton" />
                     </label>
                     <div v-if="item.sale_packs?.length || smallUnit(item.unit)" class="pf-packs">
-                        <button v-for="pack in item.sale_packs || []" :key="pack.quantity" type="button" :class="{ active: number(item.quantity) === number(pack.quantity) }" @click="setPack(item, number(pack.quantity))">{{ packName(pack, item.unit) }}</button>
+                        <button v-for="pack in (item.sale_packs || []).filter((option) => !isFixedPack(option))" :key="pack.quantity" type="button" :class="{ active: number(item.quantity) === number(pack.quantity) }" @click="setPack(item, number(pack.quantity))">{{ packName(pack, item.unit) }}</button>
                         <label v-if="smallUnit(item.unit)">Or in {{ smallUnit(item.unit).small }}<input type="number" min="0" step="any" @input.stop @change="customSmall(item, $event)" @keydown.enter.prevent="customSmall(item, $event)" /></label>
                     </div>
                     <div class="pf-numbers">

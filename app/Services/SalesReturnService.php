@@ -458,7 +458,7 @@ public function saleItems(int $saleId)
                 return [
                     'sales_item_id' => $item->id,
                     'product_id' => $item->product_id,
-                    'product' => $item->product_name_snapshot,
+                    'product' => $this->soldItemName($item),
                     'sku' => $item->sku_snapshot,
                     'barcode' => $item->barcode_snapshot
                     ?: (optional($item->product)->primary_barcode
@@ -833,7 +833,9 @@ private function linkedLine(array $item, ?int $currentReturnId): array
 
     return [
         'gross_amount' => round(
-            (float) $salesItem->selling_rate * $quantity,
+            $salesItem->pack_snapshot
+                ? (float) $salesItem->pack_snapshot['price'] * (int) $salesItem->pack_snapshot['count'] * $ratio
+                : (float) $salesItem->selling_rate * $quantity,
             2
         ),
 
@@ -891,10 +893,17 @@ private function linkedLine(array $item, ?int $currentReturnId): array
         'batch_id' => $requestedBatchId,
 
         'unit_id' => $salesItem->unit_id,
-        'product_name_snapshot' => $salesItem->product_name_snapshot,
+        'product_name_snapshot' => $this->soldItemName($salesItem),
         'sku_snapshot' => $salesItem->sku_snapshot,
         'hsn_code_snapshot' => $salesItem->hsn_code_snapshot,
     ];
+}
+
+private function soldItemName(SalesItem $item): string
+{
+    $label = $item->pack_snapshot['label'] ?? null;
+
+    return $label ? $item->product_name_snapshot . ' (' . $label . ')' : $item->product_name_snapshot;
 }
 
 private function applyInvoiceAdjustment(SalesReturnVoucher $voucher): void

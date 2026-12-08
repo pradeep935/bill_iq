@@ -15,7 +15,8 @@ const discountOn = (amount, type, value) => {
 };
 
 export const saleLine = (item, taxType, invoiceType) => {
-    const gross = round2(number(item.quantity) * number(item.selling_rate));
+    const pack = item.pack_snapshot;
+    const gross = round2(pack ? number(pack.count) * number(pack.price) : number(item.quantity) * number(item.selling_rate));
     const discount = discountOn(gross, item.discount_type, item.discount_value);
     const net = Math.max(0, gross - discount);
     const taxFree = ['exempt', 'nil_rated'].includes(taxType) || invoiceType === 'bill_of_supply';

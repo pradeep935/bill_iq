@@ -6,7 +6,8 @@ namespace App\Support;
  * Rates for smaller quantities of a product, for example sugar 100 g, 250 g and 500 g of a product sold in KG.
  * Each row says: up to this quantity (in the product's unit) charge this rate per unit. A row without a rate
  * is only a quick quantity button and keeps the usual selling price. A row may also carry an MRP per unit,
- * printed on the bill; without one the product's own MRP is used.
+ * printed on the bill; without one the product's own MRP is used. Rows with pack_price
+ * are fixed packs, with quantity expressed in the product's base stock unit.
  */
 class SalePacks
 {
@@ -24,11 +25,16 @@ class SalePacks
             }
             $rate = (float) ($row['rate'] ?? 0);
             $mrp = (float) ($row['mrp'] ?? 0);
-            $packs[(string) $quantity] = [
+            $fixed = isset($row['pack_price']) && is_numeric($row['pack_price']);
+            $packs[($fixed ? 'pack:' : 'rate:') . $quantity] = [
                 'quantity' => $quantity,
                 'label' => trim((string) ($row['label'] ?? '')),
                 'rate' => $rate > 0 ? round($rate, 2) : null,
-            ] + ($mrp > 0 ? ['mrp' => round($mrp, 2)] : []);
+            ] + ($mrp > 0 ? ['mrp' => round($mrp, 2)] : [])
+                + ($fixed ? ['pack_price' => round((float) $row['pack_price'], 2)] : [])
+                + ($fixed && isset($row['pack_cost']) && is_numeric($row['pack_cost'])
+                    ? ['pack_cost' => round((float) $row['pack_cost'], 2)]
+                    : []);
         }
 
         usort($packs, fn (array $a, array $b) => $a['quantity'] <=> $b['quantity']);

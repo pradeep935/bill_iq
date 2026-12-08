@@ -10,6 +10,8 @@ use App\Models\SalesVoucher;
 use App\Models\StockLedger;
 use App\Models\StockReservation;
 use App\Models\User;
+use App\Services\GstReturnService;
+use App\Services\InventoryControlService;
 use App\Services\OrderManagementService;
 use App\Services\SalesReturnService;
 use App\Services\SalesService;
@@ -255,6 +257,136 @@ class SalesInventoryFlowTest extends TestCase
         } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->assertSame(8.0, app(StockService::class)->getAvailableToSell($scope));
         }
+    }
+
+
+    public function test_fixed_pack_invoice_returns_and_reversal_use_saved_base_quantities(): void
+    {
+        $this->addPackSnapshotToSqliteFixture();
+        [$businessId, $user, $product, $branch, $warehouse, $customer] = $this->fixture();
+        $this->loginBusiness($user, $businessId);
+        $product->update(['unit' => 'LTR', 'tax_inclusive' => true, 'sale_packs' => json_encode([
+            ['quantity' => 0.5, 'pack_price' => 215, 'pack_cost' => 199],
+            ['quantity' => 1, 'pack_price' => 400, 'pack_cost' => 300],
+        ])]);
+        $stock = app(StockService::class);
+        $sales = app(SalesService::class);
+        $scope = ['business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $product->id];
+        $otherBranch = DB::table('branches')->insertGetId(['business_id' => $businessId, 'name' => 'Other', 'code' => 'OTHER', 'status' => 'active']);
+        $otherWarehouse = DB::table('warehouses')->insertGetId(['business_id' => $businessId, 'branch_id' => $otherBranch, 'name' => 'Other Store', 'code' => 'OTHER', 'status' => 'active']);
+        $otherScope = array_replace($scope, ['branch_id' => $otherBranch, 'warehouse_id' => $otherWarehouse]);
+        $this->openingStock($businessId, $branch, $warehouse, $product->id, 10);
+        $this->openingStock($businessId, $otherBranch, $otherWarehouse, $product->id, 20);
+
+        $payload = $this->fixedPackPayload($scope, $customer);
+        $response = $this->postJson('/app/sales/invoices', $payload)->assertCreated()
+            ->assertJsonPath('sale.items.0.pack_snapshot.factor', 0.5)
+            ->assertJsonPath('sale.items.0.pack_snapshot.price', 215);
+        $sale = SalesVoucher::query()->with('items')->findOrFail($response->json('sale.id'));
+        $this->assertSame([0.5, 1.0], $sale->items->sortBy('id')->map(fn ($item) => (float) $item->quantity)->values()->all());
+        $this->assertSame([215.0, 400.0], $sale->items->sortBy('id')->map(fn ($item) => (float) $item->line_total)->values()->all());
+        $this->assertSame(585.71, (float) $sale->taxable_amount);
+        $this->assertSame(8.5, $stock->getCurrentStock($scope));
+        $this->assertSame(20.0, $stock->getCurrentStock($otherScope));
+        $movements = StockLedger::where('transaction_type', 'sale')->where('reference_type', SalesVoucher::class)->where('reference_id', $sale->id)->get();
+        $this->assertCount(2, $movements);
+        $this->assertSame(1.5, (float) $movements->sum('quantity_out'));
+        $this->assertSame(15.0, (float) $movements->sum(fn ($entry) => (float) $entry->unit_cost * (float) $entry->quantity_out));
+
+        $valuation = app(InventoryControlService::class)->valuation($scope);
+        $this->assertSame(8.5, $valuation['quantity']);
+        $this->assertSame(85.0, $valuation['stock_value']);
+        $summary = $sales->reports()['summary'];
+        $this->assertSame(585.71, $summary['taxable_sales']);
+        $this->assertSame(29.29, $summary['tax']);
+        $from = now()->startOfDay()->toDateTimeString();
+        $to = now()->endOfDay()->toDateTimeString();
+        $gstReports = app(GstReturnService::class);
+        $gst = $gstReports->build($businessId, $from, $to);
+        $this->assertSame(1.5, $gst['gstr1']['hsn'][0]['quantity']);
+        $this->assertSame(585.71, $gst['gstr3b']['outward']['taxable']);
+        $this->assertEqualsWithDelta(29.29, $gst['gstr3b']['outward']['cgst'] + $gst['gstr3b']['outward']['sgst'], 0.0001);
+
+        $product->update(['sale_packs' => json_encode([['quantity' => 0.7, 'pack_price' => 300, 'pack_cost' => 275]])]);
+        $returns = app(SalesReturnService::class);
+        foreach ($sale->items->sortBy('id') as $item) {
+            $line = clone $sale;
+            $line->setRelation('items', collect([$item]));
+            $data = $this->returnPayload($line, (float) $item->quantity);
+            $data['items'][0]['condition_status'] = 'good';
+            $data['items'][0]['restock_status'] = 'restock';
+            $return = $returns->create($data);
+            $this->assertSame((float) $item->line_total, (float) $return->grand_total);
+            $returns->post($return);
+            $expectedStock = (float) $item->quantity === 0.5 ? 9.0 : 10.0;
+            $this->assertSame($expectedStock, $stock->getCurrentStock($scope));
+        }
+
+        $draft = $sales->create(array_replace($payload, ['status' => 'hold']));
+        $this->assertSame('cancelled', $sales->cancel($draft)->status);
+        $this->assertSame(10.0, $stock->getCurrentStock($scope));
+        $posted = $sales->create($payload);
+        $this->assertSame(8.5, $stock->getCurrentStock($scope));
+        $sales->reverse($posted);
+        $this->assertSame(10.0, $stock->getCurrentStock($scope));
+        $this->assertSame(100.0, app(InventoryControlService::class)->valuation($scope)['stock_value']);
+        $this->assertSame(585.71, $sales->reports()['summary']['taxable_sales']);
+        $adjustedGst = $gstReports->build($businessId, $from, $to);
+        $this->assertSame(0.0, $adjustedGst['gstr3b']['net_outward']['taxable']);
+        $this->assertSame(0.0, $adjustedGst['gstr3b']['net_outward']['cgst']);
+        $this->assertSame(0.0, $adjustedGst['gstr3b']['net_outward']['sgst']);
+    }
+
+    public function test_mixed_fixed_packs_allocate_fefo_in_base_units(): void
+    {
+        $this->addPackSnapshotToSqliteFixture();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-09-07'));
+        [$businessId, $user, $product, $branch, $warehouse, $customer] = $this->fixture();
+        $this->loginBusiness($user, $businessId);
+        $product->update(['unit' => 'LTR', 'tax_inclusive' => true, 'tracking_type' => 'batch_expiry', 'batch_required' => true]);
+        $scope = ['business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $product->id];
+        $stock = app(StockService::class);
+        $batches = [];
+        foreach ([['LATE', '2026-12-31', 3], ['EARLY', '2026-11-30', 0.75]] as [$number, $expiry, $quantity]) {
+            $batch = \App\Models\ProductBatch::create(['business_id' => $businessId, 'product_id' => $product->id, 'batch_no' => $number, 'batch_number' => $number, 'expiry_date' => $expiry, 'status' => 'active', 'condition_status' => 'saleable']);
+            $stock->increaseStock($scope + ['batch_id' => $batch->id, 'quantity' => $quantity, 'unit_cost' => 10, 'transaction_type' => 'opening_stock', 'reference_type' => Product::class, 'reference_id' => $product->id]);
+            $batches[$number] = $batch->id;
+        }
+
+        $sale = app(SalesService::class)->create($this->fixedPackPayload($scope, $customer));
+        $lines = $sale->items->sortBy('id')->values();
+        $this->assertEquals([['batch_id' => $batches['EARLY'], 'quantity' => 0.5]], $lines[0]->batch_allocations);
+        $this->assertEquals([
+            ['batch_id' => $batches['EARLY'], 'quantity' => 0.25],
+            ['batch_id' => $batches['LATE'], 'quantity' => 0.75],
+        ], $lines[1]->batch_allocations);
+        $this->assertSame(2.25, $stock->getAvailableToSell($scope));
+    }
+
+    private function addPackSnapshotToSqliteFixture(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== ':memory:') {
+            $this->markTestSkipped('The fixed-pack integration exercises require an in-memory SQLite fixture.');
+        }
+        \Illuminate\Support\Facades\Schema::table('sales_items', function ($table) {
+            $table->json('pack_snapshot')->nullable();
+        });
+    }
+
+    private function fixedPackPayload(array $scope, int $customer): array
+    {
+        return [
+            'branch_id' => $scope['branch_id'], 'warehouse_id' => $scope['warehouse_id'],
+            'customer_id' => $customer, 'invoice_date' => now()->toDateString(), 'sale_type' => 'cash',
+            'invoice_type' => 'retail_invoice', 'tax_type' => 'intrastate', 'status' => 'approved',
+            'items' => array_map(fn ($pack) => [
+                'product_id' => $scope['product_id'], 'quantity' => 1, 'selling_rate' => 0,
+                'gst_rate' => 5, 'tax_inclusive' => true, 'pack_snapshot' => $pack,
+            ], [
+                ['factor' => 0.5, 'count' => 1, 'price' => 215, 'label' => '500 ml'],
+                ['factor' => 1, 'count' => 1, 'price' => 400, 'label' => '1 L'],
+            ]),
+        ];
     }
 
     protected function fixture(): array

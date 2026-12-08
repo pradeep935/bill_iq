@@ -19,22 +19,43 @@ export const packName = (pack, unit) => {
     return kind && quantity < 1 ? `${Math.round(quantity * kind.per * 1000) / 1000} ${kind.small}` : `${quantity} ${unit || ''}`.trim();
 };
 
+export const isFixedPack = (pack) => pack.pack_price !== undefined && pack.pack_price !== null && pack.pack_price !== '';
+
+export const selectFixedPack = (pack, unit) => ({
+    factor: number(pack.quantity),
+    count: 1,
+    price: number(pack.pack_price),
+    label: packName(pack, unit),
+});
+
+export const syncFixedPack = (item) => {
+    const { count, factor, price } = item.pack_snapshot;
+    item.quantity = Math.round(number(count) * factor * 1000) / 1000;
+    item.selling_rate = Math.round(number(price) / factor * 100) / 100;
+};
+
+export const packProfit = (price, cost) => {
+    const profit = number(price) - number(cost);
+    return { profit, margin: number(price) > 0 ? profit / number(price) * 100 : null };
+};
+
 export const rateFor = (packs, quantity, usualRate) => {
     const amount = number(quantity);
-    const pack = (packs || []).find((row) => number(row.quantity) >= amount - 0.0000001);
+    const pack = (packs || []).find((row) => !isFixedPack(row) && number(row.quantity) >= amount - 0.0000001);
     return pack && number(pack.rate) > 0 ? number(pack.rate) : usualRate;
 };
 
 export const mrpFor = (packs, quantity, usualMrp) => {
     const amount = number(quantity);
-    const pack = (packs || []).find((row) => number(row.quantity) >= amount - 0.0000001);
+    const pack = (packs || []).find((row) => !isFixedPack(row) && number(row.quantity) >= amount - 0.0000001);
     return pack && number(pack.mrp) > 0 ? number(pack.mrp) : usualMrp;
 };
 
 // Keeps MRP in step with the quantity, and the rate too until someone types a rate by hand.
 export const applyPackRate = (item, rateKey = 'selling_rate') => {
+    if (item.pack_snapshot) return;
     if (!item.sale_packs?.length || number(item.quantity) <= 0) return;
-    if (item.sale_packs.some((pack) => number(pack.mrp) > 0)) item.mrp = mrpFor(item.sale_packs, item.quantity, item.usual_mrp);
+    if (item.sale_packs.some((pack) => !isFixedPack(pack) && number(pack.mrp) > 0)) item.mrp = mrpFor(item.sale_packs, item.quantity, item.usual_mrp);
     if (!item.rate_auto) return;
     item[rateKey] = rateFor(item.sale_packs, item.quantity, item.usual_rate);
 };

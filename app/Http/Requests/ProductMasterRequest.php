@@ -146,6 +146,8 @@ class ProductMasterRequest extends FormRequest
             'sale_packs.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'sale_packs.*.label' => ['nullable', 'string', 'max:40'],
             'sale_packs.*.rate' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'sale_packs.*.pack_price' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'sale_packs.*.pack_cost' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'sale_packs.*.mrp' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'opening_stock' => ['nullable', 'numeric', 'min:0'],
             'minimum_stock' => ['nullable', 'numeric', 'min:0'],

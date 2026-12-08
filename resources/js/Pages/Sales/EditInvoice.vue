@@ -5,7 +5,7 @@ import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
-import { applyPackRate, packFields } from '../../Support/packRates.js';
+import { applyPackRate, packFields, syncFixedPack } from '../../Support/packRates.js';
 import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
 
 // Direct edit of a saved sales invoice. A posted invoice keeps its number; the server corrects stock and accounts.
@@ -211,9 +211,9 @@ const save = async (status) => {
                             </td>
                             <td class="hsn"><input v-model.trim="item.hsn_code" inputmode="numeric" maxlength="8" aria-label="HSN code" placeholder="HSN" /></td>
                             <td class="unit"><select v-model="item.unit_id" aria-label="Unit" @change="item.unit = unitCode(item.unit_id)"><option v-if="!unitCode(item.unit_id)" :value="item.unit_id">{{ item.unit || '-' }}</option><option v-for="u in references.units || []" :key="u.id" :value="u.id">{{ u.code }}</option></select></td>
-                            <td><input v-model="item.quantity" type="number" min="0" step="any" aria-label="Quantity" @input="applyPackRate(item)" /></td>
+                            <td><label v-if="item.pack_snapshot">{{ item.pack_snapshot.label }} packs<input v-model.number="item.pack_snapshot.count" type="number" min="1" step="1" aria-label="Pack quantity" @input="syncFixedPack(item)" /></label><input v-else v-model="item.quantity" type="number" min="0" step="any" aria-label="Quantity" @input="applyPackRate(item)" /></td>
                             <td><input v-model="item.free_quantity" type="number" min="0" step="any" aria-label="Free quantity" /></td>
-                            <td><input v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" @input="item.rate_auto = false" /></td>
+                            <td><span v-if="item.pack_snapshot">{{ money(item.pack_snapshot.price) }} / pack</span><input v-else v-model="item.selling_rate" type="number" min="0" step="any" aria-label="Rate" @input="item.rate_auto = false" /></td>
                             <td class="discount">
                                 <select v-model="item.discount_type" aria-label="Discount type"><option value="">None</option><option value="amount">₹</option><option value="percentage">%</option></select>
                                 <input v-if="item.discount_type" v-model="item.discount_value" type="number" min="0" step="any" aria-label="Discount value" />

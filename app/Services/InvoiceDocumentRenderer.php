@@ -14,6 +14,7 @@ class InvoiceDocumentRenderer
         if (!blank($sale['branch_address'] ?? null)) {
             $business['address'] = $sale['branch_address'];
         }
+        $sale['items'] = $this->invoiceItems($sale);
         $a4Options = $business['a4_print_options'];
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
         // A proforma uses the same page with its own heading and without payment amounts.
@@ -146,6 +147,7 @@ class InvoiceDocumentRenderer
         if (!blank($sale['branch_address'] ?? null)) {
             $business['address'] = $sale['branch_address'];
         }
+        $sale['items'] = $this->invoiceItems($sale);
         $thermalOptions = $business['thermal_print_options'];
 
         $money = fn ($value): string => number_format((float) $value, 2);
@@ -502,8 +504,18 @@ class InvoiceDocumentRenderer
     {
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
         $interstate = ($sale['tax_type'] ?? 'intrastate') === 'interstate';
-        // One row for each HSN code and GST rate.
-        $groups = collect($sale['tax_summary_items'] ?? $sale['items'] ?? [])->groupBy(fn ($item) => $this->hsnOf($item) . '|' . (float) ($item['gst_rate'] ?? 0));
+        // Sales have saved line components. Proformas can still supply their own summary lines.
+        $saleItems = $sale['items'] ?? [];
+        $savedComponents = !isset($sale['document_title']) && isset($saleItems[0]['cgst_amount']);
+        $source = $savedComponents ? $saleItems : ($sale['tax_summary_items'] ?? $saleItems);
+        $groups = collect($source)->groupBy(fn ($item) => $this->hsnOf($item) . '|' . (float) ($item['gst_rate'] ?? 0));
+        $fields = ['taxable_amount', 'cgst_amount', 'sgst_amount', 'igst_amount', 'cess_amount'];
+        $before = $seen = $allocated = array_fill_keys($fields, 0.0);
+        if ($savedComponents) {
+            foreach ($fields as $field) {
+                $before[$field] = array_sum(array_column($source, $field));
+            }
+        }
         $rows = [];
 
         foreach ($groups as $items) {
@@ -511,12 +523,30 @@ class InvoiceDocumentRenderer
             $rate = (float) $items->avg(fn ($item) => (float) ($item['gst_rate'] ?? 0));
             $taxable = $items->sum(fn ($item) => (float) ($item['taxable_amount'] ?? 0));
             $tax = $items->sum(fn ($item) => max(0, (float) ($item['line_total'] ?? 0) - (float) ($item['taxable_amount'] ?? 0)));
-            // SGST takes what CGST left, as on the saved bill, so the two add up to the tax shown.
             $cgst = round(round($tax / 2, 6), 2);
+            $sgst = round(round($tax, 2) - $cgst, 2);
+            $igst = $tax;
+            if ($savedComponents) {
+                $amounts = [];
+                // Cumulative rounding distributes a voucher discount without losing paise across HSN rows.
+                foreach ($fields as $field) {
+                    $seen[$field] += $items->sum($field);
+                    $target = $before[$field] > 0
+                        ? round($seen[$field] / $before[$field] * (float) $sale[$field], 2)
+                        : 0.0;
+                    $amounts[$field] = round($target - $allocated[$field], 2);
+                    $allocated[$field] = $target;
+                }
+                $taxable = $amounts['taxable_amount'];
+                $cgst = $amounts['cgst_amount'];
+                $sgst = $amounts['sgst_amount'];
+                $igst = $amounts['igst_amount'];
+                $tax = $cgst + $sgst + $igst + $amounts['cess_amount'];
+            }
             $half = fn (float $amount): string => '<td class="center">' . $this->percent($rate / 2) . '</td><td class="right">' . $money($amount) . '</td>';
             $parts = $interstate
-                ? '<td class="center">' . $this->percent($rate) . '</td><td class="right">' . $money($tax) . '</td>'
-                : $half($cgst) . $half(round(round($tax, 2) - $cgst, 2));
+                ? '<td class="center">' . $this->percent($rate) . '</td><td class="right">' . $money($igst) . '</td>'
+                : $half($cgst) . $half($sgst);
 
             $rows[] = '<tr><td>' . e($hsn) . '</td>' . ($withTaxable ? '<td class="right">' . $money($taxable) . '</td>' : '') . $parts . '<td class="right">' . $money($tax) . '</td></tr>';
         }
@@ -568,6 +598,21 @@ class InvoiceDocumentRenderer
         }
 
         return $this->date($fallbackDate);
+    }
+
+    private function invoiceItems(array $sale): array
+    {
+        return array_map(static function (array $item): array {
+            $pack = $item['pack_snapshot'] ?? null;
+            if ($pack) {
+                $item['product'] .= ' (' . $pack['label'] . ')';
+                $item['quantity'] = $pack['count'];
+                $item['unit'] = 'Pack';
+                $item['selling_rate'] = $pack['price'];
+            }
+
+            return $item;
+        }, collect($sale['items'] ?? [])->all());
     }
 
     private function qty($value): string

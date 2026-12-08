@@ -105,7 +105,7 @@
             <!-- Quantity -->
             <div class="field-block qty-block">
               <span class="field-label">
-                Qty
+                {{ item.pack_snapshot ? 'Packs' : 'Qty' }}
               </span>
 
               <div class="qty-control">
@@ -119,6 +119,17 @@
                 </button>
 
                 <input
+                  v-if="item.pack_snapshot"
+                  v-model.number="item.pack_snapshot.count"
+                  type="number"
+                  min="1"
+                  step="1"
+                  aria-label="Pack quantity"
+                  @keydown.enter.prevent
+                  @input="$emit('quantity-change', item)"
+                />
+                <input
+                  v-else
                   v-model.number="item.quantity"
                   type="number"
                   :min="allowsFraction(item) ? 0 : 1"
@@ -138,18 +149,27 @@
                   +
                 </button>
               </div>
+              <small v-if="item.pack_snapshot">{{ item.quantity }} {{ item.unit }} stock</small>
             </div>
 
             <!-- Rate -->
             <div class="field-block rate-block">
               <span class="field-label">
-                Rate
+                {{ item.pack_snapshot ? 'Price per pack' : 'Rate' }}
               </span>
 
               <div class="money-input">
                 <span>₹</span>
 
                 <input
+                  v-if="item.pack_snapshot"
+                  :value="item.pack_snapshot.price"
+                  type="number"
+                  readonly
+                  aria-label="Price per pack"
+                />
+                <input
+                  v-else
                   v-model.number="item.selling_rate"
                   type="number"
                   min="0"
@@ -202,16 +222,16 @@
 
         <div v-if="allowsFraction(item) || item.sale_packs?.length" class="pack-bar">
           <button
-            v-for="pack in item.sale_packs || []"
-            :key="pack.quantity"
+            v-for="pack in (item.sale_packs || []).filter((option) => !item.pack_snapshot || isFixedPack(option))"
+            :key="`${isFixedPack(pack)}-${pack.quantity}`"
             type="button"
             class="pack-chip"
-            :class="{ active: Number(item.quantity) === Number(pack.quantity) }"
-            @click="$emit('pack', { item, quantity: Number(pack.quantity) })"
+            :class="{ active: isFixedPack(pack) ? item.pack_snapshot?.factor === Number(pack.quantity) : Number(item.quantity) === Number(pack.quantity) }"
+            @click="$emit('pack', { item, pack, quantity: Number(pack.quantity) })"
           >
-            {{ packName(pack, item.unit) }}<small>₹{{ money(Number(pack.quantity) * Number(pack.rate || item.usual_rate || item.selling_rate || 0)) }}</small>
+            {{ packName(pack, item.unit) }}<small>₹{{ money(isFixedPack(pack) ? pack.pack_price : Number(pack.quantity) * Number(pack.rate || item.usual_rate || item.selling_rate || 0)) }}</small>
           </button>
-          <label v-if="smallUnit(item.unit)" class="pack-custom">
+          <label v-if="!item.pack_snapshot && smallUnit(item.unit)" class="pack-custom">
             Or in {{ smallUnit(item.unit).small }}
             <input
               type="number"
@@ -392,7 +412,7 @@
 
 <script setup>
 import { formatDate } from '../../Support/dateFormat.js';
-import { allowsFraction, packName, smallUnit } from '../../Support/packRates.js';
+import { allowsFraction, isFixedPack, packName, smallUnit } from '../../Support/packRates.js';
 const props = defineProps({
   items: {
     type: Array,
@@ -476,7 +496,7 @@ const initials = (name = '') =>
     .toUpperCase() || 'BI';
 
 const rowKey = (item) =>
-  `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}`;
+  `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}-${item.pack_snapshot?.factor || 'loose'}`;
 
 const money = (value) =>
   Number(value || 0).toLocaleString(
@@ -492,9 +512,9 @@ const savingAmount = (item) =>
     0,
     (
       Number(item.mrp || 0) -
-      Number(item.selling_rate || 0)
+      Number(item.pack_snapshot?.price ?? item.selling_rate ?? 0)
     ) *
-    Number(item.quantity || 0)
+    Number(item.pack_snapshot?.count ?? item.quantity ?? 0)
   );
 
 const savingPercent = (item) => {
@@ -509,7 +529,7 @@ const savingPercent = (item) => {
     (
       (
         mrp -
-        Number(item.selling_rate || 0)
+        Number(item.pack_snapshot?.price ?? item.selling_rate ?? 0)
       ) /
       mrp
     ) * 100

@@ -1,5 +1,5 @@
 <script setup>
-import { packName } from '../../Support/packRates.js';
+import { isFixedPack, packName, packProfit } from '../../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { Form } from 'vee-validate';
 import ProductApi from './ProductApi';
@@ -295,7 +295,9 @@ const pricingErrors = computed(() => {
         errors.online_price = 'Online price cannot exceed MRP.';
     }
 
-    if ((form.sale_packs || []).some((pack) => Number(pack.mrp) > 0 && Number(pack.rate || form.selling_price || 0) > Number(pack.mrp))) {
+    if (form.sale_packs.some((pack) => pack.fixed && (!isFixedPack(pack) || Number(pack.quantity) < 0.001 || !Number.isFinite(Number(pack.quantity))))) {
+        errors.sale_packs = 'Enter a conversion factor and final price for every fixed pack.';
+    } else if (form.sale_packs.some((pack) => Number(pack.mrp) > 0 && Number(pack.fixed ? pack.pack_price : pack.rate || form.selling_price || 0) > Number(pack.mrp))) {
         errors.sale_packs = 'A packing rate cannot exceed its MRP.';
     }
 
@@ -360,6 +362,15 @@ const formatMoney = (value) => {
 const packSummary = (pack) => {
     const quantity = Number(pack.quantity);
     if (!(quantity > 0)) return { text: '', bad: false };
+    if (pack.fixed) {
+        if (!isFixedPack(pack)) return { text: '', bad: false };
+        const { profit, margin } = packProfit(pack.pack_price, pack.pack_cost);
+        const hasCost = pack.pack_cost !== '' && pack.pack_cost !== null && pack.pack_cost !== undefined;
+        const estimate = hasCost
+            ? ` ? Estimated profit ?${formatMoney(profit)}${margin === null ? '' : `, margin ${formatMoney(margin)}%`}`
+            : '';
+        return { text: `1 pack = ${quantity} ${form.unit || 'unit'} ? ?${formatMoney(pack.pack_price)} per pack${estimate}`, bad: false };
+    }
     const rate = Number(pack.rate || form.selling_price || 0);
     const paid = quantity * rate * (form.tax_inclusive ? 1 : 1 + taxRate.value / 100);
     const mrp = quantity * Number(pack.mrp || form.mrp || 0);
@@ -780,7 +791,7 @@ const fillForm = (product = {}) => {
         wholesale_price: product?.wholesale_price ?? '',
         pack_unit: product?.pack_unit || '',
         pack_size: product?.pack_size ?? '',
-        sale_packs: (product?.sale_packs || []).map((pack) => ({ quantity: pack.quantity, label: pack.label || '', rate: pack.rate ?? '', mrp: pack.mrp ?? '' })),
+        sale_packs: (product?.sale_packs || []).map((pack) => ({ ...pack, fixed: isFixedPack(pack), label: pack.label || '', rate: pack.rate ?? '', mrp: pack.mrp ?? '', pack_price: pack.pack_price ?? '', pack_cost: pack.pack_cost ?? '' })),
         dealer_price: product?.dealer_price ?? '',
         online_price: product?.online_price ?? '',
 
@@ -1428,6 +1439,10 @@ const saveProduct = () => {
     ];
     emit('save', {
         ...form,
+        sale_packs: form.sale_packs.map(({ fixed, pack_price, pack_cost, ...pack }) => ({
+            ...pack,
+            ...(fixed ? { pack_price, pack_cost } : {}),
+        })),
 
         category_id: /^\d+$/.test(String(form.category_id || '')) ? form.category_id : null,
         sub_category_id: /^\d+$/.test(String(form.sub_category_id || '')) ? form.sub_category_id : null,
@@ -2277,17 +2292,20 @@ const saveProduct = () => {
 
                                 <div class="pack-rates">
                                     <h4>Small quantity / packing rates (optional)</h4>
-                                    <p>Use this when a smaller quantity is sold at a different rate than the big packing. Each line means: <b>up to this quantity, charge this rate</b> (per {{ form.unit || 'unit' }}). Bigger quantities use the Selling Price.</p>
-                                    <div v-for="(pack, index) in form.sale_packs" :key="index" class="pack-row">
-                                        <label>Up to quantity ({{ form.unit || 'unit' }})<input v-model="pack.quantity" type="number" min="0" step="any" placeholder="0.5" /></label>
-                                        <label>Button name<input v-model="pack.label" maxlength="40" :placeholder="Number(pack.quantity) > 0 ? packName({ quantity: pack.quantity }, form.unit) : '500 g'" /></label>
-                                        <label>Rate per {{ form.unit || 'unit' }}<input v-model="pack.rate" type="number" min="0" step="any" :placeholder="`Selling Price ${form.selling_price || 0}`" /></label>
-                                        <label>MRP per {{ form.unit || 'unit' }}<input v-model="pack.mrp" type="number" min="0" step="any" :placeholder="Number(form.mrp) > 0 ? `MRP ${form.mrp}` : 'Optional'" /></label>
+                                    <p>A fixed pack has its own POS price and converts to the product's stock unit. A quantity rate applies per {{ form.unit || 'unit' }} up to its quantity limit. Optional pack cost estimates pricing profit. Actual sales cost comes from inventory valuation.</p>
+                                    <div v-for="(pack, index) in form.sale_packs" :key="index" class="pack-row" :class="{ 'pack-row-fixed': pack.fixed }">
+                                        <label>{{ pack.fixed ? 'Stock units per pack' : 'Up to quantity' }} ({{ form.unit || 'unit' }})<input v-model="pack.quantity" type="number" min="0" step="any" placeholder="0.5" /></label>
+                                        <label>{{ pack.fixed ? 'Pack name' : 'Button name' }}<input v-model="pack.label" maxlength="40" :placeholder="Number(pack.quantity) > 0 ? packName({ quantity: pack.quantity }, form.unit) : '500 g'" /></label>
+                                        <label v-if="pack.fixed">Selling price per pack<input v-model="pack.pack_price" type="number" min="0" step="0.01" /></label>
+                                        <label v-else>Rate per {{ form.unit || 'unit' }}<input v-model="pack.rate" type="number" min="0" step="any" :placeholder="`Selling Price ${form.selling_price || 0}`" /></label>
+                                        <label>MRP per {{ pack.fixed ? 'pack' : form.unit || 'unit' }}<input v-model="pack.mrp" type="number" min="0" step="any" :placeholder="Number(form.mrp) > 0 ? `MRP ${form.mrp}` : 'Optional'" /></label>
+                                        <label v-if="pack.fixed">Cost per pack<input v-model="pack.pack_cost" type="number" min="0" step="0.01" placeholder="Optional" /></label>
                                         <span class="pack-amount" :class="{ bad: packSummary(pack).bad }">{{ packSummary(pack).text }}</span>
                                         <button type="button" :aria-label="`Remove packing line ${index + 1}`" @click="form.sale_packs.splice(index, 1)">×</button>
                                     </div>
                                     <div v-if="pricingErrors.sale_packs || fieldError('sale_packs')" class="field-error">{{ pricingErrors.sale_packs || fieldError('sale_packs') }}</div>
-                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '', mrp: '' })">+ Add packing rate</button>
+                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '', mrp: '' })">+ Add quantity rate</button>
+                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ fixed: true, quantity: '', label: '', pack_price: '', pack_cost: '', mrp: '' })">+ Add fixed pack</button>
                                 </div>
 
                                 <div class="pricing-panel">
@@ -4008,6 +4026,8 @@ const saveProduct = () => {
 .pack-rates h4{margin:0 0 4px;color:#142139;font-size:14px}
 .pack-rates p{margin:0 0 10px;color:#667085;font-size:12px}
 .pack-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 40px;gap:10px;align-items:end;margin-bottom:8px}
+.pack-row-fixed{grid-template-columns:repeat(5,minmax(0,1fr)) 40px}
+.pack-add + .pack-add{margin-inline-start:8px}
 .pack-row .pack-amount:not(.pack-hint){grid-column:1/-1;grid-row:2}
 .pack-row .pack-amount:empty{display:none}
 .pack-amount.bad{color:#c2410c}

@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { chromium } from '@playwright/test';
+import { computed, ref, watch } from 'vue';
+import { code128DataUri } from '../../resources/js/Pages/Inventory/Shared/barcodeRenderer.js';
+import { packSize, priceWithTax, rupees } from '../../resources/js/Support/labelInfo.js';
+
+const modal = readFileSync(new URL('../../resources/js/Pages/Product/LabelModal.vue', import.meta.url), 'utf8');
+const script = modal.split('<script setup>')[1].split('</script>')[0].replace(/^import .*;\r?\n/gm, '');
+const product = { name: 'Forest Honey 250gm', mrp: 280, selling_price: 185, barcode: '890064031102' };
+
+function render(paperSize, labelSize = 'custom') {
+    const setup = new Function('computed', 'ref', 'watch', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'defineExpose',
+        'localStorage', 'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'paperSize', 'labelSize', `
+        ${script}
+        size.value = labelSize;
+        width.value = 104.1;
+        height.value = 25;
+        paper.value = paperSize;
+        batchNumber.value = 'B-123';
+        madeDate.value = '2026-11-12';
+        expiryDate.value = '2028-11-12';
+        return printHtml();
+    `);
+    return setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products: [product] }), () => {}, () => {},
+        { getItem: () => null, setItem: () => {} }, code128DataUri, packSize, priceWithTax, rupees, paperSize, labelSize);
+}
+
+test('barcode preview and PDF share layout, with dates clear of barcode on label and 5 × 8 sheet', async () => {
+    assert.ok(modal.includes(':srcdoc="printHtml()"'));
+    assert.ok(modal.includes('win.document.write(printHtml())'));
+    const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+    try {
+        const screen = await browser.newPage();
+        const printed = await browser.newPage();
+        for (const [paperSize, labelSize, width, height] of [
+            ['label', 'custom', 104.1, 25],
+            ['5x8', 'custom', 127, 203.2],
+            ['label', '38x25', 38, 25],
+        ]) {
+            const html = render(paperSize, labelSize);
+            await screen.setContent('<iframe width="800" height="900"></iframe>');
+            await screen.locator('iframe').evaluate((frame, source) => { frame.srcdoc = source; }, html);
+            const source = screen.frameLocator('iframe').locator('article');
+            await source.waitFor();
+            await printed.setContent(html);
+            await printed.emulateMedia({ media: 'print' });
+            const paperLabel = printed.locator('article');
+            const measure = (article) => {
+                const barcode = article.querySelector('.barcode');
+                const dates = [...article.querySelectorAll('.dates span')].map((element) => {
+                    const range = document.createRange();
+                    range.selectNodeContents(element);
+                    return range.getBoundingClientRect();
+                });
+                const bar = barcode.getBoundingClientRect();
+                const details = article.querySelector('.details').getBoundingClientRect();
+                return {
+                    labelWidth: article.offsetWidth,
+                    labelHeight: article.offsetHeight,
+                    clipped: dates.some((date) => date.right > details.right + 1 || date.bottom > details.bottom + 1),
+                    overlap: dates.some((date) => date.right > bar.left && date.left < bar.right && date.bottom > bar.top && date.top < bar.bottom),
+                    batch: article.querySelector('.batch').textContent,
+                    barcode: barcode.querySelector('img').getAttribute('src'),
+                };
+            };
+            const previewLayout = await source.evaluate(measure);
+            assert.deepEqual(await paperLabel.evaluate(measure), previewLayout);
+            assert.equal(previewLayout.overlap, false);
+            assert.equal(previewLayout.clipped, false);
+            assert.equal(previewLayout.batch, 'Batch: B-123');
+            assert.equal(previewLayout.barcode, code128DataUri(product.barcode, { height: 60, moduleWidth: 2 }));
+            const pdf = (await printed.pdf({ preferCSSPageSize: true })).toString('latin1');
+            const dimensions = [...pdf.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+            assert.equal(dimensions.length, 1);
+            const [, pointsW, pointsH] = dimensions[0];
+            assert.ok(Math.abs(Number(pointsW) * 25.4 / 72 - width) < 0.4, pointsW);
+            assert.ok(Math.abs(Number(pointsH) * 25.4 / 72 - height) < 0.4, pointsH);
+        }
+    } finally {
+        await browser.close();
+    }
+});

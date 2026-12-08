@@ -20,4 +20,17 @@ class SalePacksTest extends TestCase
         $this->assertSame(150.0, $packs[1]['mrp']);
         $this->assertSame([130.0, null], array_column($packs, 'rate'));
     }
+
+    public function test_fixed_pack_and_legacy_rate_can_share_a_conversion_quantity(): void
+    {
+        $this->assertSame([
+            ['quantity' => 0.5, 'label' => 'Loose', 'rate' => 215.0],
+            ['quantity' => 0.5, 'label' => '500 ml', 'rate' => null, 'pack_price' => 215.0, 'pack_cost' => 0.0],
+            ['quantity' => 1.0, 'label' => '1 L', 'rate' => null, 'pack_price' => 400.0],
+        ], SalePacks::clean([
+            ['quantity' => 0.5, 'label' => 'Loose', 'rate' => 215],
+            ['quantity' => 0.5, 'label' => '500 ml', 'pack_price' => 215, 'pack_cost' => 0],
+            ['quantity' => 1, 'label' => '1 L', 'pack_price' => 400],
+        ]));
+    }
 }

@@ -93,7 +93,7 @@ class SalesService
         return DB::transaction(function () use ($data, $numbers, $creditAllowance, $settled) {
             $businessId = AppController::businessId();
             $this->prepareCustomer($data);
-            $this->prepareItemTaxModes($businessId, $data);
+            $this->prepareItems($businessId, $data);
             $this->validateOwnership($businessId, $data);
             $totals = $this->calculator->calculateVoucherTotals($data);
             $this->calculator->validateSaleTotals($totals);
@@ -140,7 +140,7 @@ class SalesService
 
             $businessId = AppController::businessId();
             $this->prepareCustomer($data);
-            $this->prepareItemTaxModes($businessId, $data);
+            $this->prepareItems($businessId, $data);
             $this->validateOwnership($businessId, $data, $voucher->id);
             $totals = $this->calculator->calculateVoucherTotals($data);
             $this->calculator->validateSaleTotals($totals);
@@ -197,7 +197,7 @@ class SalesService
             }
 
             $this->prepareCustomer($data);
-            $this->prepareItemTaxModes((int) $voucher->business_id, $data);
+            $this->prepareItems((int) $voucher->business_id, $data);
             $totals = $this->calculator->calculateVoucherTotals($data);
             if ($settled > 0) {
                 if ((int) ($data['customer_id'] ?? 0) !== (int) $voucher->customer_id) {
@@ -853,6 +853,7 @@ class SalesService
                     'barcode_snapshot' => $item->barcode_snapshot,
                     'sku_snapshot' => $item->sku_snapshot,
                     'hsn_code_snapshot' => $item->hsn_code_snapshot,
+                    'pack_snapshot' => $item->pack_snapshot,
                     'quantity' => (float) $item->quantity,
                     'free_quantity' => (float) $item->free_quantity,
                     'selling_rate' => (float) $item->selling_rate,
@@ -867,6 +868,10 @@ class SalesService
                     'taxable_amount' => (float) $item->taxable_amount,
                     'gst_rate' => (float) $item->gst_rate,
                     'cess_rate' => (float) $item->cess_rate,
+                    'cgst_amount' => (float) $item->cgst_amount,
+                    'sgst_amount' => (float) $item->sgst_amount,
+                    'igst_amount' => (float) $item->igst_amount,
+                    'cess_amount' => (float) $item->cess_amount,
                     'line_total' => (float) $item->line_total,
                     'remarks' => $item->remarks,
                     // Read from the saved amounts, so editing keeps the totals even if the product setting changed later.
@@ -896,6 +901,9 @@ class SalesService
         if ((float) $item->mrp > 0) {
             return (float) $item->mrp;
         }
+        if ($item->pack_snapshot) {
+            return null;
+        }
         $mrp = (float) ($item->product?->mrp ?? 0);
         $price = (float) $item->quantity > 0 ? (float) $item->line_total / (float) $item->quantity : 0;
 
@@ -904,7 +912,7 @@ class SalesService
 
     private function savedAsTaxInclusive($item): bool
     {
-        $net = round((float) $item->quantity * (float) $item->selling_rate, 2) - (float) $item->discount_amount;
+        $net = $this->calculator->calculateLineSubtotal($item->toArray()) - (float) $item->discount_amount;
         $tax = (float) $item->cgst_amount + (float) $item->sgst_amount + (float) $item->igst_amount + (float) $item->cess_amount;
 
         return $tax > 0 && abs($net - ((float) $item->taxable_amount + $tax)) <= 0.05;
@@ -917,7 +925,7 @@ class SalesService
         }
     }
 
-    private function prepareItemTaxModes(int $businessId, array &$data): void
+    private function prepareItems(int $businessId, array &$data): void
     {
         $productIds = collect($data['items'] ?? [])
             ->pluck('product_id')
@@ -937,6 +945,15 @@ class SalesService
             ->pluck('tax_inclusive', 'id');
 
         foreach ($data['items'] as &$item) {
+            if (!empty($item['pack_snapshot'])) {
+                if (!Schema::hasColumn('sales_items', 'pack_snapshot')) {
+                    throw ValidationException::withMessages(['items' => 'Fixed-pack billing requires the sales pack database update.']);
+                }
+                $pack = $item['pack_snapshot'];
+                $item['quantity'] = round((float) $pack['factor'] * (int) $pack['count'], 3);
+                $item['selling_rate'] = round((float) $pack['price'] / (float) $pack['factor'], 2);
+            }
+
             if (!array_key_exists('tax_inclusive', $item) && !empty($item['product_id']) && $taxModes->has($item['product_id'])) {
                 $item['tax_inclusive'] = (bool) $taxModes[$item['product_id']];
             }
@@ -1025,7 +1042,7 @@ class SalesService
                 'quantity' => $item['quantity'],
                 'free_quantity' => $item['free_quantity'] ?? 0,
                 'selling_rate' => $item['selling_rate'],
-                'mrp' => $item['mrp'] ?? $product->mrp,
+                'mrp' => $item['mrp'] ?? (empty($item['pack_snapshot']) ? $product->mrp : null),
                 'discount_type' => $item['discount_type'] ?? null,
                 'discount_value' => $item['discount_value'] ?? 0,
                 'discount_amount' => $item['discount_amount'],
@@ -1043,7 +1060,7 @@ class SalesService
                 'cost_rate' => $this->stock->getAverageCost($scope),
                 'salesperson_id' => $item['salesperson_id'] ?? $voucher->salesperson_id,
                 'remarks' => $item['remarks'] ?? null,
-            ]);
+            ] + (!empty($item['pack_snapshot']) ? ['pack_snapshot' => $item['pack_snapshot']] : []));
 
             $this->recordHsnUsage($voucher->business_id, $product);
         }
@@ -1142,8 +1159,10 @@ class SalesService
                 })
                 ->firstOrFail();
 
-            $mrp = (float) ($item['mrp'] ?? $product->mrp ?? 0);
-            if ($mrp > 0 && (float) $item['selling_rate'] > $mrp) {
+            $pack = $item['pack_snapshot'] ?? null;
+            $mrp = (float) ($item['mrp'] ?? ($pack ? 0 : $product->mrp));
+            $price = (float) ($pack['price'] ?? $item['selling_rate']);
+            if ($mrp > 0 && $price > $mrp) {
                 throw ValidationException::withMessages(["items.$index.selling_rate" => 'Selling price cannot exceed MRP.']);
             }
 

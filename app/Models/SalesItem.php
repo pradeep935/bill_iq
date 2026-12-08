@@ -10,6 +10,7 @@ class SalesItem extends Model
     protected $guarded = [];
 
     protected $casts = [
+        'pack_snapshot' => 'array',
         'serials' => 'array',
         'batch_allocations' => 'array',
         'quantity' => 'decimal:3',

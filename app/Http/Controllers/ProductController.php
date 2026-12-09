@@ -8,6 +8,8 @@ use App\Services\HsnSacSearchService;
 use App\Services\ProductMasterService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -164,6 +166,55 @@ class ProductController extends Controller
         $result = $search->search($request->query());
 
         return response()->json($request->boolean('with_meta') ? $result : $result['data']);
+    }
+
+    public function barcodePrinterSettings()
+    {
+        $settings = DB::table('companies')->where('id', AppController::businessId())->value('barcode_printer_settings');
+        $user = Auth::user();
+
+        return response()->json([
+            'settings' => $settings === null ? null : json_decode($settings, true),
+            'can_manage' => $user->isAdmin() || $user->isSuperAdmin(),
+        ]);
+    }
+
+    public function saveBarcodePrinterSettings(Request $request)
+    {
+        $this->authorizeProductManage();
+
+        $settings = $request->validate([
+            'size' => 'required|in:sheet,38x25,50x25,50x38,75x50,100x50,custom',
+            'paper' => 'required|in:label,5x8,roll3',
+            'width' => 'required|numeric|between:20,150',
+            'height' => 'required|numeric|between:15,150',
+            'rollWidth' => 'nullable|numeric|between:1,500',
+            'columnGap' => 'nullable|numeric|between:0,100',
+            'leftOffset' => 'required|numeric|between:0,100',
+        ]);
+
+        if ($settings['size'] !== 'sheet') {
+            [$width, $height] = $settings['size'] === 'custom'
+                ? [$settings['width'], $settings['height']]
+                : explode('x', $settings['size']);
+
+            if ($settings['paper'] === 'roll3' && (
+                !isset($settings['rollWidth'], $settings['columnGap'])
+                || 3 * $width + 2 * $settings['columnGap'] + $settings['leftOffset'] > $settings['rollWidth'] + 0.000001
+            )) {
+                throw ValidationException::withMessages(['rollWidth' => 'The roll must fit three stickers, two gaps and the left offset.']);
+            }
+
+            if ($settings['paper'] === '5x8' && ($width > 117 || $height > 193.2)) {
+                throw ValidationException::withMessages(['paper' => 'The label is too large for the selected paper.']);
+            }
+        }
+
+        DB::table('companies')->where('id', AppController::businessId())->update([
+            'barcode_printer_settings' => json_encode($settings, JSON_THROW_ON_ERROR),
+        ]);
+
+        return response()->json(['settings' => $settings]);
     }
 
     private function authorizeProductView(): void

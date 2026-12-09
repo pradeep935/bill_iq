@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import axios from 'axios';
 import { code128DataUri } from '@/Pages/Inventory/Shared/barcodeRenderer';
 import { packSize, priceWithTax, rupees } from '../../Support/labelInfo.js';
 
@@ -37,15 +38,66 @@ const day = (value) => value ? value.split('-').reverse().join('/') : '';
 const batchNumber = ref('');
 const datesWrong = computed(() => Boolean(madeDate.value && expiryDate.value && expiryDate.value <= madeDate.value));
 
-// Label size is remembered on this computer, as each printer has its own roll.
 const sizes = [['sheet', 'A4 sheet (many labels)'], ['38x25', '38 x 25 mm'], ['50x25', '50 x 25 mm'], ['50x38', '50 x 38 mm'], ['75x50', '75 x 50 mm'], ['100x50', '100 x 50 mm'], ['custom', 'My own size']];
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem('billiq-label-size') || '{}'); } catch (e) { saved = {}; }
-const size = ref(saved.size || 'sheet');
-const paper = ref(saved.paper || 'label');
-const width = ref(saved.width || 50);
-const height = ref(saved.height || 30);
-watch([size, width, height, paper], () => localStorage.setItem('billiq-label-size', JSON.stringify({ size: size.value, width: width.value, height: height.value, paper: paper.value })));
+const size = ref('sheet');
+const paper = ref('label');
+const width = ref(50);
+const height = ref(30);
+const rollWidth = ref('');
+const columnGap = ref('');
+const leftOffset = ref(0);
+const threeAcross = computed(() => size.value !== 'sheet' && paper.value === 'roll3');
+const settingsUrl = '/app/inventory/barcode-printer-settings';
+const settingsReady = ref(false);
+const canManagePrinter = ref(false);
+const editingPrinter = ref(false);
+const savingPrinter = ref(false);
+const printerMessage = ref('');
+
+watch(() => props.modelValue, async (open, previous, onCleanup) => {
+    if (!open) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    settingsReady.value = false;
+    canManagePrinter.value = false;
+    editingPrinter.value = false;
+    printerMessage.value = '';
+    try {
+        const { data } = await axios.get(settingsUrl, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const settings = data.settings || {};
+        size.value = settings.size ?? 'sheet';
+        paper.value = settings.paper ?? 'label';
+        width.value = settings.width ?? 50;
+        height.value = settings.height ?? 30;
+        rollWidth.value = settings.rollWidth ?? '';
+        columnGap.value = settings.columnGap ?? '';
+        leftOffset.value = settings.leftOffset ?? 0;
+        canManagePrinter.value = data.can_manage;
+        settingsReady.value = true;
+    } catch {
+        if (!controller.signal.aborted) printerMessage.value = 'Printer settings could not load. Reopen this window to try again.';
+    }
+}, { immediate: true });
+
+const savePrinterSettings = async () => {
+    savingPrinter.value = true;
+    printerMessage.value = '';
+    try {
+        await axios.put(settingsUrl, {
+            size: size.value, width: width.value, height: height.value, paper: paper.value,
+            rollWidth: rollWidth.value === '' ? null : rollWidth.value,
+            columnGap: columnGap.value === '' ? null : columnGap.value,
+            leftOffset: leftOffset.value,
+        });
+        editingPrinter.value = false;
+        printerMessage.value = 'Saved as the company default.';
+    } catch (error) {
+        printerMessage.value = Object.values(error.response?.data?.errors || {}).flat()[0] || 'Printer settings could not be saved.';
+    } finally {
+        savingPrinter.value = false;
+    }
+};
 const mm = computed(() => {
     if (size.value === 'sheet') return null;
     const [w, h] = size.value === 'custom' ? [width.value, height.value] : size.value.split('x').map(Number);
@@ -97,17 +149,18 @@ const printHtml = () => {
     const label = mm.value || { w: 60, h: 34 };
     const sheet = size.value === 'sheet' ? { w: 210, h: 297 }
         : paper.value === '5x8' ? { w: 127, h: 203.2 } : null;
-    const page = sheet || label;
+    const roll = threeAcross.value;
+    const page = roll ? { w: Number(rollWidth.value), h: label.h } : sheet || label;
     const padding = sheet ? 5 : 0;
-    const gap = sheet ? 3 : 0;
-    const columns = Math.floor((page.w - 2 * padding + gap) / (label.w + gap));
+    const gap = roll ? Number(columnGap.value) : sheet ? 3 : 0;
+    const columns = roll ? 3 : Math.floor((page.w - 2 * padding + gap) / (label.w + gap));
     const rows = Math.floor((page.h - 2 * padding + gap) / (label.h + gap));
     const perPage = Math.max(1, columns * rows);
     const wide = label.w / label.h >= 2.2;
     const font = wide ? Math.max(1.45, Math.min(label.h / 10, 3)) : Math.max(1.05, Math.min(label.h / 15, label.w / 19, 3));
     const sheets = [];
     for (let index = 0; index < labels.value.length; index += perPage) {
-        sheets.push(`<section>${labels.value.slice(index, index + perPage).map((product) => labelHtml(product, wide)).join('')}</section>`);
+        sheets.push(`<section class="${roll ? 'roll-row' : ''}">${labels.value.slice(index, index + perPage).map((product) => labelHtml(product, wide)).join('')}</section>`);
     }
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>Barcode labels</title><style>
@@ -116,6 +169,8 @@ const printHtml = () => {
         body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; }
         section { width: ${page.w}mm; height: ${page.h}mm; padding: ${padding}mm; display: flex; flex-wrap: wrap; gap: ${gap}mm; align-content: flex-start; break-after: page; }
         section:last-child { break-after: auto; }
+        .roll-row { padding-left: ${Number(leftOffset.value)}mm; flex-wrap: nowrap; }
+        .roll-row article { flex-shrink: 0; }
         article { width: ${label.w}mm; height: ${label.h}mm; font-size: ${font.toFixed(2)}mm; line-height: 1.05; padding: 0.8mm 1mm; display: grid; overflow: hidden; break-inside: avoid; }
         .wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2mm; align-items: center; }
         .stacked { grid-template-rows: 1fr auto; text-align: center; align-items: center; }
@@ -129,9 +184,17 @@ const printHtml = () => {
         @media screen { body { background: #edf0f4; } section { background: white; margin-bottom: 4px; } }
     </style></head><body>${sheets.join('')}</body></html>`;
 };
-const fitsPaper = computed(() => paper.value !== '5x8' || !mm.value || (mm.value.w <= 117 && mm.value.h <= 193.2));
+const fitsPaper = computed(() => {
+    if (!mm.value) return true;
+    if (threeAcross.value) {
+        const dimensions = [rollWidth.value, columnGap.value, leftOffset.value];
+        return dimensions.every((value) => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0)
+            && 3 * mm.value.w + 2 * Number(columnGap.value) + Number(leftOffset.value) <= Number(rollWidth.value) + 0.000001;
+    }
+    return paper.value !== '5x8' || (mm.value.w <= 117 && mm.value.h <= 193.2);
+});
 const printLabels = () => {
-    if (!labels.value.length || !fitsPaper.value || datesWrong.value) return;
+    if (!settingsReady.value || savingPrinter.value || !labels.value.length || !fitsPaper.value || datesWrong.value) return;
     const win = window.open('', '_blank');
     if (!win) { alert('The browser blocked the print window. Allow pop-ups for this site and press Print again.'); return; }
     win.document.write(printHtml());
@@ -178,12 +241,29 @@ defineExpose({ printHtml });
                 <label>Date type<select v-model="madeWord"><option value="PKD">Packed (PKD)</option><option value="MFD">Made (MFD)</option></select></label>
                 <label>{{ madeWord }} date<input v-model="madeDate" type="date" /></label>
                 <label>Expiry date<input v-model="expiryDate" type="date" /></label>
+                <p v-if="settingsReady" class="roll-help">
+                    {{ threeAcross ? `Thermal roll · 3 across · ${mm.w} × ${mm.h} mm stickers` : sizes.find(([value]) => value === size)?.[1] }}
+                </p>
+                <button v-if="canManagePrinter" type="button" class="secondary-button" :disabled="savingPrinter"
+                    @click="editingPrinter = !editingPrinter">Printer setup</button>
+                <template v-if="editingPrinter">
                 <label>Label size<select v-model="size"><option v-for="[value, name] in sizes" :key="value" :value="value">{{ name }}</option></select></label>
-                <label v-if="size === 'custom'">Width (mm)<input v-model="width" type="number" min="20" max="150" /></label>
-                <label v-if="size === 'custom'">Height (mm)<input v-model="height" type="number" min="15" max="150" /></label>
-                <label v-if="size !== 'sheet'">Paper<select v-model="paper"><option value="label">One label per page</option><option value="5x8">5 ? 8 in sheet</option></select></label>
+                <label v-if="size === 'custom'">Width (mm)<input v-model="width" type="number" min="20" max="150" step="any" /></label>
+                <label v-if="size === 'custom'">Height (mm)<input v-model="height" type="number" min="15" max="150" step="any" /></label>
+                <label v-if="size !== 'sheet'">Paper<select v-model="paper"><option value="label">One label per page</option><option value="roll3">Thermal roll (3 across)</option><option value="5x8">5 ? 8 in sheet</option></select></label>
+                <template v-if="threeAcross">
+                    <label>Roll width (mm)<input v-model.number="rollWidth" type="number" min="1" step="any" /></label>
+                    <label>Gap across (mm)<input v-model.number="columnGap" type="number" min="0" step="any" /></label>
+                    <label>Left offset (mm)<input v-model.number="leftOffset" type="number" min="0" step="any" /></label>
+                    <p class="roll-help">Match the printer paper size to the roll width and sticker height. Print at 100% scale with no margins, headers or footers.</p>
+                </template>
+                    <button type="button" class="secondary-button" :disabled="savingPrinter || !fitsPaper"
+                        @click="savePrinterSettings">{{ savingPrinter ? 'Saving…' : 'Save company default' }}</button>
+                </template>
+                <p v-if="printerMessage" class="roll-help" role="status">{{ printerMessage }}</p>
+                <p v-else-if="!settingsReady" class="roll-help" role="status">Loading printer settings…</p>
                 <label>Batch<input v-model="batchNumber" type="text" maxlength="60" placeholder="Optional" /></label>
-                <p v-if="!fitsPaper" class="date-wrong" role="alert">The label is too large for the selected paper.</p>
+                <p v-if="!fitsPaper" class="date-wrong" role="alert">{{ threeAcross ? 'Enter measurements that fit three stickers, two gaps and the left offset.' : 'The label is too large for the selected paper.' }}</p>
                 <p v-if="datesWrong" class="date-wrong" role="alert">The expiry date is not after the {{ madeWord }} date. Please check.</p>
             </div>
 
@@ -196,7 +276,7 @@ defineExpose({ printHtml });
                     <button v-for="(product, index) in chosen" :key="index" type="button" class="secondary-button"
                         :aria-label="`Remove ${product.name}`" @click="remove(product)">{{ product.name }} ?</button>
                 </div>
-                <iframe v-if="chosen.length && fitsPaper" :srcdoc="printHtml()" title="Barcode print preview" class="print-preview" sandbox></iframe>
+                <iframe v-if="settingsReady && chosen.length && fitsPaper" :srcdoc="printHtml()" title="Barcode print preview" class="print-preview" sandbox></iframe>
             </main>
 
             <footer class="modal-footer">
@@ -213,7 +293,7 @@ defineExpose({ printHtml });
                 <button
                     type="button"
                     class="primary-button"
-                    :disabled="!labels.length || !fitsPaper || datesWrong"
+                    :disabled="!settingsReady || savingPrinter || !labels.length || !fitsPaper || datesWrong"
                     @click="printLabels"
                 >
                     Print
@@ -343,6 +423,7 @@ defineExpose({ printHtml });
 .label-options label { display: grid; gap: 3px; color: #475569; font-size: 11px; font-weight: 800; }
 .label-options select, .label-options input { min-height: 34px; padding: 4px 8px; border: 1px solid #d8e0eb; border-radius: 8px; font-size: 13px; }
 .label-options input[type="number"] { width: 90px; }
+.roll-help { flex-basis: 100%; margin: 0; font-size: 12px; }
 .date-wrong { flex-basis: 100%; margin: 0; color: #b42318; font-size: 12px; font-weight: 700; }
 .primary-button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 600px) {

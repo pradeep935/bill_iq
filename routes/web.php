@@ -419,6 +419,8 @@ Route::middleware('auth')->group(function () {
         )->name('products.references');
 
         Route::get('/hsn-master', [BusinessHsnSacController::class, 'index'])->name('hsn-master');
+        Route::get('/barcode-printer-settings', [ProductController::class, 'barcodePrinterSettings'])->name('barcode-printer-settings.show');
+        Route::put('/barcode-printer-settings', [ProductController::class, 'saveBarcodePrinterSettings'])->name('barcode-printer-settings.update');
         Route::get('/hsn-master/list', [BusinessHsnSacController::class, 'list'])->name('hsn-master.list');
         Route::get('/hsn-master/reference-search', [BusinessHsnSacController::class, 'referenceSearch'])->name('hsn-master.reference-search');
         Route::post('/hsn-master', [BusinessHsnSacController::class, 'store'])->name('hsn-master.store');

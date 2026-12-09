@@ -59,9 +59,14 @@
     <main class="bill-main">
       <header class="bill-topbar">
         <div class="bill-topbar-left">
-          <button class="bill-menu" type="button" aria-label="Open menu" title="Open menu" @click="menuOpen = true">Menu</button>
+          <button class="bill-menu" type="button" aria-label="Open menu" title="Open menu" @click="menuOpen = true">
+            <span class="bill-nav-icon" v-html="iconSvg('menu')"></span>
+          </button>
           <slot name="topbar-title" />
         </div>
+        <button v-if="roleId !== 1" class="bill-mobile-search-toggle" type="button" aria-label="Search invoices, customers and products" aria-controls="bill-global-search" :aria-expanded="mobileSearchOpen" @click="toggleMobileSearch">
+          <span class="bill-nav-icon" v-html="iconSvg('search')"></span>
+        </button>
 
         <div v-if="roleId !== 1" class="bill-saas-context" aria-label="Current tenant context">
           <label title="Switch business">
@@ -84,9 +89,9 @@
           </label>
         </div>
 
-        <div v-if="roleId !== 1" class="bill-global-search">
+        <div v-if="roleId !== 1" id="bill-global-search" class="bill-global-search" :class="{ 'is-mobile-open': mobileSearchOpen }">
           <span class="bill-nav-icon" v-html="iconSvg('search')"></span>
-          <input v-model="globalSearch" type="search" placeholder="Search invoices, customers, products" autocomplete="off" @input="onSearchInput" @keyup.enter="runGlobalSearch" @keyup.esc="searchOpen = false" @blur="closeSearchSoon" @focus="searchOpen = searchGroups.length > 0" />
+          <input ref="globalSearchInput" v-model="globalSearch" type="search" aria-label="Search invoices, customers and products" placeholder="Search invoices, customers, products" autocomplete="off" @input="onSearchInput" @keyup.enter="runGlobalSearch" @keyup.esc="searchOpen = false" @blur="closeSearchSoon" @focus="searchOpen = searchGroups.length > 0" />
           <div v-if="searchOpen" class="bill-search-pop">
             <div v-for="group in searchGroups" :key="group.label" class="bill-search-group">
               <span>{{ group.label }}</span>
@@ -169,6 +174,13 @@ const navRef = ref(null);
 // Long sections scroll: keep the open screen visible in the menu.
 onMounted(() => nextTick(() => navRef.value?.querySelector('a.active')?.scrollIntoView({ block: 'nearest' })));
 const menuOpen = ref(false);
+const mobileSearchOpen = ref(false);
+const globalSearchInput = ref(null);
+
+function toggleMobileSearch() {
+    mobileSearchOpen.value = !mobileSearchOpen.value;
+    if (mobileSearchOpen.value) nextTick(() => globalSearchInput.value?.focus());
+}
 const moduleOpen = ref(false);
 const selectedSectionKey = ref('');
 const globalSearch = ref('');
@@ -357,6 +369,7 @@ const sections = [
 ];
 
 const iconPaths = {
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   ellipsis: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   'layout-dashboard': '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/>',
   'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',

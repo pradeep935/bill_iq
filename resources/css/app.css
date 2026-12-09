@@ -1804,15 +1804,20 @@ body:has(.bill-app) header:not(.bill-topbar):not(.crud-drawer-header):not(.produ
 .bill-main label.bq-field { display: grid; gap: 5px; align-content: start; justify-items: stretch; min-width: 0; margin: 0; color: #667085; font-size: 11px; font-weight: 800; }
 .bill-main label.bq-field > input, .bill-main label.bq-field > select, .bill-main label.bq-field > textarea { width: 100%; min-width: 0; max-width: 100%; }
 
+.bill-mobile-search-toggle { display: none; }
+
 @media (max-width: 760px) {
-    /* Compact header: menu and title, then search and quick actions, so the work starts near the top. */
-    body .bill-app .bill-main .bill-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 12px; }
+    body .bill-app .bill-main .bill-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-bottom: 10px; padding-block: 4px; }
     body .bill-app .bill-main .bill-topbar-left { grid-column: 1; grid-row: 1; gap: 10px; min-width: 0; }
     body .bill-app .bill-main .bill-topbar .bill-page-title span, body .bill-app .bill-main .bill-topbar .bill-page-title p { display: none; }
     body .bill-app .bill-main .bill-topbar .bill-page-title h1 { margin: 0; font-size: 18px; white-space: normal; }
-    body .bill-app .bill-main .bill-user { grid-column: 2; grid-row: 1; align-self: center; padding: 4px; }
+    body .bill-app .bill-main .bill-user { grid-column: 3; grid-row: 1; align-self: center; padding: 4px; }
     body .bill-app .bill-main .bill-user div { display: none; }
     body .bill-app .bill-main .bill-saas-context, body .bill-app .bill-main .bill-global-search, body .bill-app .bill-main .bill-top-actions { grid-column: 1 / -1; }
+    body .bill-app .bill-main .bill-global-search:not(.is-mobile-open) { display: none; }
+    .bill-mobile-search-toggle, .bill-main .bill-menu { width: 44px; height: 44px; padding: 0; }
+    .bill-mobile-search-toggle { display: grid; place-items: center; grid-column: 2; grid-row: 1; border: 1px solid #dfe7f1; border-radius: 12px; background: #fff; color: #155ee8; }
+    .bill-mobile-search-toggle[aria-expanded="true"] { background: #eaf2ff; }
     body .bill-app .bill-main .bill-top-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
     body .bill-app .bill-main .bill-top-actions a, body .bill-app .bill-main .bill-top-actions button { flex: 1 1 0; justify-content: center; min-height: 40px; min-width: 0; padding: 6px; }
     body .bill-app .bill-main .bill-top-actions .icon-only { flex: 0 0 44px; }

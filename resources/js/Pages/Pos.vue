@@ -29,6 +29,14 @@ const props = defineProps({
 const today = new Date().toISOString().slice(0, 10);
 const scanInput = ref(null);
 const cameraOpen = ref(false);
+const counterDetailsOpen = ref(false);
+const saleActionsOpen = ref(false);
+
+function goToPayment() {
+    const panel = document.getElementById('payment-panel');
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: 'start' });
+}
 const customerSelect = ref(null);
 const search = ref('');
 const productResults = ref([]);
@@ -1007,7 +1015,11 @@ onUnmounted(() => {
 
             <section class="pos-saas-layout">
                 <main class="pos-saas-main">
-                    <FilterCard title="Counter Details" eyebrow="BILLING">
+                    <button class="pos-mobile-counter" type="button" aria-controls="pos-counter-details" :aria-expanded="counterDetailsOpen" @click="counterDetailsOpen = !counterDetailsOpen">
+                        <span><strong>{{ selectedCustomer?.customer_name || 'Walk-in Customer' }}</strong><small>{{ invoicePartyLabel }}</small></span>
+                        <span>{{ counterDetailsOpen ? 'Close' : 'Edit bill' }}</span>
+                    </button>
+                    <FilterCard id="pos-counter-details" class="pos-counter-details" :class="{ 'is-open': counterDetailsOpen || showQuickCustomer }" title="Counter Details" eyebrow="BILLING">
                         <div class="pos-print-preview">
                             <div>
                                 <strong>TAX INVOICE</strong>
@@ -1088,10 +1100,10 @@ onUnmounted(() => {
                         </div>
                     </FilterCard>
 
-	                    <FilterCard>
+	                    <FilterCard class="pos-product-entry">
 	                        <label class="bill-field pos-product-search">
-	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" placeholder="Scan barcode or search product" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchProducts" />
-                            <button type="button" class="pos-camera-button" title="Scan a barcode with the camera of this phone or computer" @click.prevent="cameraOpen = true">Scan with camera</button>
+	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" aria-label="Search products or enter barcode" placeholder="Search products or barcode" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchProducts" />
+                            <button type="button" class="pos-camera-button" aria-label="Scan barcode with camera" @click.prevent="cameraOpen = true">Scan<span class="pos-camera-long-label"> with camera</span></button>
                             <div v-if="productResults.length" class="pos-autocomplete">
                                 <button v-for="product in productResults" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                     <span class="pos-product-thumb">
@@ -1134,8 +1146,8 @@ onUnmounted(() => {
                         </template>
                         <template #footer>
 	                            <a v-if="canAddProduct" class="pos-manual-product-button" href="/app/inventory/products?action=create" target="_blank" rel="noopener" title="Opens in a new tab, so this bill stays here">+ New Product</a>
-	                            <span class="pos-table-items">{{ form.items.length }} Items</span>
-	                            <button type="button" class="pos-clear-cart-button" :disabled="!hasCartItems" @click="form.items = []; syncPaymentAmount()">Clear Cart</button>
+	                            <span v-if="hasCartItems" class="pos-table-items">{{ form.items.length }} Items</span>
+	                            <button v-if="hasCartItems" type="button" class="pos-clear-cart-button" @click="form.items = []; syncPaymentAmount()">Clear Cart</button>
 	                        </template>
 	                    </ProductTable>
 
@@ -1190,6 +1202,7 @@ onUnmounted(() => {
                     </SummaryCard>
 
                     <PaymentPanel
+                        tabindex="-1"
                         v-model:payment-mode="paymentMode"
                         :payments="form.payments"
                         :methods="paymentMethods"
@@ -1238,7 +1251,7 @@ onUnmounted(() => {
 	                    <div class="grand"><span>Grand Total</span><strong>{{ formatMoney(totals.grand) }}</strong></div>
 	                </div>
 	                <div class="pos-footer-actions">
-                    <div class="pos-footer-group">
+	                    <div id="pos-secondary-actions" class="pos-footer-group pos-secondary-actions" :class="{ 'is-open': saleActionsOpen }">
                         <button class="pos-action secondary" type="button" title="See how the invoice will look (saves it as a draft)" :disabled="saving || !hasCartItems" @click="previewBill">Preview</button>
                         <button class="pos-action secondary" type="button" title="Save invoice as draft" :disabled="saving || !hasCartItems" @click="save('draft')">{{ saving && savingAction === 'draft' ? 'Saving...' : 'Save Draft' }}</button>
                         <button class="pos-action secondary" type="button" title="Hold invoice for later recall" :disabled="saving || !hasCartItems" @click="save('hold')">{{ saving && savingAction === 'hold' ? 'Holding...' : 'Hold Bill' }}</button>
@@ -1249,6 +1262,8 @@ onUnmounted(() => {
                             <strong>{{ formatMoney(totals.grand) }}</strong>
                         </button>
                     </div>
+                    <button class="pos-action pos-mobile-more" type="button" aria-controls="pos-secondary-actions" :aria-expanded="saleActionsOpen" :disabled="!hasCartItems" @click="saleActionsOpen = !saleActionsOpen">{{ saleActionsOpen ? 'Close' : 'More' }}</button>
+                    <button class="pos-action pos-mobile-payment" type="button" :disabled="!hasCartItems" @click="goToPayment">Payment</button>
                 </div>
             </ActionFooter>
         </div>
@@ -1256,6 +1271,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.pos-mobile-counter,
+.pos-action.pos-mobile-more,
+.pos-action.pos-mobile-payment { display: none; }
+
 a.pos-manual-product-button{display:inline-flex;align-items:center;text-decoration:none}
 .pos-saas-page {
     display: grid;
@@ -2098,8 +2117,45 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
 @media (max-width: 760px) {
     .pos-saas-page {
-        padding-bottom: 180px;
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
     }
+
+    .pos-saas-layout,
+    .pos-saas-main,
+    .pos-saas-side { gap: 10px; }
+    .pos-product-entry { order: -2; }
+    .pos-mobile-counter {
+        order: -1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        min-height: 52px;
+        padding: 8px 12px;
+        border: 1px solid #dfe7f1;
+        border-radius: 12px;
+        background: #fff;
+        color: #155ee8;
+        font-weight: 750;
+        text-align: left;
+    }
+    .pos-mobile-counter strong,
+    .pos-mobile-counter small { display: block; }
+    .pos-mobile-counter strong { color: #142139; overflow-wrap: anywhere; }
+    .pos-mobile-counter small { color: #64748b; font-size: 11px; }
+    .pos-mobile-counter > span:last-child { white-space: nowrap; }
+    .pos-counter-details:not(.is-open) { display: none; }
+    .pos-product-entry :deep(.bill-filter-grid) { grid-template-columns: minmax(0, 1fr); }
+    .pos-product-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+    .pos-product-search .pos-camera-button { width: auto; min-height: 46px; margin-top: 0; }
+    .pos-camera-long-label { display: none; }
+    :deep(.bill-product-table-card .empty-state) { min-height: 0; padding: 22px 12px; }
+    :deep(.bill-product-table-card .empty-icon) { display: none; }
+    :deep(.bill-payment-balance) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    :deep(.bill-payment-balance div) { min-width: 0; padding-inline: 6px; overflow-wrap: anywhere; }
+    :deep(.bill-payment-panel) { scroll-margin-top: 12px; }
+    .pos-post-sale-actions label { min-height: 44px; padding-block: 6px; }
 
     .pos-saas-side,
     .pos-held-list {
@@ -2153,24 +2209,9 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
         grid-template-columns: 1fr;
     }
 
-    .pos-footer-actions,
-    .pos-footer-group {
-        display: grid;
-        grid-template-columns: 1fr;
-    }
-
-    .pos-action {
-        width: 100%;
-    }
-
-    /* A phone keeps only the buttons at the bottom, so the bill stays visible. The total is on Complete Sale. */
-    .pos-saas-page {
-        padding-bottom: 130px;
-    }
-
     :deep(.bill-action-footer) {
         gap: 6px;
-        padding: 8px 10px;
+        padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
     }
 
     .pos-footer-cart,
@@ -2179,27 +2220,37 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     }
 
     .pos-footer-actions {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: grid;
+        grid-template-columns: auto auto minmax(0, 1fr);
         gap: 6px;
     }
 
-    .pos-footer-group {
-        display: contents;
-    }
-
-    .pos-footer-group .pos-action:last-child:nth-child(odd) {
+    .pos-secondary-actions {
+        display: none;
         grid-column: 1 / -1;
-    }
-
-    /* Phone footer: Complete Sale on top, full width; Preview, Draft and Hold small in one row below it. */
-    .pos-footer-actions {
+        grid-row: 1;
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
     }
 
-    .pos-footer-actions .pos-footer-group:last-child { display: contents; }
-    .pos-footer-actions .pos-footer-group .pos-action:not(.complete) { grid-column: auto; }
-    .pos-footer-actions .pos-action.complete { order: -1; grid-column: 1 / -1; min-height: 50px; font-size: 15px; }
-    .pos-footer-actions .pos-action:not(.complete) { min-height: 38px; padding: 6px 4px; font-size: 12px; }
+    .pos-secondary-actions.is-open { display: grid; }
+    .pos-footer-actions > .pos-footer-group:not(.pos-secondary-actions) {
+        grid-column: 3;
+        grid-row: 2;
+        min-width: 0;
+    }
+
+    .pos-action.pos-mobile-more,
+    .pos-action.pos-mobile-payment { display: block; grid-row: 2; }
+    .pos-action.pos-mobile-more { grid-column: 1; }
+    .pos-action.pos-mobile-payment { grid-column: 2; }
+    .pos-footer-actions .pos-action {
+        min-width: 0;
+        min-height: 48px;
+        padding: 5px 8px;
+    }
+
+    .pos-footer-actions .pos-action.complete { grid-template-columns: 1fr; gap: 1px; width: 100%; }
 
     /* Branch, warehouse, date and status sit two to a row, so the product search comes up on the first screen. */
     :deep(.bill-filter-grid) {

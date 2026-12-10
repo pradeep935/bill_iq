@@ -5,7 +5,7 @@ import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
-import { applyPackRate, packFields, syncFixedPack } from '../../Support/packRates.js';
+import { applyPackRate, isFixedPack, packFields, packName, selectFixedPack, syncFixedPack } from '../../Support/packRates.js';
 import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
 
 // Direct edit of a saved sales invoice. A posted invoice keeps its number; the server corrects stock and accounts.
@@ -70,6 +70,21 @@ const customerChoices = computed(() => {
     return list.some((c) => c.id === props.sale.customer_id) || !props.sale.customer_id ? list : [...list, { id: props.sale.customer_id, customer_name: props.sale.customer }];
 });
 const priceType = () => (props.references.customers || []).find((c) => c.id === form.customer_id)?.price_type || 'retail';
+const choosePack = (item, pack) => {
+    if (isFixedPack(pack)) {
+        item.pack_snapshot = selectFixedPack(pack, item.unit);
+        item.mrp = number(pack.mrp) || null;
+        syncFixedPack(item);
+        return;
+    }
+
+    item.pack_snapshot = null;
+    item.quantity = number(pack.quantity);
+    item.selling_rate = number(pack.rate) || number(item.usual_rate);
+    item.mrp = number(pack.mrp) || number(item.usual_mrp) || null;
+    item.rate_auto = true;
+};
+
 const addProduct = (product) => {
     results.value = [];
     search.value = '';
@@ -127,7 +142,7 @@ const preview = async () => {
         await axios.put(`/app/sales/invoices/${props.sale.id}`, {
             ...form, status: 'draft',
             voucher_discount_type: form.voucher_discount_type || null,
-            items: form.items.map(({ batches, sale_packs, usual_rate, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         const url = SalesApi.printUrl(props.sale.id, 'a4');
@@ -153,7 +168,7 @@ const save = async (status) => {
         const response = await axios.put(`/app/sales/invoices/${props.sale.id}`, {
             ...form, status,
             voucher_discount_type: form.voucher_discount_type || null,
-            items: form.items.map(({ batches, sale_packs, usual_rate, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         emit('saved', response.data);
@@ -207,6 +222,9 @@ const save = async (status) => {
                                 {{ item.product }}
                                 <select v-if="item.batches?.length" v-model="item.batch_id" aria-label="Batch"><option v-for="b in item.batches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }} ({{ b.available_stock }})</option></select>
                                 <small>{{ item.tax_inclusive ? 'rate with tax' : 'rate without tax' }}</small>
+                                <div v-if="item.sale_packs?.length && !item.serial_required && priceType() === 'retail'" class="ei-packs" role="group" aria-label="Packing variants">
+                                    <button v-for="pack in item.sale_packs" :key="`${isFixedPack(pack)}-${pack.quantity}`" type="button" class="secondary" @click="choosePack(item, pack)">{{ packName(pack, item.unit) }}</button>
+                                </div>
                                 <input v-model="item.remarks" class="detail" maxlength="1000" aria-label="Item detail" placeholder="Item detail: size, packing (printed)" />
                             </td>
                             <td class="hsn"><input v-model.trim="item.hsn_code" inputmode="numeric" maxlength="8" aria-label="HSN code" placeholder="HSN" /></td>
@@ -301,6 +319,7 @@ td input.detail{display:block;width:100%;margin-top:4px}
 td.name{min-width:200px}
 td.name small{display:block}
 td.name select{display:block;margin:4px 0}
+.ei-packs{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .discount{white-space:nowrap}
 .discount input{width:72px;margin-left:4px}
 .num{text-align:right;white-space:nowrap}

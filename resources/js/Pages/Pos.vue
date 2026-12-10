@@ -741,6 +741,11 @@ const newBill = (options = {}) => {
 const recallBill = async (bill) => {
     try {
         const sale = await SalesApi.getSale(bill.id);
+        if (!['draft', 'hold'].includes(sale.status)) {
+            heldBills.value = heldBills.value.filter((heldBill) => heldBill.id !== sale.id);
+            showToast('This invoice is no longer a draft or on hold.', 'error');
+            return;
+        }
         form.id = sale.id;
         form.branch_id = sale.branch_id || form.branch_id;
         form.warehouse_id = sale.warehouse_id || form.warehouse_id;
@@ -788,7 +793,7 @@ const recallBill = async (bill) => {
         await nextTick();
         form.invoice_type = sale.invoice_type || 'retail_invoice';
         form.tax_type = sale.tax_type || 'intrastate';
-        invoiceStatus.value = 'hold';
+        invoiceStatus.value = sale.status;
         setPaymentMode(form.sale_type === 'credit' ? 'credit' : 'cash');
         showToast(`Recalled ${sale.invoice_number}.`, 'info');
     } catch (error) {
@@ -824,11 +829,14 @@ const save = async (status, options = {}) => {
     try {
         if (status === 'approved' && paymentMode.value !== 'credit' && !form.payments.length) setPaymentMode('cash');
         const response = await SalesApi.saveSale(payload(status), form.id);
+        form.id = response.sale.id;
         lastSale.value = response.sale;
         invoiceStatus.value = status === 'approved' ? 'paid' : status;
         showToast(response.message || 'Sale saved.', 'success');
         if (status === 'hold') {
             heldBills.value = [{ id: response.sale.id, invoice_number: response.sale.invoice_number, customer: response.sale.customer, grand_total: response.sale.grand_total, created_at: response.sale.invoice_date }, ...heldBills.value.filter((bill) => bill.id !== response.sale.id)].slice(0, 10);
+        } else {
+            heldBills.value = heldBills.value.filter((bill) => bill.id !== response.sale.id);
         }
         if (options.print) printInvoice(response.sale, options.printWindow || null, options.printFormat || defaultPrintFormat.value);
         if (status === 'approved' && printSettings.value.autoPrint && !options.print) printInvoice(response.sale, null, defaultPrintFormat.value);

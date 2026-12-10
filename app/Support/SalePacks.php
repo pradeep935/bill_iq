@@ -32,7 +32,7 @@ class SalePacks
                 'rate' => $rate > 0 ? round($rate, 2) : null,
             ] + ($mrp > 0 ? ['mrp' => round($mrp, 2)] : [])
                 + ($fixed ? ['pack_price' => round((float) $row['pack_price'], 2)] : [])
-                + ($fixed && isset($row['pack_cost']) && is_numeric($row['pack_cost'])
+                + (isset($row['pack_cost']) && is_numeric($row['pack_cost'])
                     ? ['pack_cost' => round((float) $row['pack_cost'], 2)]
                     : []);
         }

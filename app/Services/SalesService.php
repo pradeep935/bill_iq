@@ -131,6 +131,7 @@ class SalesService
     public function update(SalesVoucher $voucher, array $data): SalesVoucher
     {
         return DB::transaction(function () use ($voucher, $data) {
+            $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
             $this->assertBusiness($voucher);
 
             // A cancelled invoice was never posted; the controller lets only an admin reopen it.
@@ -854,6 +855,12 @@ class SalesService
                     'sku_snapshot' => $item->sku_snapshot,
                     'hsn_code_snapshot' => $item->hsn_code_snapshot,
                     'pack_snapshot' => $item->pack_snapshot,
+                    'sale_packs' => array_map(
+                        fn (array $pack) => array_diff_key($pack, ['pack_cost' => true]),
+                        \App\Support\SalePacks::clean($item->product?->sale_packs)
+                    ),
+                    'usual_rate' => (float) ($item->product?->selling_price ?: $item->product?->sale_price ?: $item->product?->default_selling_price),
+                    'usual_mrp' => $item->product?->mrp,
                     'quantity' => (float) $item->quantity,
                     'free_quantity' => (float) $item->free_quantity,
                     'selling_rate' => (float) $item->selling_rate,

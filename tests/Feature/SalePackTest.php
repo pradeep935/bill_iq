@@ -46,7 +46,11 @@ class SalePackTest extends TestCase
         Auth::login($user);
         session(['business_id' => $businessId]);
         Product::query()->create(['business_id' => $businessId, 'company_id' => $businessId, 'name' => 'Sugar Loose', 'sku' => 'SUG-1', 'product_type' => 'goods', 'item_type' => 'stock', 'status' => 'active', 'unit' => 'KG', 'selling_price' => 50,
-            'sale_packs' => json_encode([['quantity' => 0.5, 'label' => '500 g', 'rate' => 55]])]);
+            'sale_packs' => json_encode([['quantity' => 0.5, 'label' => '500 g', 'rate' => 55, 'pack_cost' => 20]])]);
+        Product::query()->create(['business_id' => $businessId, 'company_id' => $businessId, 'name' => 'Sugar Pouch', 'sku' => 'POUCH-1', 'product_type' => 'goods', 'item_type' => 'stock', 'status' => 'active', 'unit' => 'PCS', 'selling_price' => 0, 'is_packing_material' => true]);
+
+        // A packing material is not sold, so it is not a product waiting for its price.
+        $this->assertSame(0, app(\App\Services\ProductMasterService::class)->list(['price_missing' => 1])->total());
 
         $found = app(SalesService::class)->searchProducts('Sugar')->first();
 

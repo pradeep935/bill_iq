@@ -905,10 +905,7 @@ class SalesService
                     'pack_snapshot' => $item->pack_snapshot,
                     'packing_selection' => $item->packing_selection ?? [],
                     'packing_options' => $item->product ? app(PackingService::class)->options($item->product) : [],
-                    'sale_packs' => array_map(
-                        fn (array $pack) => array_diff_key($pack, ['pack_cost' => true]),
-                        \App\Support\SalePacks::clean($item->product?->sale_packs)
-                    ),
+                    'sale_packs' => \App\Support\SalePacks::forBilling($item->product?->sale_packs),
                     'usual_rate' => (float) ($item->product?->selling_price ?: $item->product?->sale_price ?: $item->product?->default_selling_price),
                     'usual_mrp' => $item->product?->mrp,
                     'quantity' => (float) $item->quantity,
@@ -1344,7 +1341,7 @@ class SalesService
             'hsn_code' => $product->hsn_code ?: $product->hsn,
             'selling_rate' => (float) ($product->{$priceField} ?: $product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
             'mrp' => $product->mrp !== null ? (float) $product->mrp : null,
-            'sale_packs' => \App\Support\SalePacks::clean($product->sale_packs),
+            'sale_packs' => \App\Support\SalePacks::forBilling($product->sale_packs),
             'packing_options' => app(PackingService::class)->options($product),
             'gst_rate' => (float) $product->gst_rate,
             'cess_rate' => (float) $product->cess_rate,

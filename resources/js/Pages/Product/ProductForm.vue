@@ -371,7 +371,7 @@ const packProfitSummary = (sellingPrice, cost) => {
     const netPrice = form.tax_inclusive ? sellingPrice / (1 + taxRate.value / 100) : sellingPrice;
     const { profit, margin } = packProfit(netPrice, cost);
     const profitPercent = Number(cost) > 0 ? `, profit ${formatMoney(profit / Number(cost) * 100)}%` : '';
-    return ` ? Estimated profit ?${formatMoney(profit)}${profitPercent}${margin === null ? '' : `, margin ${formatMoney(margin)}%`}`;
+    return ` · Estimated profit ₹${formatMoney(profit)}${profitPercent}${margin === null ? '' : `, margin ${formatMoney(margin)}%`}`;
 };
 
 // MRP includes GST and is compared with what the customer pays.
@@ -381,7 +381,7 @@ const packSummary = (pack) => {
     if (pack.fixed) {
         if (!isFixedPack(pack)) return { text: '', bad: false };
         const estimate = packProfitSummary(Number(pack.pack_price), pack.pack_cost);
-        return { text: `1 pack = ${quantity} ${form.unit || 'unit'} ? ?${formatMoney(pack.pack_price)} per pack${estimate}`, bad: false };
+        return { text: `1 pack = ${quantity} ${form.unit || 'unit'} · ₹${formatMoney(pack.pack_price)} per pack${estimate}`, bad: false };
     }
 
     const rate = Number(pack.rate) > 0 ? Number(pack.rate) : Number(form.selling_price || 0);
@@ -390,10 +390,10 @@ const packSummary = (pack) => {
     const mrp = quantity * Number(pack.mrp || form.mrp || 0);
     const name = packName(pack, form.unit);
     const estimate = packProfitSummary(sellingPrice, pack.pack_cost);
-    if (!mrp) return { text: `${name}: customer pays ?${formatMoney(paid)}${estimate}`, bad: false };
-    if (paid > mrp + 0.005) return { text: `${name}: customer pays ?${formatMoney(paid)}, which is above the MRP ?${formatMoney(mrp)}${estimate}`, bad: true };
+    if (!mrp) return { text: `${name}: customer pays ₹${formatMoney(paid)}${estimate}`, bad: false };
+    if (paid > mrp + 0.005) return { text: `${name}: customer pays ₹${formatMoney(paid)}, which is above the MRP ₹${formatMoney(mrp)}${estimate}`, bad: true };
     const saving = mrp - paid;
-    return { text: `${name}: MRP ?${formatMoney(mrp)}, customer pays ?${formatMoney(paid)}${saving >= 0.005 ? `, saves ?${formatMoney(saving)}` : ''}${estimate}`, bad: false };
+    return { text: `${name}: MRP ₹${formatMoney(mrp)}, customer pays ₹${formatMoney(paid)}${saving >= 0.005 ? `, saves ₹${formatMoney(saving)}` : ''}${estimate}`, bad: false };
 };
 
 const fieldError = (field) => {

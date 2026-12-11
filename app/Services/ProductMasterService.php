@@ -396,7 +396,9 @@ class ProductMasterService
 
     private function withoutSellingPrice(Builder $query): void
     {
-        $query->where(fn (Builder $a) => $a->whereNull('selling_price')->orWhere('selling_price', '<=', 0))
+        // Packing materials are not sold, so their price of zero is not missing.
+        $query->where('is_packing_material', false)
+            ->where(fn (Builder $a) => $a->whereNull('selling_price')->orWhere('selling_price', '<=', 0))
             ->where(fn (Builder $b) => $b->whereNull('sale_price')->orWhere('sale_price', '<=', 0));
     }
 

@@ -991,7 +991,8 @@ onMounted(() => {
                     </template>
 
                     <template #cell-selling_price="{ row: product }">
-                        <button v-if="!Number(product.selling_price)" type="button" class="price-missing" title="No selling price yet. Click to set it." @click="editProduct(product)">Set price</button>
+                        <span v-if="product.is_packing_material" title="Used for packing, not sold">Packing</span>
+                        <button v-else-if="!Number(product.selling_price)" type="button" class="price-missing" title="No selling price yet. Click to set it." @click="editProduct(product)">Set price</button>
                         <span v-else>₹{{ formatPrice(product.selling_price) }}</span>
                     </template>
 

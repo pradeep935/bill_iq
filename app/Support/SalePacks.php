@@ -11,6 +11,12 @@ namespace App\Support;
  */
 class SalePacks
 {
+    /** Packs as sent to a billing screen: what a pack costs the business stays on the server. */
+    public static function forBilling(mixed $rows): array
+    {
+        return array_map(fn (array $pack) => array_diff_key($pack, ['pack_cost' => true]), self::clean($rows));
+    }
+
     public static function clean(mixed $rows): array
     {
         if (is_string($rows)) {

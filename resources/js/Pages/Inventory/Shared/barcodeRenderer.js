@@ -12,6 +12,11 @@ const CODE128_PATTERNS = [
     '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
 ];
 
+// EAN-13 bar widths of each digit; the first digit is not drawn, it picks which left digits are mirrored.
+const EAN_WIDTHS = ['3211', '2221', '2122', '1411', '1132', '1231', '1114', '1312', '1213', '3112'];
+const EAN_PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+
+const SWITCH_TO_B = 100;
 const START_CODE_B = 104;
 const START_CODE_C = 105;
 const STOP_CODE = 106;
@@ -25,9 +30,11 @@ const code128Values = (value) => {
 
     // All digits (like 890064031102): Code C packs two digits per symbol. The bars come out about a third
     // shorter, so they can be wider on a small label and a phone camera reads them easily.
-    if (/^\d{4,}$/.test(text) && text.length % 2 === 0) {
+    // With an odd count, the last digit alone is sent in Code B.
+    if (/^\d{4,}$/.test(text)) {
         const pairs = [START_CODE_C];
-        for (let i = 0; i < text.length; i += 2) pairs.push(Number(text.slice(i, i + 2)));
+        for (let i = 0; i + 1 < text.length; i += 2) pairs.push(Number(text.slice(i, i + 2)));
+        if (text.length % 2) pairs.push(SWITCH_TO_B, text.charCodeAt(text.length - 1) - 32);
         pairs.push(pairs.reduce((sum, code, index) => sum + (index === 0 ? code : code * index), 0) % 103, STOP_CODE);
 
         return pairs;
@@ -48,28 +55,48 @@ const code128Values = (value) => {
     return values;
 };
 
+// A company packet barcode: 13 digits with a correct check digit. A leading 0 is left to Code 128,
+// because many scanners report such an EAN-13 as 12 digits and the product would not be found.
+const isEan13 = (text) => /^[1-9]\d{12}$/.test(text)
+    && [...text].reduce((sum, digit, index) => sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10 === 0;
+
+const ean13Widths = (text) => {
+    const digits = [...text].map(Number);
+    const left = digits.slice(1, 7).map((digit, index) => (EAN_PARITY[digits[0]][index] === 'G'
+        ? [...EAN_WIDTHS[digit]].reverse().join('')
+        : EAN_WIDTHS[digit]));
+
+    return ['111', ...left, '11111', ...digits.slice(7).map((digit) => EAN_WIDTHS[digit]), '111'].join('');
+};
+
+// Widths of bar, space, bar, space... EAN-13 where the code is one (the widest bars), else Code 128.
+const barWidths = (value) => {
+    const text = String(value || '');
+
+    return isEan13(text) ? ean13Widths(text) : code128Values(text).map((code) => CODE128_PATTERNS[code]).join('');
+};
+
 export const code128SvgMarkup = (value, options = {}) => {
     const moduleWidth = Number(options.moduleWidth || 2);
     const height = Number(options.height || 58);
-    const quietZone = Number(options.quietZone || 24);
-    const values = code128Values(value);
+    const requestedQuietZone = Number(options.quietZone || 24);
+    // EAN-13 needs at least 11 blank bar widths beside it.
+    const quietZone = isEan13(String(value || '')) ? Math.max(requestedQuietZone, 11 * moduleWidth) : requestedQuietZone;
+    const widths = barWidths(value);
 
-    if (!values.length) {
+    if (!widths) {
         return '';
     }
 
     let x = quietZone;
     const bars = [];
 
-    values.forEach((code) => {
-        const pattern = CODE128_PATTERNS[code];
-        for (let index = 0; index < pattern.length; index += 1) {
-            const width = Number(pattern[index]) * moduleWidth;
-            if (index % 2 === 0) {
-                bars.push(`<rect x="${x}" y="0" width="${width}" height="${height}" />`);
-            }
-            x += width;
+    [...widths].forEach((units, index) => {
+        const width = Number(units) * moduleWidth;
+        if (index % 2 === 0) {
+            bars.push(`<rect x="${x}" y="0" width="${width}" height="${height}" />`);
         }
+        x += width;
     });
 
     const width = x + quietZone;
@@ -82,21 +109,6 @@ export const code128DataUri = (value, options = {}) => {
     return markup ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}` : '';
 };
 
-export const code128BarsHtml = (value) => {
-    const values = code128Values(value);
-
-    if (!values.length) {
-        return '';
-    }
-
-    return values.map((code) => {
-        const pattern = CODE128_PATTERNS[code];
-
-        return [...pattern].map((width, index) => {
-            const moduleWidth = Number(width);
-            return index % 2 === 0
-                ? `<i style="flex:${moduleWidth} 0 0;background:#000;height:100%;display:block"></i>`
-                : `<i style="flex:${moduleWidth} 0 0;background:#fff;height:100%;display:block"></i>`;
-        }).join('');
-    }).join('');
-};
+export const code128BarsHtml = (value) => [...barWidths(value)]
+    .map((units, index) => `<i style="flex:${units} 0 0;background:${index % 2 === 0 ? '#000' : '#fff'};height:100%;display:block"></i>`)
+    .join('');

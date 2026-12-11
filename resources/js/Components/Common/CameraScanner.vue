@@ -12,6 +12,15 @@ const result = ref(null);
 const starting = ref(true);
 const cameras = ref([]);
 const cameraId = ref('');
+// Torch and zoom, shown only where the phone's camera offers them.
+const torchAvailable = ref(false);
+const torchOn = ref(false);
+const zoomLevels = ref([]);
+const zoom = ref(1);
+// Shown under the picture, so a screenshot from a phone that cannot scan tells why.
+const device = ref('');
+const picture = ref('');
+const engine = ref('');
 
 let stream = null;
 let reader = null;
@@ -23,6 +32,10 @@ let lastSeen = 0;
 let audio = null;
 let candidate = '';
 let candidateAt = 0;
+let backup = null;
+
+// Some phones have a built-in reader that finds nothing and reports no error. After this long, a second reader joins.
+const BACKUP_AFTER_MS = 4000;
 
 // A blurred or half-seen barcode can be read as a wrong number, so one reading is not trusted:
 // the same number must be read twice in a row.
@@ -74,6 +87,12 @@ const stop = () => {
     reader = null;
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
+    backup = null;
+};
+
+const startBackup = (activeStream) => {
+    backup = backup || readWithZxing(activeStream);
+    return backup;
 };
 
 const readWithZxing = async (activeStream) => {
@@ -105,9 +124,15 @@ const read = async (activeStream) => {
         // A browser can expose BarcodeDetector without a working implementation.
     }
     if (closed || stream !== activeStream) return;
-    if (!detector) return readWithZxing(activeStream);
+    if (!detector) {
+        engine.value = 'backup';
+        return startBackup(activeStream);
+    }
+    engine.value = 'phone';
 
     let failures = 0;
+    let readSomething = false;
+    const startedAt = Date.now();
     const look = async () => {
         if (closed || stream !== activeStream) return;
         let matches;
@@ -119,8 +144,9 @@ const read = async (activeStream) => {
         }
         if (closed || stream !== activeStream) return;
         if (failures >= 3) {
+            engine.value = 'backup';
             try {
-                await readWithZxing(activeStream);
+                await startBackup(activeStream);
             } catch {
                 if (closed || stream !== activeStream) return;
                 stop();
@@ -128,16 +154,79 @@ const read = async (activeStream) => {
             }
             return;
         }
-        if (matches?.[0]?.rawValue) await found(matches[0].rawValue);
+        if (matches?.[0]?.rawValue) {
+            readSomething = true;
+            await found(matches[0].rawValue);
+        } else if (!readSomething && !backup && Date.now() - startedAt >= BACKUP_AFTER_MS) {
+            engine.value = 'phone + backup';
+            // The phone's own reader keeps running if the second one cannot start.
+            startBackup(activeStream).catch(() => { engine.value = 'phone'; });
+        }
         if (!closed && stream === activeStream) timer = setTimeout(look, 150);
     };
     look();
+};
+
+const describeDevice = async () => {
+    const agent = navigator.userAgent || '';
+    const ios = agent.match(/(iPhone|iPad).*?OS (\d+)[_.](\d+)/);
+    const android = agent.match(/Android (\d+)/);
+    let system = ios ? `${ios[1]} iOS ${ios[2]}.${ios[3]}` : android ? `Android ${android[1]}` : /Windows/.test(agent) ? 'Windows' : /Mac OS/.test(agent) ? 'Mac' : 'Other device';
+    const browser = /FBAN|FBAV|Instagram|; wv\)/.test(agent) ? 'inside another app'
+        : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /EdgA?\//.test(agent) ? 'Edge'
+        : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome' : /Safari/.test(agent) ? 'Safari' : 'other browser';
+    // Chrome on Android hides the model and version in the user agent and gives them only on request.
+    const hints = await navigator.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']).catch(() => null);
+    if (android && hints?.model) system = `${hints.model}, Android ${parseInt(hints.platformVersion, 10) || android[1]}`;
+    device.value = `${system} · ${browser}`;
+};
+
+const videoTrack = () => stream?.getVideoTracks()[0];
+
+const readControls = () => {
+    const track = videoTrack();
+    if (!track) return;
+    const able = track.getCapabilities?.() || {};
+    const settings = track.getSettings?.() || {};
+    torchAvailable.value = Boolean(able.torch);
+    zoomLevels.value = able.zoom ? [1, 2, 3].filter((level) => level >= able.zoom.min && level <= able.zoom.max) : [];
+    picture.value = [track.label, settings.width && `${settings.width}×${settings.height}`].filter(Boolean).join(' ');
+};
+
+// Each setting is its own set: one the camera does not know must not cancel the others.
+const adjust = (setting) => videoTrack()?.applyConstraints?.({ advanced: [{ focusMode: 'continuous' }, setting] });
+
+const toggleTorch = async () => {
+    const wanted = !torchOn.value;
+    try {
+        await adjust({ torch: wanted });
+        torchOn.value = wanted;
+    } catch {
+        torchAvailable.value = false;
+    }
+};
+
+const nextZoom = async () => {
+    const level = zoomLevels.value[(zoomLevels.value.indexOf(zoom.value) + 1) % zoomLevels.value.length];
+    try {
+        await adjust({ zoom: level });
+        zoom.value = level;
+    } catch {
+        zoomLevels.value = [];
+    }
 };
 
 const start = async () => {
     stop();
     error.value = '';
     starting.value = true;
+    torchAvailable.value = false;
+    torchOn.value = false;
+    zoomLevels.value = [];
+    zoom.value = 1;
+    picture.value = '';
+    engine.value = '';
+    describeDevice();
     if (!navigator.mediaDevices?.getUserMedia) {
         error.value = 'This browser cannot open the camera. Open BillIQ with https in Chrome or Safari.';
         starting.value = false;
@@ -158,10 +247,14 @@ const start = async () => {
         if (closed || stream !== opened) return;
         cameras.value = (devices || []).filter((device) => device.kind === 'videoinput');
         cameraId.value = opened.getVideoTracks()[0]?.getSettings().deviceId || cameraId.value;
+        readControls();
+        // Some phones report torch and zoom only a moment after the picture starts.
+        setTimeout(() => { if (!closed && stream === opened) readControls(); }, 1000);
         await read(opened);
     } catch (e) {
         if (closed) return;
         stop();
+        picture.value = e?.name || '';
         error.value = {
             NotAllowedError: 'Camera permission is blocked. Allow the camera for this site (lock icon in the address bar), then press Try again.',
             NotFoundError: 'No camera was found on this device.',
@@ -194,10 +287,13 @@ onUnmounted(() => { closed = true; window.removeEventListener('keydown', onKey);
                 <p v-else class="cs-help">Bring the barcode close, so that it fills most of the width, along the red line. Each item is added by itself.</p>
                 <div class="cs-foot">
                     <button v-if="error" type="button" @click="start">Try again</button>
+                    <button v-if="torchAvailable" type="button" :aria-pressed="torchOn" :class="{ on: torchOn }" @click="toggleTorch">{{ torchOn ? 'Torch off' : 'Torch on' }}</button>
+                    <button v-if="zoomLevels.length > 1" type="button" aria-label="Change zoom" @click="nextZoom">Zoom {{ zoom }}×</button>
                     <select v-if="cameras.length > 1" v-model="cameraId" aria-label="Camera" @change="start">
                         <option v-for="(camera, index) in cameras" :key="camera.deviceId" :value="camera.deviceId">{{ camera.label || `Camera ${index + 1}` }}</option>
                     </select>
                 </div>
+                <p class="cs-info">{{ [device, picture, engine && `reader: ${engine}`].filter(Boolean).join(' · ') }}</p>
             </div>
         </div>
     </teleport>
@@ -215,4 +311,6 @@ button,select{min-height:42px;min-width:0;padding:8px 16px;color:#142139;backgro
 .cs-help,.cs-result{margin:0;padding:10px 12px;border-radius:8px;font-size:13px}.cs-help{color:#5f6d82;background:#f8fafc}
 .cs-result{display:grid;gap:2px}.cs-result.good{color:#116645;background:#eaf8f1}.cs-result.bad{color:#96333a;background:#fff3f4}.cs-result small{opacity:.7}
 .cs-foot{display:flex;gap:8px;flex-wrap:wrap}.cs-foot select{flex:1}
+.cs-foot button.on{color:#fff;background:#142139;border-color:#142139}
+.cs-info{margin:0;color:#8a95a8;font-size:11px;overflow-wrap:anywhere}
 </style>

@@ -128,7 +128,7 @@ const printLabels = () => {
     const barcode = String(label.value.barcode || product.primary_barcode || '');
     const barcodeBars = code128BarsHtml(barcode);
     const mrpText = label.value.show_mrp && Number(product.mrp) > 0 ? `MRP ${rupees(product.mrp)}` : '';
-    const priceText = label.value.show_price ? `${mrpText ? 'Our Price ' : 'Price '}${rupees(priceWithTax(product))}` : '';
+    const priceText = label.value.show_price && Number(product.selling_price) > 0 ? `${mrpText ? 'Our Price ' : 'Price '}${rupees(priceWithTax(product))}` : '';
     const size = label.value.show_name ? packSize(product.name) : '';
     const cards = Array.from({ length: count }).map(() => `<article><strong>${label.value.show_name ? escapeHtml(product.name || '') : ''}</strong>${size ? `<em>Net Qty: ${escapeHtml(size)}</em>` : ''}<small>${label.value.show_sku ? escapeHtml(product.sku || '') : ''}</small><div class="barcode" aria-label="Barcode ${escapeHtml(barcode)}">${barcodeBars}</div><span>${escapeHtml(barcode)}</span><div class="prices">${mrpText ? `<u>${mrpText}</u>` : ''}<b>${priceText}</b></div></article>`).join('');
     const win = window.open('', '_blank');

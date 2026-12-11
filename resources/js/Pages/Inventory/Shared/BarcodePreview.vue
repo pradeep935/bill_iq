@@ -21,7 +21,7 @@ const barcodeSvg = computed(() => {
         <div v-else class="barcode-empty">{{ value ? 'Unsupported barcode text' : 'No Barcode' }}</div>
         <span>{{ value || '-' }}</span>
         <b v-if="Number(mrp) > 0">MRP: ₹{{ mrp }}</b>
-        <b v-if="price !== ''">{{ Number(mrp) > 0 ? 'Our Price: ' : '' }}₹{{ price }}</b>
+        <b v-if="Number(price) > 0">{{ Number(mrp) > 0 ? 'Our Price: ' : '' }}₹{{ price }}</b>
     </article>
 </template>
 

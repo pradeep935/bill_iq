@@ -95,7 +95,8 @@ test('mixed products keep a printable page and use an available scannable code',
         await page.setContent(render('label', 'custom', products));
         assert.deepEqual(await page.locator('.barcode b').allTextContents(), ['12345678', 'ITEM-002', 'No scannable code']);
         assert.equal(await page.locator('.barcode img').count(), 2);
-        assert.equal(await page.getByText('Price: Rs. 0', { exact: true }).count(), 1);
+        // A zero or missing price is left off the label.
+        assert.equal(await page.getByText('Price', { exact: false }).count(), 0);
         const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1');
         assert.equal([...pdf.matchAll(/\/MediaBox\s*\[/g)].length, 3);
     } finally {

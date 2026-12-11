@@ -108,7 +108,7 @@ const mm = computed(() => {
     return { w: Math.min(Math.max(Number(w) || 50, 20), 150), h: Math.min(Math.max(Number(h) || 30, 15), 150) };
 });
 
-// Not printed: tells the shop which labels will come without an MRP or with no real price.
+// Not printed: tells the shop which labels will come without an MRP or a price.
 const withoutMrp = computed(() => chosen.value.filter((p) => !(Number(p.mrp) > 0)).length);
 const zeroPrice = computed(() => chosen.value.filter((p) => !(Number(p.selling_price) > 0)).length);
 const withoutCode = computed(() => chosen.value.filter((product) => !codeFor(product)));
@@ -130,7 +130,8 @@ const labelHtml = (product, wide) => {
     const expires = expiryDate.value ? `<span>EXP: ${escape(day(expiryDate.value))}</span>` : '';
     const code = codeFor(product);
     const barcode = barUri(code);
-    const hasPrice = product.selling_price !== undefined && product.selling_price !== null && product.selling_price !== '';
+    // A product with no price yet must not be labelled "Rs. 0".
+    const hasPrice = Number(product.selling_price) > 0;
 
     return `<article class="${wide ? 'wide' : 'stacked'}">
         <div class="details">
@@ -243,7 +244,7 @@ defineExpose({ printHtml });
                     <h3>Print Barcode Labels</h3>
                     <p>{{ labels.length }} label{{ labels.length === 1 ? '' : 's' }} ready for printing.</p>
                     <p v-if="withoutMrp" class="mrp-missing">{{ withoutMrp === 1 && chosen.length === 1 ? 'This product has no MRP' : `${withoutMrp} product(s) have no MRP` }}: fill “MRP” in Product Master to print it.</p>
-                    <p v-if="zeroPrice" class="mrp-missing">{{ zeroPrice === 1 && chosen.length === 1 ? 'This product has no selling price' : `${zeroPrice} product(s) have no selling price` }}: the label will not show a correct price.</p>
+                    <p v-if="zeroPrice" class="mrp-missing">{{ zeroPrice === 1 && chosen.length === 1 ? 'This product has no selling price' : `${zeroPrice} product(s) have no selling price` }}: the label will print without a price.</p>
                 </div>
 
                 <button

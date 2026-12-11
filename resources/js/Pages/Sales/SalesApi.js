@@ -120,10 +120,10 @@ const SalesApi = {
         return response.data;
     },
 
-    async saveSale(payload, id = null) {
+    async saveSale(payload, id = null, config = {}) {
         const response = id
-            ? await axios.put(withId('update', '/invoices/__ID__', id), payload)
-            : await axios.post(url('store', '/invoices'), payload);
+            ? await axios.put(withId('update', '/invoices/__ID__', id), payload, config)
+            : await axios.post(url('store', '/invoices'), payload, config);
         return response.data;
     },
 

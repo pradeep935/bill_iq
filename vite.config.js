@@ -3,22 +3,10 @@ import laravel from 'laravel-vite-plugin';
 import vue from '@vitejs/plugin-vue';
 
 function resolveViteBase(env) {
-    if (env.VITE_ASSET_BASE) {
-        return env.VITE_ASSET_BASE.endsWith('/') ? env.VITE_ASSET_BASE : `${env.VITE_ASSET_BASE}/`;
-    }
-
-    const sourceUrl = env.ASSET_URL || env.APP_URL || '';
-    if (!sourceUrl) {
-        return '/build/';
-    }
-
-    try {
-        const parsed = new URL(sourceUrl);
-        const pathname = parsed.pathname.replace(/\/$/, '');
-        return `${pathname}/build/`;
-    } catch {
-        return sourceUrl.endsWith('/') ? `${sourceUrl}build/` : `${sourceUrl}/build/`;
-    }
+    // Laravel supplies entry URLs. Resolve lazy chunks relative to those files
+    // so the same build can run at the web root or below a directory.
+    const base = env.VITE_ASSET_BASE || './';
+    return base.endsWith('/') ? base : `${base}/`;
 }
 
 export default defineConfig(({ mode }) => {
@@ -28,10 +16,11 @@ export default defineConfig(({ mode }) => {
         base: resolveViteBase(env),
         build: {
             emptyOutDir: true,
+            manifest: 'manifest.json',
         },
         plugins: [
             laravel({
-                input: ['resources/css/app.css', 'resources/js/app.js'],
+                input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/offlinePos.js'],
                 refresh: true,
             }),
             vue({

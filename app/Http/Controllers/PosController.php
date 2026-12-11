@@ -6,6 +6,7 @@ use App\Models\ProductCategory;
 use App\Models\Product;
 use App\Models\SalesVoucher;
 use App\Services\StockService;
+use App\Services\PosOfflinePilot;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -18,11 +19,16 @@ class PosController extends Controller
             return $redirect;
         }
 
+        $pilotCounters = config('pos.offline_enabled')
+            ? PosOfflinePilot::counters(AppController::businessId(), auth()->id()) : [];
+
         return Inertia::render('Pos', [
             'page' => 'pos',
             'title' => 'POS Billing',
             'role_id' => AppController::roleId(),
             'context' => AppController::context(),
+            'offlineCatalogUrl' => $pilotCounters ? route('app.sales.pos.offline-catalog', [], false) : null,
+            'offlinePilotCounters' => $pilotCounters,
             'endpoints' => $this->endpoints(),
             'pos' => $this->payload(),
         ]);

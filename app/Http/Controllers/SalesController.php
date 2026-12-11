@@ -293,26 +293,30 @@ class SalesController extends Controller
         return response()->json(['message' => 'Draft invoice made. Check the rates, then post it.', 'sale' => $this->sales->present($voucher)], 201);
     }
 
-    public function store(SalesVoucherRequest $request)
+    public function store(SalesVoucherRequest $request, \App\Services\PosOnlineAttempt $attempt)
     {
-        $voucher = $this->sales->create($request->validated());
+        $voucher = $attempt->save($request, null, fn () => $this->sales->create($request->validated()));
 
         return response()->json(['message' => 'Sales invoice saved successfully.', 'sale' => $this->sales->present($voucher)], 201);
     }
 
-    public function update(SalesVoucherRequest $request, int $sale)
+    public function update(SalesVoucherRequest $request, int $sale, \App\Services\PosOnlineAttempt $attempt)
     {
-        $voucher = $this->voucher($sale);
-        $isAdmin = $request->user()->isAdmin() || $request->user()->isSuperAdmin();
-        if ($voucher->completion_key && $voucher->completion_key === $request->validated('submission_key')) {
-            return response()->json(['message' => 'Sales invoice already saved.', 'sale' => $this->sales->present($voucher)]);
+        // A repeated "Complete Sale" for a bill this request already finished.
+        $existing = $this->voucher($sale);
+        if ($existing->completion_key && $existing->completion_key === $request->validated('submission_key')) {
+            return response()->json(['message' => 'Sales invoice already saved.', 'sale' => $this->sales->present($existing)]);
         }
-        if (in_array($voucher->status, ['confirmed', 'approved', 'reversed'], true)) {
-            $voucher = $this->sales->updatePosted($voucher, $request->validated(), $isAdmin);
-        } else {
+        $voucher = $attempt->save($request, $sale, function () use ($request, $sale) {
+            $voucher = $this->voucher($sale);
+            $isAdmin = $request->user()->isAdmin() || $request->user()->isSuperAdmin();
+            if (in_array($voucher->status, ['confirmed', 'approved', 'reversed'], true)) {
+                return $this->sales->updatePosted($voucher, $request->validated(), $isAdmin);
+            }
             app(\App\Services\VoucherEditService::class)->assertCancelledEditable($voucher->status, $isAdmin);
-            $voucher = $this->sales->update($voucher, $request->validated());
-        }
+
+            return $this->sales->update($voucher, $request->validated());
+        });
 
         return response()->json(['message' => 'Sales invoice updated successfully.', 'sale' => $this->sales->present($voucher)]);
     }

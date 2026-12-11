@@ -391,10 +391,27 @@ class InvoiceDocumentRenderer
         }
     }
 
-    private function business(int $businessId): array
+    public function offlinePrintProfile(int $businessId, array $branch): array
+    {
+        $business = $this->business($businessId, (object) $branch);
+        $profile = array_intersect_key($business, array_flip([
+            'name', 'gstin', 'state', 'address', 'phone', 'email',
+            'show_logo_on_invoice', 'show_logo_on_thermal_receipt', 'thermal_paper_width', 'thermal_footer_text',
+            'a4_print_options', 'thermal_print_options',
+        ]));
+        $profile['thermal_print_options'] = array_map(fn ($value) => (bool) $value, $profile['thermal_print_options']);
+        $profile['a4_print_options'] = array_map(fn ($value) => (bool) $value, $profile['a4_print_options']);
+        $profile['terms'] = $business['configured_terms'];
+        $profile['logo_data'] = $business['show_logo_on_invoice'] || $business['show_logo_on_thermal_receipt']
+            ? $this->embeddedImage($business['logo_path']) : '';
+
+        return $profile;
+    }
+
+    private function business(int $businessId, ?object $selectedBranch = null): array
     {
         $company = $businessId && Schema::hasTable('companies') ? DB::table('companies')->where('id', $businessId)->first() : null;
-        $branch = $businessId && Schema::hasTable('branches') ? DB::table('branches')->where('business_id', $businessId)->where('status', 'active')->orderBy('id')->first() : null;
+        $branch = $selectedBranch ?? ($businessId && Schema::hasTable('branches') ? DB::table('branches')->where('business_id', $businessId)->where('status', 'active')->orderBy('id')->first() : null);
 
         $value = fn ($source, string $key, $fallback = '') => $source && property_exists($source, $key) && $source->{$key} !== null ? $source->{$key} : $fallback;
 
@@ -411,6 +428,7 @@ class InvoiceDocumentRenderer
             'ifsc' => $value($company, 'bank_ifsc', ''),
             'account_holder' => $value($company, 'bank_account_holder', $value($company, 'name', '')),
             'terms' => $value($company, 'invoice_terms', "We declare that this invoice shows actual price of the goods described and that particulars are true & correct.\nAll disputes subject to local jurisdiction only."),
+            'configured_terms' => $value($company, 'invoice_terms'),
             'logo_path' => $value($company, 'logo_path', ''),
             'logo_url' => $this->publicFileUrl($value($company, 'logo_path', '')),
             'show_logo_on_invoice' => (bool) $value($company, 'show_logo_on_invoice', true),

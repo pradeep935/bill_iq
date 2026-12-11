@@ -7,6 +7,7 @@ import { installAlertToast } from './Support/toast';
 import { installGoodsConfirm } from './Support/confirmGoods';
 import { installStockHelp } from './Support/stockHelp';
 import watchTables from './Support/mobileTables';
+import { revokeOfflineAccess } from './Support/offlineAccess';
 
 import Header from '@/Components/Common/Header.vue';
 import Portlet from '@/Components/Common/Portlet.vue';
@@ -44,6 +45,22 @@ import MediaDisplay from '@/Components/Common/MediaDisplay.vue';
 installAlertToast();
 watchTables();
 
+const posWorker = document.querySelector('meta[name="pos-service-worker"]')?.content;
+const disabledPosWorker = document.querySelector('meta[name="pos-service-worker-disabled"]')?.content;
+if (window.isSecureContext && 'serviceWorker' in navigator) {
+  if (posWorker) {
+    navigator.serviceWorker.register(posWorker).catch((error) => {
+      console.warn('Bill IQ offline shell could not be installed.', error);
+    });
+  } else if (disabledPosWorker) {
+    revokeOfflineAccess(new URL(disabledPosWorker).pathname.replace(/\/pos-service-worker\.js$/, '') || '/', null, false);
+    navigator.serviceWorker.getRegistration(disabledPosWorker).then((registration) => {
+      const script = (registration?.active || registration?.waiting || registration?.installing)?.scriptURL;
+      if (script && new URL(script).pathname === new URL(disabledPosWorker).pathname) return registration.unregister();
+    }).catch(() => {});
+  }
+}
+
 const appBasePath = window.location.pathname.split('/app')[0] || '';
 axios.defaults.baseURL = `${window.location.origin}${appBasePath}`;
 
@@ -53,6 +70,7 @@ axios.defaults.baseURL = `${window.location.origin}${appBasePath}`;
 let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 router.on('navigate', (event) => {
   csrfToken = event.detail.page.props?.csrf_token || csrfToken;
+  revokeOfflineAccess(event.detail.page.props?.app?.base_url || '/', event.detail.page.props?.auth?.user?.id, false);
 });
 axios.interceptors.request.use((config) => {
   // Addresses made by the server already contain the app's folder, which baseURL adds again.
@@ -96,6 +114,7 @@ createInertiaApp({
   },
 resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`,import.meta.glob('./Pages/**/*.vue')),
   setup({ el, App, props, plugin }) {
+    revokeOfflineAccess(props.initialPage.props?.app?.base_url || '/', props.initialPage.props?.auth?.user?.id, false);
     const app = createApp({ render: () => h(App, props) });
 
     app

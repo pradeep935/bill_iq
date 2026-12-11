@@ -13,6 +13,7 @@ import ActionFooter from '@/Components/Billing/ActionFooter.vue';
 import FilterCard from '@/Components/Billing/FilterCard.vue';
 import PaymentPanel from '@/Components/Billing/PaymentPanel.vue';
 import SerialAssignment from '../Components/Common/SerialAssignment.vue';
+import PackingSelection from '@/Components/Billing/PackingSelection.vue';
 import ProductTable from '@/Components/Billing/ProductTable.vue';
 import SummaryCard from '@/Components/Billing/SummaryCard.vue';
 import AppToast from '@/Components/Common/AppToast.vue';
@@ -46,6 +47,18 @@ const heldBills = ref([...(props.pos.held_bills || [])]);
 const recentProducts = ref([...(props.pos.recent_products || [])]);
 const paymentMode = ref('cash');
 const saving = ref(false);
+const packingShortage = ref(false);
+const submissionKey = ref(null);
+const packingOverride = ref('');
+const canOverridePacking = computed(() => [1, 2].includes(Number(props.role_id)));
+
+function newSubmissionKey() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 const savingAction = ref('');
 const scanning = ref(false);
 const message = ref('');
@@ -507,6 +520,8 @@ const addProduct = async (product, fromScan = false) => {
     } else {
         touched = {
             product_id: product.id,
+            packing_options: product.packing_options || [],
+            packing_selection: [],
             product: product.name,
             sku: product.sku,
             barcode: product.barcode,
@@ -709,6 +724,9 @@ const syncPaymentAmount = () => {
 
 const newBill = (options = {}) => {
     const previousSale = lastSale.value;
+    packingShortage.value = false;
+    packingOverride.value = '';
+    submissionKey.value = null;
     Object.assign(form, {
         id: null,
         customer_id: customers.value.find((customer) => customer.customer_type === 'walk_in')?.id || customers.value[0]?.id || '',
@@ -746,6 +764,9 @@ const recallBill = async (bill) => {
             showToast('This invoice is no longer a draft or on hold.', 'error');
             return;
         }
+        submissionKey.value = null;
+        packingShortage.value = false;
+        packingOverride.value = '';
         form.id = sale.id;
         form.branch_id = sale.branch_id || form.branch_id;
         form.warehouse_id = sale.warehouse_id || form.warehouse_id;
@@ -777,6 +798,8 @@ const recallBill = async (bill) => {
             hsn_code: item.hsn_code_snapshot || item.hsn_code || '',
             quantity: item.quantity,
             pack_snapshot: item.pack_snapshot || null,
+            packing_options: item.packing_options || [],
+            packing_selection: item.packing_selection || [],
             free_quantity: item.free_quantity || 0,
             selling_rate: item.selling_rate,
             mrp: item.mrp || '',
@@ -803,6 +826,8 @@ const recallBill = async (bill) => {
 
 const payload = (status) => ({
     ...form,
+    submission_key: submissionKey.value ||= newSubmissionKey(),
+    packing_override_reason: canOverridePacking.value && packingShortage.value ? packingOverride.value.trim() || null : null,
     due_date: '',
     place_of_supply_state_id: null,
     status,
@@ -843,7 +868,9 @@ const save = async (status, options = {}) => {
         if (options.reset) newBill({ keepLastSale: options.keepLastSale });
         return response.sale;
     } catch (error) {
-        showToast(error.response?.data?.message || Object.values(error.response?.data?.errors || {})?.[0]?.[0] || 'POS sale could not be saved.', 'error');
+        const errors = error.response?.data?.errors || {};
+        packingShortage.value = Boolean(errors.packing_stock);
+        showToast(Object.values(errors)[0]?.[0] || error.response?.data?.message || 'POS sale could not be saved.', 'error');
         return null;
     } finally {
         saving.value = false;
@@ -1149,7 +1176,8 @@ onUnmounted(() => {
 	                        @pack="setPackQty"
 	                        @batch-change="updateBatchStock"
 	                    >
-	                        <template #serials="{ item }">
+	                        <template #packing="{ item }"><PackingSelection :item="item" /></template>
+                            <template #serials="{ item }">
                             <SerialAssignment v-if="item.serial_required" v-model="item.serials" :quantity="Number(item.quantity) + Number(item.free_quantity || 0)" :scope="{ product_id: item.product_id, branch_id: form.branch_id, warehouse_id: form.warehouse_id, product_variant_id: item.product_variant_id || null, batch_id: item.batch_id || null }" purpose="sale" @error="showToast($event, 'error')" />
                         </template>
                         <template #footer>
@@ -1159,6 +1187,10 @@ onUnmounted(() => {
 	                        </template>
 	                    </ProductTable>
 
+                    <label v-if="packingShortage && canOverridePacking" class="pos-remarks">
+                        <span>Packing stock override reason</span>
+                        <textarea v-model="packingOverride" maxlength="255" rows="2" placeholder="Record why this sale can proceed with the available packing." />
+                    </label>
                     <label class="pos-remarks">
                         <span>Remarks (saved with the bill, not printed)</span>
                         <textarea v-model="form.remarks" rows="2" maxlength="2000" placeholder="e.g. delivery on Friday, paid by son"></textarea>

@@ -220,6 +220,8 @@
           </div>
         </div>
 
+        <slot name="packing" :item="item" />
+
         <div v-if="allowsFraction(item) || item.sale_packs?.length" class="pack-bar">
           <button
             v-for="pack in (item.sale_packs || []).filter((option) => !item.pack_snapshot || isFixedPack(option))"

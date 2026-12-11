@@ -309,12 +309,12 @@ class AccountingService
     public function customerOutstanding(?int $customerId = null, ?int $branchId = null)
     {
         $businessId = AppController::businessId();
-        return SalesVoucher::query()->where('business_id', $businessId)->whereIn('status', ['approved', 'confirmed'])->when($customerId, fn ($q) => $q->where('customer_id', $customerId))->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get()->map(function ($invoice) {
+        return SalesVoucher::query()->with(['customer' => fn ($query) => $query->withTrashed()->where('business_id', $businessId)->select('id', 'customer_name')])->where('business_id', $businessId)->whereIn('status', ['approved', 'confirmed'])->when($customerId, fn ($q) => $q->where('customer_id', $customerId))->when($branchId, fn ($q) => $q->where('branch_id', $branchId))->get()->map(function ($invoice) {
             $allocated = DB::table('ledger_allocations')->where('business_id', $invoice->business_id)->where('reference_type', SalesVoucher::class)->where('reference_id', $invoice->id)->sum('allocated_amount');
             $allocated = max((float) $allocated, (float) $invoice->paid_amount);
             // Credit notes adjusted against this invoice close it; any excess stays as customer credit in the ledger.
             $creditNote = SalesReturnVoucher::invoiceAdjustmentTotal($invoice->business_id, $invoice->id);
-            return ['invoice_id' => $invoice->id, 'branch_id' => $invoice->branch_id, 'customer_id' => $invoice->customer_id, 'invoice_number' => $invoice->invoice_number, 'invoice_date' => optional($invoice->invoice_date)->format('Y-m-d'), 'due_date' => optional($invoice->due_date)->format('Y-m-d'), 'invoice_amount' => (float) $invoice->grand_total, 'received_amount' => (float) $allocated, 'credit_note_amount' => $creditNote, 'outstanding_amount' => max(0, round((float) $invoice->grand_total - (float) $allocated - $creditNote, 2)), 'ageing_days' => $this->ageingDays($invoice->due_date ?: $invoice->invoice_date)];
+            return ['invoice_id' => $invoice->id, 'branch_id' => $invoice->branch_id, 'customer_id' => $invoice->customer_id, 'customer_name' => $invoice->customer_name_snapshot ?: $invoice->customer?->customer_name, 'invoice_number' => $invoice->invoice_number, 'invoice_date' => optional($invoice->invoice_date)->format('Y-m-d'), 'due_date' => optional($invoice->due_date)->format('Y-m-d'), 'invoice_amount' => (float) $invoice->grand_total, 'received_amount' => (float) $allocated, 'credit_note_amount' => $creditNote, 'outstanding_amount' => max(0, round((float) $invoice->grand_total - (float) $allocated - $creditNote, 2)), 'ageing_days' => $this->ageingDays($invoice->due_date ?: $invoice->invoice_date)];
         });
     }
 

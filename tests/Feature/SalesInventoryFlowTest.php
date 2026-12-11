@@ -265,10 +265,11 @@ class SalesInventoryFlowTest extends TestCase
         $this->addPackSnapshotToSqliteFixture();
         [$businessId, $user, $product, $branch, $warehouse, $customer] = $this->fixture();
         $this->loginBusiness($user, $businessId);
-        $product->update(['unit' => 'LTR', 'tax_inclusive' => true, 'sale_packs' => json_encode([
+        $packs = [
             ['quantity' => 0.5, 'pack_price' => 215, 'pack_cost' => 199],
             ['quantity' => 1, 'pack_price' => 400, 'pack_cost' => 300],
-        ])]);
+        ];
+        $product->update(['unit' => 'LTR', 'tax_inclusive' => true, 'sale_packs' => $packs]);
         $stock = app(StockService::class);
         $sales = app(SalesService::class);
         $scope = ['business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $product->id];
@@ -322,6 +323,7 @@ class SalesInventoryFlowTest extends TestCase
             $this->assertSame($expectedStock, $stock->getCurrentStock($scope));
         }
 
+        $product->update(['sale_packs' => $packs]);
         $draft = $sales->create(array_replace($payload, ['status' => 'hold']));
         $this->assertSame('cancelled', $sales->cancel($draft)->status);
         $this->assertSame(10.0, $stock->getCurrentStock($scope));
@@ -343,7 +345,10 @@ class SalesInventoryFlowTest extends TestCase
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-09-07'));
         [$businessId, $user, $product, $branch, $warehouse, $customer] = $this->fixture();
         $this->loginBusiness($user, $businessId);
-        $product->update(['unit' => 'LTR', 'tax_inclusive' => true, 'tracking_type' => 'batch_expiry', 'batch_required' => true]);
+        $product->update([
+            'unit' => 'LTR', 'tax_inclusive' => true, 'tracking_type' => 'batch_expiry', 'batch_required' => true,
+            'sale_packs' => [['quantity' => 0.5, 'pack_price' => 215], ['quantity' => 1, 'pack_price' => 400]],
+        ]);
         $scope = ['business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $product->id];
         $stock = app(StockService::class);
         $batches = [];

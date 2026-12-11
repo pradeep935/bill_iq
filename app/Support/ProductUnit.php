@@ -36,6 +36,8 @@ class ProductUnit
 
     private static function unit(Product $product): ?Unit
     {
-        return $product->unit_id ? $product->unit()->first() : null;
+        return $product->relationLoaded('unit')
+            ? $product->getRelation('unit')
+            : ($product->unit_id ? $product->unit()->first() : null);
     }
 }

@@ -79,12 +79,13 @@ class SalesReturnService
         return DB::transaction(function () use ($voucher, $data) {
             $this->assertBusiness($voucher);
 
+            $businessId = AppController::businessId();
+            $this->validateOwnership($businessId, $data, $voucher->id);
+            $voucher = SalesReturnVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
             if ($voucher->status !== 'draft') {
                 throw ValidationException::withMessages(['status' => 'Only draft sales returns can be edited.']);
             }
 
-            $businessId = AppController::businessId();
-            $this->validateOwnership($businessId, $data, $voucher->id);
             $totals = $this->calculateTotals($data, $voucher->id);
             $status = $data['status'];
 
@@ -110,6 +111,10 @@ class SalesReturnService
 
             $this->assertBusiness($voucher);
 
+            // Invoice reversal takes this lock before inspecting returns.
+            $sale = SalesVoucher::query()->where('business_id', $voucher->business_id)
+                ->whereKey($voucher->sales_voucher_id)->lockForUpdate()->first();
+
             $voucher = SalesReturnVoucher::query()
             ->whereKey($voucher->id)
             ->lockForUpdate()
@@ -119,15 +124,20 @@ class SalesReturnService
                 return $this->fresh($voucher);
             }
 
+            if (!$sale || (int) $sale->id !== (int) $voucher->sales_voucher_id
+                || !in_array($sale->status, ['approved', 'confirmed'], true)) {
+                throw ValidationException::withMessages(['sales_voucher_id' => 'The original invoice must be posted before this return can be approved.']);
+            }
+
         /*
          * Load original sale too, because return stock cost
          * should come from the original sale ledger.
          */
         $voucher->load([
-            'sale',
             'items.product',
             'items.salesItem',
         ]);
+        $voucher->setRelation('sale', $sale);
 
         foreach ($voucher->items as $item) {
             if (VoucherSerialService::tracked($item->product)) {
@@ -1067,6 +1077,7 @@ private function validateOwnership(int $businessId, array $data, ?int $currentRe
     ->where('business_id', $businessId)
     ->whereIn('status', ['confirmed', 'approved'])
     ->where('id', $data['sales_voucher_id'])
+    ->lockForUpdate()
     ->firstOrFail();
 
     // Branch + warehouse must match original invoice

@@ -24,6 +24,7 @@ use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PaymentReminderController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProformaController;
+use App\Http\Controllers\PackingController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PublicInvoiceController;
 use App\Http\Controllers\NetworkController;
@@ -402,6 +403,11 @@ Route::middleware('auth')->group(function () {
             '/',
             [InventoryController::class, 'dashboard']
         )->name('dashboard');
+
+        Route::get('/packing', [PackingController::class, 'index'])->name('packing');
+        Route::get('/packing/lookup', [PackingController::class, 'lookup'])->name('packing.lookup');
+        Route::get('/packing/rules/{product}', [PackingController::class, 'rules'])->whereNumber('product')->name('packing.rules');
+        Route::put('/packing/rules/{product}', [PackingController::class, 'saveRules'])->whereNumber('product')->name('packing.rules.save');
 
         Route::get(
             '/products',

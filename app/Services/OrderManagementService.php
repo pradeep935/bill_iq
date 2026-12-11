@@ -35,7 +35,7 @@ class OrderManagementService
         $this->stock = $stock;
     }
 
-    public function references(): array
+    public function references(bool $sales = false): array
     {
         $businessId = AppController::businessId();
         return [
@@ -43,13 +43,13 @@ class OrderManagementService
             'suppliers' => Supplier::query()->where('business_id', $businessId)->where('status', 'active')->orderByRaw('COALESCE(supplier_name, name)')->limit(300)->get(['id', 'supplier_code', 'supplier_name', 'name', 'phone', 'mobile', 'gstin', 'credit_days']),
             'branches' => Branch::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
             'warehouses' => Warehouse::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'branch_id', 'name', 'code']),
-            'products' => $this->productQuery()->orderBy('name')->limit(5000)->get(['id', 'name', 'sku', 'primary_barcode', 'barcode', 'unit_id', 'unit', 'current_stock', 'selling_price', 'purchase_price', 'cost_price', 'gst_rate', 'cess_rate', 'minimum_stock', 'reorder_stock', 'reorder_level', 'maximum_stock']),
+            'products' => $this->productQuery()->when($sales, fn ($query) => $query->where('is_packing_material', false))->orderBy('name')->limit(5000)->get(['id', 'name', 'sku', 'primary_barcode', 'barcode', 'unit_id', 'unit', 'current_stock', 'selling_price', 'purchase_price', 'cost_price', 'gst_rate', 'cess_rate', 'minimum_stock', 'reorder_stock', 'reorder_level', 'maximum_stock']),
         ];
     }
 
-    public function searchProducts(string $q)
+    public function searchProducts(string $q, bool $sales = false)
     {
-        return $this->productQuery()->where(function (Builder $query) use ($q) {
+        return $this->productQuery()->when($sales, fn ($query) => $query->where('is_packing_material', false))->where(function (Builder $query) use ($q) {
             $query->where('name', 'like', '%' . $q . '%')->orWhere('sku', 'like', '%' . $q . '%')->orWhere('primary_barcode', $q)->orWhere('barcode', $q)->orWhereHas('barcodes', fn (Builder $b) => $b->where('barcode', $q));
             \App\Support\ProductSearch::orWords($query, $q);
         })->tap(fn ($query) => \App\Support\ProductSearch::order($query, $q))->limit(\App\Support\ProductSearch::LIMIT)->get();
@@ -545,6 +545,9 @@ class OrderManagementService
     {
         return collect($rows)->map(function ($row) use ($type) {
             $product = $this->product($row['product_id']);
+            if ($type !== 'purchase' && $product->is_packing_material) {
+                throw ValidationException::withMessages(['items' => 'Packing materials are for internal use.']);
+            }
             $qty = (float) ($row['quantity'] ?? $row['ordered_quantity'] ?? 0);
             $rate = (float) ($row['unit_price'] ?? $row['purchase_rate'] ?? 0);
             $discount = (float) ($row['discount'] ?? $row['discount_amount'] ?? 0);

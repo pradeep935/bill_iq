@@ -26,7 +26,13 @@ Homestead.json
 debug.log
 test-results/
 
-/public/build
+# Track the Vite production manifest and bundles used by the PHP host.
+/public/build/*
+!/public/build/manifest.json
+!/public/build/assets/
+/public/build/assets/*
+!/public/build/assets/*.css
+!/public/build/assets/*.js
 /\.tools/
 /storage/pail
 .env.backup

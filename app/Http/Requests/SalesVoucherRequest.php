@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\PackingService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -44,11 +45,13 @@ class SalesVoucherRequest extends FormRequest
             'items.*.hsn_code' => ['nullable', 'string', 'max:20'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0'],
             'items.*.free_quantity' => ['nullable', 'numeric', 'min:0'],
-            'items.*.pack_snapshot' => ['nullable', 'array:factor,count,price,label', 'required_array_keys:factor,count,price,label'],
-            'items.*.pack_snapshot.factor' => ['required_with:items.*.pack_snapshot', 'numeric', 'min:0.001', 'max:1000000', 'decimal:0,3'],
-            'items.*.pack_snapshot.count' => ['required_with:items.*.pack_snapshot', 'integer', 'min:1', 'max:1000000'],
-            'items.*.pack_snapshot.price' => ['required_with:items.*.pack_snapshot', 'numeric', 'min:0', 'max:100000000', 'decimal:0,2'],
-            'items.*.pack_snapshot.label' => ['required_with:items.*.pack_snapshot', 'string', 'max:40'],
+            'submission_key' => ['nullable', 'uuid'],
+            'packing_override_reason' => ['nullable', 'string', 'max:255'],
+            'items.*.packing_selection' => ['nullable', 'array', 'max:30'],
+            'items.*.packing_selection.*' => ['required', 'array:material_id,count'],
+            'items.*.packing_selection.*.material_id' => ['required', 'integer', 'min:1'],
+            'items.*.packing_selection.*.count' => ['required', 'integer', 'min:1', 'max:1000000'],
+            ...PackingService::snapshotRules('items.*.pack_snapshot'),
             'items.*.selling_rate' => ['required', 'numeric', 'min:0'],
             'items.*.mrp' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount_type' => ['nullable', Rule::in(['percentage', 'amount'])],

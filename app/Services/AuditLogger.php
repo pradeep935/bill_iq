@@ -28,7 +28,7 @@ class AuditLogger
         ]);
     }
 
-    public static function record(array $payload): void
+    public static function record(array $payload, bool $required = false): void
     {
         try {
             $changes = self::normaliseChanges($payload['changes'] ?? []);
@@ -48,7 +48,9 @@ class AuditLogger
                 AuditLog::create(self::payloadForCurrentSchema($payload, $changes, $firstChange, $user));
             });
         } catch (Throwable $exception) {
-            return;
+            if ($required) {
+                throw $exception;
+            }
         }
     }
 

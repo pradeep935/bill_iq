@@ -38,6 +38,11 @@ class Product extends Model
         'tax_confirmed_at' => 'datetime',
     ];
 
+    public function packingRules()
+    {
+        return $this->hasMany(ProductPackingRule::class);
+    }
+
     public function category()
     {
         return $this->belongsTo(ProductCategory::class, 'category_id');

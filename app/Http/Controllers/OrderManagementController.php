@@ -51,18 +51,18 @@ class OrderManagementController extends Controller
         ]);
     }
 
-    public function references()
+    public function references(Request $request)
     {
         abort_unless(AppController::canOpen('sales') || AppController::canOpen('inventory-orders'), 403);
 
-        return response()->json($this->orders->references());
+        return response()->json($this->orders->references($request->is('app/sales/*')));
     }
 
     public function searchProducts(Request $request)
     {
         abort_unless(AppController::canOpen('sales') || AppController::canOpen('inventory-orders'), 403);
 
-        return response()->json($this->orders->searchProducts(trim((string) $request->query('q'))));
+        return response()->json($this->orders->searchProducts(trim((string) $request->query('q')), $request->is('app/sales/*')));
     }
 
     public function dashboard(Request $request)

@@ -1,6 +1,7 @@
 <script setup>
 import { isFixedPack, packName, packProfit } from '../../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import { Form } from 'vee-validate';
 import ProductApi from './ProductApi';
 
@@ -44,7 +45,11 @@ const emit = defineEmits([
     'save',
 ]);
 
+const page = usePage();
+const canManagePacking = computed(() => [1, 2].includes(Number(page.props.auth?.user?.role_id || page.props.role_id)));
 const initialForm = () => ({
+    is_packing_material: false,
+    packing_size: '',
     id: '',
 
     name: '',
@@ -765,6 +770,8 @@ const fillForm = (product = {}) => {
         name: product?.name || '',
         product_type: product?.product_type || 'goods',
         item_type: product?.item_type || 'stock',
+        is_packing_material: Boolean(product?.is_packing_material),
+        packing_size: product?.packing_size || '',
         short_name: product?.short_name || '',
         category_id: product?.category_id || '',
         sub_category_id: product?.sub_category_id || '',
@@ -1319,6 +1326,12 @@ const selectHsn = (hsn) => {
 const validateBeforeSave = () => {
     const errors = {};
     let firstErrorTab = '';
+    if (form.is_packing_material) {
+        form.selling_price = 0;
+        form.wholesale_price = 0;
+        form.dealer_price = 0;
+        form.online_price = 0;
+    }
     const requiredChecks = [
         ['name', 'Product name is required.', 'basic'],
         ['product_type', 'Product type is required.', 'basic'],
@@ -1462,7 +1475,8 @@ const saveProduct = () => {
         subcategory: form.subcategory || selectedOption(subCategoryOptions.value, form.sub_category_id)?.label || null,
         brand: form.brand || selectedOption(brandOptions.value, form.brand_id)?.label || null,
         cost_price: form.cost_price || 0,
-        selling_price: form.selling_price || 0,
+        selling_price: form.is_packing_material ? 0 : form.selling_price || 0,
+        ...(canManagePacking.value ? {} : { is_packing_material: undefined, packing_size: undefined }),
         mrp: form.mrp || null,
         wholesale_price: form.wholesale_price || 0,
         dealer_price: form.dealer_price || 0,
@@ -1785,6 +1799,17 @@ const saveProduct = () => {
                                         placeholder="Example: 256GB / Black"
                                         hint="Use this for size, color, storage or pack details."
                                         cls="product-field field-span-2"
+                                    />
+
+                                    <label v-if="canManagePacking" class="toggle-field field-span-2">
+                                        <input v-model="form.is_packing_material" type="checkbox" :disabled="Boolean(product?.is_packing_material && product?.id)" />
+                                        <span>Internal packing material</span>
+                                        <small class="toggle-hint">Use for pouches, labels, boxes and other materials bought for packing. The selling price is set to zero.</small>
+                                    </label>
+                                    <div v-if="fieldError('is_packing_material')" class="field-error field-span-2">{{ fieldError('is_packing_material') }}</div>
+                                    <FormInput v-if="form.is_packing_material && canManagePacking"
+                                        v-model="form.packing_size" name="packing_size" label="Packing size"
+                                        placeholder="Example: 500 g or 25 × 30 cm" cls="product-field field-span-2"
                                     />
 
                                     <label class="toggle-field field-span-2">
@@ -2199,6 +2224,7 @@ const saveProduct = () => {
                                     />
 
                                     <FormInput
+                                        v-if="!form.is_packing_material"
                                         v-model="form.selling_price"
                                         name="selling_price"
                                         type="number"

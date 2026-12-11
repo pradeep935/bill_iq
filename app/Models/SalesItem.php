@@ -10,7 +10,8 @@ class SalesItem extends Model
     protected $guarded = [];
 
     protected $casts = [
-        'pack_snapshot' => 'array',
+        'packing_selection' => 'array',
+        'sale_pack_snapshot' => 'array',
         'serials' => 'array',
         'batch_allocations' => 'array',
         'quantity' => 'decimal:3',
@@ -32,6 +33,12 @@ class SalesItem extends Model
         'line_total' => 'decimal:2',
         'cost_rate' => 'decimal:2',
     ];
+
+    public function getPackSnapshotAttribute(?string $legacy): ?array
+    {
+        // Existing installations may have snapshots written by the earlier fixed-pack rollout.
+        return $this->sale_pack_snapshot ?? ($legacy === null ? null : json_decode($legacy, true));
+    }
 
     public function hsnTaxRate()
     {

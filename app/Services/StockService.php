@@ -36,6 +36,7 @@ class StockService
         'opening_stock_reversal',
         'purchase',
         'sale',
+        'packing_consumption',
         'purchase_return',
         'sales_return',
         'stock_adjustment_in',
@@ -189,7 +190,7 @@ class StockService
     {
         $product = $this->productForScope($scope);
 
-        if (empty($scope['batch_id']) && (bool) ($product->allow_negative_stock ?? false)) {
+        if (empty($scope['batch_id']) && !$product->is_packing_material && (bool) ($product->allow_negative_stock ?? false)) {
             return;
         }
 
@@ -206,7 +207,7 @@ class StockService
     {
         $product = $this->productForScope($scope);
 
-        if (empty($scope['batch_id']) && (bool) ($product->allow_negative_stock ?? false)) {
+        if (empty($scope['batch_id']) && !$product->is_packing_material && (bool) ($product->allow_negative_stock ?? false)) {
             return;
         }
 
@@ -991,6 +992,8 @@ class StockService
         return [
             'opening_stock' => 'Opening Stock',
             'opening_stock_reversal' => 'Opening Stock Reversal',
+            'packing_consumption' => 'Packing Consumption',
+            'packing_consumption_reversal' => 'Packing Consumption Reversal',
             'purchase' => 'Purchase',
             'sale' => 'Sale',
             'purchase_return' => 'Purchase Return',

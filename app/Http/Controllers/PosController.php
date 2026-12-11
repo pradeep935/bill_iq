@@ -74,7 +74,8 @@ class PosController extends Controller
             ->pluck('sales_items.product_id');
 
         $products = Product::query()
-            ->with('images')
+            ->with(['images', 'packingRules.material.unit'])
+            ->where('is_packing_material', false)
             ->where(function ($query) use ($businessId) {
                 $query->where('business_id', $businessId)->orWhere('company_id', $businessId);
             })
@@ -109,6 +110,7 @@ class PosController extends Controller
                         'branch_id' => $branchId,
                         'product_id' => $product->id,
                     ]),
+                    'packing_options' => app(\App\Services\PackingService::class)->options($product),
                     'batches' => [],
                 ];
             })

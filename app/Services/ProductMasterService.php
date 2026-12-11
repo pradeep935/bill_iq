@@ -179,6 +179,7 @@ class ProductMasterService
     public function update(Product $product, array $data): Product
     {
         return DB::transaction(function () use ($product, $data) {
+            $product = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $oldTax = $product->only(['hsn_master_id', 'hsn_id', 'hsn_tax_rate_id', 'gst_rate', 'cess_rate', 'taxability', 'tax_source']);
             $this->fillProduct($product, $data);
             $product->save();
@@ -228,6 +229,10 @@ class ProductMasterService
     public function softDelete(Product $product): void
     {
         DB::transaction(function () use ($product) {
+            $product = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            if ($product->is_packing_material) {
+                throw ValidationException::withMessages(['product' => 'Set the packing material to Inactive to preserve its stock and movement history.']);
+            }
             $this->deleteProductChildren($product);
             $product->delete();
         });
@@ -243,6 +248,9 @@ class ProductMasterService
     public function forceDelete(Product $product): void
     {
         DB::transaction(function () use ($product) {
+            if ($product->is_packing_material || $product->packingRules()->exists()) {
+                throw ValidationException::withMessages(['product' => 'Packing materials and products with packing rules cannot be permanently deleted.']);
+            }
             $this->deleteProductChildren($product);
             $product->forceDelete();
         });
@@ -297,6 +305,8 @@ class ProductMasterService
             'reverse_charge' => $product->reverse_charge ?: 'no',
             'tax_inclusive' => (bool) $product->tax_inclusive,
             'invoice_description' => $product->invoice_description,
+            'is_packing_material' => (bool) $product->is_packing_material,
+            'packing_size' => $product->packing_size,
             'cost_price' => (float) ($product->cost_price ?: $product->purchase_price ?: $product->default_purchase_price),
             'selling_price' => (float) ($product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
             'mrp' => $product->mrp !== null ? (float) $product->mrp : null,
@@ -421,6 +431,30 @@ class ProductMasterService
 
     private function fillProduct(Product $product, array $data): void
     {
+        $user = auth()->user();
+        $canManagePacking = $user && ($user->isAdmin() || $user->isSuperAdmin());
+        if (!empty($data['is_packing_material']) && !$product->is_packing_material) {
+            abort_unless($canManagePacking, 403);
+            if ($product->exists && $product->packingRules()->exists()) {
+                throw ValidationException::withMessages(['is_packing_material' => 'Remove the product packing rules before making it a packing material.']);
+            }
+            $product->is_packing_material = true;
+        }
+
+        if ($product->is_packing_material) {
+            abort_unless($canManagePacking, 403);
+            if ($data['product_type'] !== 'goods' || $data['item_type'] !== 'stock'
+                || $data['tracking_type'] !== 'none' || !empty($data['variant_items'])
+                || (array_key_exists('track_inventory', $data) && !$data['track_inventory'])
+                || (float) $data['selling_price'] !== 0.0) {
+                throw ValidationException::withMessages(['is_packing_material' => 'Packing materials require untracked stock goods with a selling price of zero.']);
+            }
+            if ($canManagePacking && array_key_exists('packing_size', $data)) {
+                $product->packing_size = $data['packing_size'];
+            }
+            $product->allow_negative_stock = false;
+        }
+
         $businessId = $this->businessId();
         $name = $data['name'];
         $hsnId = $data['hsn_master_id'] ?? $data['hsn_id'] ?? null;
@@ -473,12 +507,12 @@ class ProductMasterService
         $this->setProductColumn($product, 'barcode', $data['primary_barcode'] ?? null);
         $this->setProductColumn($product, 'primary_barcode', $data['primary_barcode'] ?? null);
         $this->setProductColumn($product, 'extra_barcodes', $data['extra_barcodes'] ?? null);
-        $hsnCode = $hsn ? $hsn->hsn_code : $data['hsn_code'];
+        $hsnCode = $hsn ? $hsn->hsn_code : ($data['hsn_code'] ?? null);
         $this->setProductColumn($product, 'hsn', $hsnCode);
         $this->setProductColumn($product, 'hsn_code', $hsnCode);
         [$taxRule, $taxSource] = $this->resolveProductTaxRule($hsn, $data);
         $taxability = $taxRule ? $taxRule->taxability : $data['taxability'];
-        $gstRate = $taxRule ? $taxRule->gst_rate : $data['gst_rate'];
+        $gstRate = $taxRule ? $taxRule->gst_rate : ($data['gst_rate'] ?? 0);
         $cessRate = $taxRule ? $taxRule->cess_rate : ($data['cess_rate'] ?? 0);
         $this->setProductColumn($product, 'hsn_tax_rate_id', $taxRule?->id);
         $this->setProductColumn($product, 'taxability', $taxability);
@@ -836,8 +870,14 @@ class ProductMasterService
 
     private function syncVariantItems(Product $product, array $items): void
     {
+        $rules = $product->packingRules()->whereNotNull('product_variant_id')->pluck('product_variant_id');
+        $retained = $product->variantItems()->whereIn('id', $rules)->get()->keyBy('sku');
+        if ($retained->keys()->diff(array_column($items, 'sku'))->isNotEmpty()) {
+            throw ValidationException::withMessages(['variant_items' => 'Remove the packing rules for a variant before changing its SKU or removing it.']);
+        }
+
         $this->childBusinessQuery(ProductVariantItem::withTrashed(), $product, 'product_variant_items')
-            ->where('product_id', $product->id)
+            ->where('product_id', $product->id)->whereNotIn('id', $rules)
             ->forceDelete();
 
         foreach ($items as $item) {
@@ -845,7 +885,7 @@ class ProductMasterService
                 continue;
             }
 
-            ProductVariantItem::create($this->childPayload('product_variant_items', $product, [
+            $payload = $this->childPayload('product_variant_items', $product, [
                 'product_id' => $product->id,
                 'sku' => $item['sku'],
                 'barcode' => $item['barcode'] ?? null,
@@ -853,7 +893,13 @@ class ProductMasterService
                 'selling_price' => $item['selling_price'] ?? 0,
                 'mrp' => $item['mrp'] ?? null,
                 'current_stock' => $this->shouldStoreOpeningStockOnProduct() ? ($item['current_stock'] ?? 0) : 0,
-            ]));
+            ]);
+            if ($existing = $retained->get($item['sku'])) {
+                unset($payload['current_stock']);
+                $existing->update($payload);
+            } else {
+                ProductVariantItem::create($payload);
+            }
         }
     }
 

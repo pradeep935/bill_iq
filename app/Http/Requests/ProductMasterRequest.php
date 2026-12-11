@@ -135,6 +135,8 @@ class ProductMasterRequest extends FormRequest
             'tax_inclusive' => ['nullable', 'boolean'],
             'invoice_description' => ['nullable', 'string', 'max:500'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
+            'is_packing_material' => ['sometimes', 'boolean'],
+            'packing_size' => ['nullable', 'string', 'max:80'],
             'selling_price' => ['required', 'numeric', 'min:0'],
             'mrp' => ['nullable', 'numeric', 'min:0'],
             'wholesale_price' => ['nullable', 'numeric', 'min:0'],

@@ -90,8 +90,17 @@ class SalesService
      */
     public function create(array $data, ?array $numbers = null, ?float $creditAllowance = null, float $settled = 0): SalesVoucher
     {
-        return DB::transaction(function () use ($data, $numbers, $creditAllowance, $settled) {
+        $voucher = DB::transaction(function () use ($data, $numbers, $creditAllowance, $settled) {
             $businessId = AppController::businessId();
+            $submission = $numbers === null ? ($data['submission_key'] ?? null) : null;
+            if ($submission && Auth::id()) {
+                Auth::user()->newQuery()->whereKey(Auth::id())->lockForUpdate()->firstOrFail();
+                $existing = SalesVoucher::query()->where('business_id', $businessId)
+                    ->where('created_by', Auth::id())->where('submission_key', $submission)->lockForUpdate()->first();
+                if ($existing) {
+                    return $existing;
+                }
+            }
             $this->prepareCustomer($data);
             $this->prepareItems($businessId, $data);
             $this->validateOwnership($businessId, $data);
@@ -107,13 +116,14 @@ class SalesService
             $voucher = SalesVoucher::query()->create($this->voucherAttributes($businessId, $data, $totals, array_merge($numbers, [
                 'status' => in_array($status, ['draft', 'hold'], true) ? $status : 'draft',
                 'created_by' => Auth::id(),
+                'submission_key' => $submission,
             ])));
 
             $this->syncItems($voucher, $totals['items']);
             $this->syncPayments($voucher, $data['payments'] ?? []);
 
             if (in_array($status, ['confirmed', 'approved'], true)) {
-                $this->post($voucher, $status);
+                $voucher = $this->post($voucher, $status);
             }
 
             AuditLogger::record([
@@ -124,15 +134,21 @@ class SalesService
                 'summary' => 'Sales voucher created',
             ]);
 
-            return $this->fresh($voucher);
+            return $voucher;
         });
+
+        return $this->submissionResult($voucher);
     }
 
     public function update(SalesVoucher $voucher, array $data): SalesVoucher
     {
-        return DB::transaction(function () use ($voucher, $data) {
+        $voucher = DB::transaction(function () use ($voucher, $data) {
             $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
             $this->assertBusiness($voucher);
+
+            if ($voucher->completion_key && $voucher->completion_key === ($data['submission_key'] ?? null)) {
+                return $voucher;
+            }
 
             // A cancelled invoice was never posted; the controller lets only an admin reopen it.
             if (!in_array($voucher->status, ['draft', 'hold', 'cancelled'], true)) {
@@ -150,6 +166,7 @@ class SalesService
 
             $voucher->update($this->voucherAttributes($businessId, $data, $totals, [
                 'status' => in_array($status, ['draft', 'hold'], true) ? $status : 'draft',
+                'completion_key' => in_array($status, ['approved', 'confirmed'], true) ? ($data['submission_key'] ?? null) : null,
             ]));
             $voucher->items()->delete();
             $voucher->payments()->delete();
@@ -157,11 +174,13 @@ class SalesService
             $this->syncPayments($voucher, $data['payments'] ?? []);
 
             if (in_array($status, ['confirmed', 'approved'], true)) {
-                $this->post($voucher, $status);
+                return $this->post($voucher, $status);
             }
 
-            return $this->fresh($voucher);
+            return $voucher;
         });
+
+        return $this->submissionResult($voucher);
     }
 
     /**
@@ -341,6 +360,9 @@ class SalesService
             $copy->voucher_number = $numbers['voucher_number'];
             $copy->invoice_number = $numbers['invoice_number'];
             $copy->status = 'draft';
+            $copy->submission_key = null;
+            $copy->completion_key = null;
+            $copy->packing_override_reason = null;
             $copy->paid_amount = 0;
             $copy->balance_amount = $voucher->grand_total;
             $copy->change_returned = 0;
@@ -362,17 +384,27 @@ class SalesService
 
     public function post(SalesVoucher $voucher, string $status = 'approved'): SalesVoucher
     {
-        return DB::transaction(function () use ($voucher, $status) {
+        $voucher = DB::transaction(function () use ($voucher, $status) {
             $this->assertBusiness($voucher);
             $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
-            // Serialize product stock consumers before taking any quantity snapshots.
-            Product::query()->whereIn('id', $voucher->items()->pluck('product_id'))->orderBy('id')->lockForUpdate()->get();
-
+            if (in_array($voucher->status, ['approved', 'confirmed'], true)) {
+                return $voucher;
+            }
+            if (!in_array($voucher->status, ['draft', 'hold'], true)) {
+                throw ValidationException::withMessages(['status' => 'Only draft or held invoices can be posted.']);
+            }
             if ($this->hasStockPosting($voucher)) {
-                return $this->fresh($voucher);
+                return $voucher;
             }
 
-            $voucher->load(['items.product']);
+            // Serialize stock consumers and take a current read of each product's configuration.
+            $voucher->setRelation('items', $voucher->items()->lockForUpdate()->get());
+            $products = Product::query()->whereIn('id', $voucher->items->pluck('product_id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($voucher->items as $item) {
+                $item->setRelation('product', $products->get($item->product_id));
+            }
+            app(PackingService::class)->consume($voucher);
             // Goods already sent on a challan come back first, then leave again on the bill.
             $documents = app(StockDocumentService::class);
             $documents->beforePosting($voucher);
@@ -462,21 +494,25 @@ class SalesService
                 app(AccountingPostingService::class)->postSalesVoucher($voucher->fresh(['items']));
             }
 
-            return $this->fresh($voucher);
+            return $voucher;
         });
+
+        return $this->submissionResult($voucher);
     }
 
     public function hold(SalesVoucher $voucher): SalesVoucher
     {
-        $this->assertBusiness($voucher);
+        return DB::transaction(function () use ($voucher) {
+            $this->assertBusiness($voucher);
+            $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
+            if (!in_array($voucher->status, ['draft', 'hold'], true)) {
+                throw ValidationException::withMessages(['status' => 'Only draft invoices can be held.']);
+            }
 
-        if (!in_array($voucher->status, ['draft', 'hold'], true)) {
-            throw ValidationException::withMessages(['status' => 'Only draft invoices can be held.']);
-        }
+            $voucher->update(['status' => 'hold']);
 
-        $voucher->update(['status' => 'hold']);
-
-        return $this->fresh($voucher);
+            return $this->fresh($voucher);
+        });
     }
 
     public function addPayment(SalesVoucher $voucher, array $payment): SalesVoucher
@@ -526,27 +562,31 @@ class SalesService
 
     public function cancel(SalesVoucher $voucher, ?string $reason = null): SalesVoucher
     {
-        $this->assertBusiness($voucher);
+        return DB::transaction(function () use ($voucher, $reason) {
+            $this->assertBusiness($voucher);
+            $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
 
-        if (!in_array($voucher->status, ['draft', 'hold'], true)) {
-            throw ValidationException::withMessages(['status' => 'Only draft or held invoices can be cancelled.']);
-        }
+            if (!in_array($voucher->status, ['draft', 'hold'], true)) {
+                throw ValidationException::withMessages(['status' => 'Only draft or held invoices can be cancelled.']);
+            }
 
-        $voucher->update([
-            'status' => 'cancelled',
-            'cancelled_by' => Auth::id(),
-            'cancelled_at' => now(),
-            'cancellation_reason' => $reason,
-        ]);
-        app(StockDocumentService::class)->unlink(\App\Models\DeliveryChallan::class, $voucher->id);
+            $voucher->update([
+                'status' => 'cancelled',
+                'cancelled_by' => Auth::id(),
+                'cancelled_at' => now(),
+                'cancellation_reason' => $reason,
+            ]);
+            app(StockDocumentService::class)->unlink(\App\Models\DeliveryChallan::class, $voucher->id);
 
-        return $this->fresh($voucher);
+            return $this->fresh($voucher);
+        });
     }
 
     public function reverse(SalesVoucher $voucher, ?string $remarks = null): SalesVoucher
     {
         return DB::transaction(function () use ($voucher, $remarks) {
             $this->assertBusiness($voucher);
+            $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
 
             if (!in_array($voucher->status, ['confirmed', 'approved'], true)) {
                 throw ValidationException::withMessages(['status' => 'Only posted invoices can be reversed.']);
@@ -554,6 +594,11 @@ class SalesService
 
             if ($voucher->items()->whereNotNull('serials')->get()->contains(fn ($item) => count($item->serials ?? []) > 0)) {
                 throw ValidationException::withMessages(['serials' => 'Serial-tracked sales require a controlled serial return; invoice reversal is not supported.']);
+            }
+            if (SalesReturnVoucher::query()->where('business_id', $voucher->business_id)
+                ->where('sales_voucher_id', $voucher->id)->whereIn('status', ['confirmed', 'approved'])
+                ->lockForUpdate()->first(['id'])) {
+                throw ValidationException::withMessages(['status' => 'Reverse posted returns before reversing this invoice.']);
             }
             $this->stock->reverseTransaction(SalesVoucher::class, $voucher->id, $remarks ?: 'Sales reversal');
             if (\Illuminate\Support\Facades\Schema::hasTable('journal_vouchers')) {
@@ -605,11 +650,12 @@ class SalesService
         $priceType = $scope['price_type'] ?? 'retail';
 
         return Product::query()
-            ->with(['barcodes', 'variantItems', 'images', 'unit', 'batches' => fn ($q) => $q->where('status', 'active')->where(fn ($query) => $query->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', now()->toDateString()))->orderByRaw('expiry_date IS NULL')->orderBy('expiry_date')->orderBy('id')])
+            ->with(['packingRules.material.unit', 'barcodes', 'variantItems', 'images', 'unit', 'batches' => fn ($q) => $q->where('status', 'active')->where(fn ($query) => $query->whereNull('expiry_date')->orWhereDate('expiry_date', '>=', now()->toDateString()))->orderByRaw('expiry_date IS NULL')->orderBy('expiry_date')->orderBy('id')])
             ->where(function (Builder $q) use ($businessId) {
                 $q->where('business_id', $businessId)->orWhere('company_id', $businessId);
             })
             ->where('status', 'active')
+            ->where('is_packing_material', false)
             ->where(function (Builder $q) use ($search) {
                 $like = '%' . $search . '%';
                 $q->where('name', 'like', $like)
@@ -665,6 +711,7 @@ class SalesService
                 $q->where('business_id', $businessId)->orWhere('company_id', $businessId);
             })
             ->where('status', 'active')
+            ->where('is_packing_material', false)
             ->whereNull('deleted_at')
             ->where(function (Builder $q) use ($barcode, $hasExtraBarcodes) {
                 // A label printed for a product without a barcode carries its SKU.
@@ -783,6 +830,7 @@ class SalesService
 
     public function present(SalesVoucher $voucher, bool $includeCost = false): array
     {
+        $voucher->loadMissing('items.product.packingRules.material.unit');
         return [
             'id' => $voucher->id,
             'business_id' => $voucher->business_id,
@@ -855,6 +903,8 @@ class SalesService
                     'sku_snapshot' => $item->sku_snapshot,
                     'hsn_code_snapshot' => $item->hsn_code_snapshot,
                     'pack_snapshot' => $item->pack_snapshot,
+                    'packing_selection' => $item->packing_selection ?? [],
+                    'packing_options' => $item->product ? app(PackingService::class)->options($item->product) : [],
                     'sale_packs' => array_map(
                         fn (array $pack) => array_diff_key($pack, ['pack_cost' => true]),
                         \App\Support\SalePacks::clean($item->product?->sale_packs)
@@ -944,25 +994,28 @@ class SalesService
             return;
         }
 
-        $taxModes = Product::query()
+        $products = Product::query()
             ->whereIn('id', $productIds)
             ->where(function (Builder $q) use ($businessId) {
                 $q->where('business_id', $businessId)->orWhere('company_id', $businessId);
             })
-            ->pluck('tax_inclusive', 'id');
+            ->get(['id', 'sale_packs', 'tax_inclusive'])->keyBy('id');
 
-        foreach ($data['items'] as &$item) {
-            if (!empty($item['pack_snapshot'])) {
-                if (!Schema::hasColumn('sales_items', 'pack_snapshot')) {
-                    throw ValidationException::withMessages(['items' => 'Fixed-pack billing requires the sales pack database update.']);
-                }
-                $pack = $item['pack_snapshot'];
-                $item['quantity'] = round((float) $pack['factor'] * (int) $pack['count'], 3);
-                $item['selling_rate'] = round((float) $pack['price'] / (float) $pack['factor'], 2);
+        foreach ($data['items'] as $index => &$item) {
+            $product = $products->get($item['product_id'] ?? null);
+            if (!$product) {
+                continue;
             }
 
-            if (!array_key_exists('tax_inclusive', $item) && !empty($item['product_id']) && $taxModes->has($item['product_id'])) {
-                $item['tax_inclusive'] = (bool) $taxModes[$item['product_id']];
+            $factor = app(PackingService::class)->configuredPackFactor($product, $item['pack_snapshot'] ?? null, $index);
+            if ($factor !== null) {
+                $item['pack_snapshot']['factor'] = $factor;
+                $item['quantity'] = round($factor * (int) $item['pack_snapshot']['count'], 3);
+                $item['selling_rate'] = round((float) $item['pack_snapshot']['price'] / $factor, 2);
+            }
+
+            if (!array_key_exists('tax_inclusive', $item)) {
+                $item['tax_inclusive'] = (bool) $product->tax_inclusive;
             }
         }
         unset($item);
@@ -980,6 +1033,8 @@ class SalesService
             'invoice_date' => $data['invoice_date'],
             'due_date' => $data['due_date'] ?? $this->dueDate($customer, $data['invoice_date']),
             'sale_type' => $data['sale_type'] ?? 'cash',
+            'packing_override_reason' => (Auth::user()?->isAdmin() || Auth::user()?->isSuperAdmin())
+                ? ($data['packing_override_reason'] ?? null) : null,
             'invoice_type' => $data['invoice_type'],
             'tax_type' => $data['invoice_type'] === 'bill_of_supply' ? 'exempt' : $data['tax_type'],
             'place_of_supply_state_id' => $data['place_of_supply_state_id'] ?? null,
@@ -1030,6 +1085,7 @@ class SalesService
 
             $voucher->items()->create([
                 'serials' => $item['serials'] ?? [],
+                'packing_selection' => $item['packing_selection'] ?? null,
                 'product_id' => $product->id,
                 'product_variant_id' => $item['product_variant_id'] ?? null,
                 'batch_id' => $item['batch_id'] ?? null,
@@ -1067,7 +1123,8 @@ class SalesService
                 'cost_rate' => $this->stock->getAverageCost($scope),
                 'salesperson_id' => $item['salesperson_id'] ?? $voucher->salesperson_id,
                 'remarks' => $item['remarks'] ?? null,
-            ] + (!empty($item['pack_snapshot']) ? ['pack_snapshot' => $item['pack_snapshot']] : []));
+                'sale_pack_snapshot' => $item['pack_snapshot'] ?? null,
+            ]);
 
             $this->recordHsnUsage($voucher->business_id, $product);
         }
@@ -1166,6 +1223,10 @@ class SalesService
                 })
                 ->firstOrFail();
 
+            if ($product->is_packing_material) {
+                throw ValidationException::withMessages(["items.$index.product_id" => 'Packing materials are for internal use.']);
+            }
+
             $pack = $item['pack_snapshot'] ?? null;
             $mrp = (float) ($item['mrp'] ?? ($pack ? 0 : $product->mrp));
             $price = (float) ($pack['price'] ?? $item['selling_rate']);
@@ -1177,8 +1238,11 @@ class SalesService
                 throw ValidationException::withMessages(["items.$index.product_variant_id" => 'Variant is required for this product.']);
             }
 
-            if (!empty($item['product_variant_id'])) {
-                ProductVariantItem::query()->where('business_id', $businessId)->where('product_id', $product->id)->where('id', $item['product_variant_id'])->firstOrFail();
+            if (!empty($item['product_variant_id']) && !$product->variantItems->contains(
+                fn (ProductVariantItem $variant) => (int) $variant->business_id === $businessId
+                    && (int) $variant->id === (int) $item['product_variant_id'],
+            )) {
+                throw ValidationException::withMessages(["items.$index.product_variant_id" => 'Choose a valid variant for this product.']);
             }
 
             $batchRequired = $product->batch_required || in_array($product->tracking_type, ['batch', 'batch_expiry', 'batch_serial'], true);
@@ -1281,6 +1345,7 @@ class SalesService
             'selling_rate' => (float) ($product->{$priceField} ?: $product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
             'mrp' => $product->mrp !== null ? (float) $product->mrp : null,
             'sale_packs' => \App\Support\SalePacks::clean($product->sale_packs),
+            'packing_options' => app(PackingService::class)->options($product),
             'gst_rate' => (float) $product->gst_rate,
             'cess_rate' => (float) $product->cess_rate,
             'tax_inclusive' => (bool) $product->tax_inclusive,
@@ -1437,5 +1502,16 @@ class SalesService
     private function fresh(SalesVoucher $voucher): SalesVoucher
     {
         return $voucher->fresh(['customer', 'branch', 'warehouse', 'salesperson', 'creator', 'items.product', 'items.variant', 'items.batch', 'payments.method']);
+    }
+
+    private function submissionResult(SalesVoucher $voucher): SalesVoucher
+    {
+        // A MySQL consistent read inside the transaction may still see the pre-lock status.
+        if (DB::transactionLevel() === 0) {
+            return $this->fresh($voucher);
+        }
+
+        // A caller still owns the transaction. Preserve the status from the locking read or write.
+        return $voucher->load(['customer', 'branch', 'warehouse', 'salesperson', 'creator', 'items.product', 'items.variant', 'items.batch', 'payments.method']);
     }
 }

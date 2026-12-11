@@ -296,6 +296,7 @@ const sections = [
     label: 'INVENTORY',
     icon: 'boxes',
     items: [
+      ...([1, 2].includes(roleId.value) ? [{ group: 'Items', label: 'Packing Management', page: 'packing-management', href: routeUrl('app.inventory.packing', '/app/inventory/packing'), icon: 'package' }] : []),
       { group: 'Items', label: 'Product Master', page: 'products', href: routeUrl('app.inventory.products', '/app/inventory/products'), icon: 'tag' },
       { group: 'Items', label: 'HSN/SAC Master', page: 'business-hsn-master', href: routeUrl('app.inventory.hsn-master', '/app/inventory/hsn-master'), icon: 'file-text' },
       { group: 'Items', label: 'Barcode Center', page: 'inventory-barcode-center', href: routeUrl('app.inventory.barcode-center', '/app/inventory/barcode-center'), icon: 'barcode' },

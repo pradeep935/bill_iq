@@ -385,7 +385,14 @@ const productPrefillFromQuery = () => {
 
     quickCreateReturnTo.value = params.get('return_to') || '';
 
-    if (!prefillName && !quickCreateReturnTo.value) {
+    const packing = params.get('packing') === '1';
+    const editId = Number(params.get('edit_product'));
+    if (editId > 0 && quickCreateReturnTo.value) {
+        editProduct({ id: editId });
+        return;
+    }
+
+    if (!prefillName && !quickCreateReturnTo.value && !packing) {
         return;
     }
 
@@ -393,6 +400,8 @@ const productPrefillFromQuery = () => {
     serverErrors.value = {};
     selectedProduct.value = {
         name: prefillName,
+        is_packing_material: packing,
+        selling_price: packing ? 0 : '',
         product_type: 'goods',
         item_type: 'stock',
         status: 'active',
@@ -438,8 +447,10 @@ const saveProduct = async (form) => {
 
         if (quickCreateReturnTo.value && response.product?.id) {
             const url = new URL(quickCreateReturnTo.value, window.location.origin);
-            url.searchParams.set('added_product_id', response.product.id);
-            url.searchParams.set('added_product_name', response.product.name || form.name || '');
+            if (url.pathname === '/app/purchase/bills') {
+                url.searchParams.set('added_product_id', response.product.id);
+                url.searchParams.set('added_product_name', response.product.name || form.name || '');
+            }
             window.location.href = `${url.pathname}${url.search}`;
             return;
         }

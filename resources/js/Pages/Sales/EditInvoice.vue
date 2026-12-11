@@ -4,6 +4,8 @@ import PartyPicker from '../../Components/Common/PartyPicker.vue';
 import CameraScanner from '../../Components/Common/CameraScanner.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
+import { usePage } from '@inertiajs/vue3';
+import PackingSelection from '@/Components/Billing/PackingSelection.vue';
 import SalesApi from './SalesApi';
 import { applyPackRate, isFixedPack, packFields, packName, selectFixedPack, syncFixedPack } from '../../Support/packRates.js';
 import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
@@ -31,6 +33,9 @@ const form = reactive({
 });
 const saving = ref('');
 const error = ref('');
+const page = usePage();
+const packingShortage = ref(false);
+const canOverridePacking = computed(() => [1, 2].includes(Number(page.props.auth?.user?.role_id || page.props.role_id)));
 const search = ref('');
 const results = ref([]);
 const cameraOpen = ref(false);
@@ -97,6 +102,9 @@ const addProduct = (product) => {
         quantity: 1, free_quantity: 0, selling_rate: number(product.selling_rate), mrp: product.mrp || null,
         discount_type: '', discount_value: 0, gst_rate: number(product.gst_rate), cess_rate: number(product.cess_rate), tax_inclusive: Boolean(product.tax_inclusive),
         ...packFields(product, priceType()),
+        packing_options: product.packing_options || [],
+        packing_selection: [],
+        variants: product.variants || [],
     });
     applyPackRate(form.items[form.items.length - 1]);
     return true;
@@ -167,13 +175,16 @@ const save = async (status) => {
     try {
         const response = await axios.put(`/app/sales/invoices/${props.sale.id}`, {
             ...form, status,
+            packing_override_reason: canOverridePacking.value && packingShortage.value ? form.packing_override_reason?.trim() || null : null,
             voucher_discount_type: form.voucher_discount_type || null,
             items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         emit('saved', response.data);
     } catch (e) {
-        error.value = Object.values(e.response?.data?.errors || {})[0]?.[0] || e.response?.data?.message || 'Could not save the invoice. Please try again.';
+        const errors = e.response?.data?.errors || {};
+        packingShortage.value = Boolean(errors.packing_stock);
+        error.value = Object.values(errors)[0]?.[0] || e.response?.data?.message || 'Could not save the invoice. Please try again.';
     } finally {
         saving.value = '';
     }
@@ -225,6 +236,11 @@ const save = async (status) => {
                                 <div v-if="item.sale_packs?.length && !item.serial_required && priceType() === 'retail'" class="ei-packs" role="group" aria-label="Packing variants">
                                     <button v-for="pack in item.sale_packs" :key="`${isFixedPack(pack)}-${pack.quantity}`" type="button" class="secondary" @click="choosePack(item, pack)">{{ packName(pack, item.unit) }}</button>
                                 </div>
+                                <select v-if="item.variants?.length" v-model="item.product_variant_id" aria-label="Variant">
+                                    <option :value="null">Choose variant</option>
+                                    <option v-for="variant in item.variants" :key="variant.id" :value="variant.id">{{ variant.sku }}</option>
+                                </select>
+                                <PackingSelection :item="item" />
                                 <input v-model="item.remarks" class="detail" maxlength="1000" aria-label="Item detail" placeholder="Item detail: size, packing (printed)" />
                             </td>
                             <td class="hsn"><input v-model.trim="item.hsn_code" inputmode="numeric" maxlength="8" aria-label="HSN code" placeholder="HSN" /></td>
@@ -276,6 +292,9 @@ const save = async (status) => {
 
             <p v-if="posted && Math.abs(totals.grand - number(sale.grand_total)) >= 0.01" class="ei-warn" role="status">Total will change from ₹{{ money(sale.grand_total) }} to ₹{{ money(totals.grand) }}. Check it before saving.</p>
 
+            <label v-if="packingShortage && canOverridePacking">Packing stock override reason
+                <input v-model="form.packing_override_reason" maxlength="255" placeholder="Reason for issuing only available packing" />
+            </label>
             <p v-if="error" class="ei-error" role="alert">{{ error }}</p>
             <div class="ei-foot">
                 <button v-if="!posted" type="button" class="secondary" :disabled="Boolean(saving)" @click="preview">{{ saving === 'preview' ? 'Opening…' : 'Preview' }}</button>

@@ -304,6 +304,9 @@ class SalesController extends Controller
     {
         $voucher = $this->voucher($sale);
         $isAdmin = $request->user()->isAdmin() || $request->user()->isSuperAdmin();
+        if ($voucher->completion_key && $voucher->completion_key === $request->validated('submission_key')) {
+            return response()->json(['message' => 'Sales invoice already saved.', 'sale' => $this->sales->present($voucher)]);
+        }
         if (in_array($voucher->status, ['confirmed', 'approved', 'reversed'], true)) {
             $voucher = $this->sales->updatePosted($voucher, $request->validated(), $isAdmin);
         } else {

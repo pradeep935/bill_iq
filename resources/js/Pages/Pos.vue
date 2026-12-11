@@ -5,7 +5,7 @@ import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyPackRate, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
-import { saleLine, saleSums } from '../Support/saleTotals.js';
+import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import Layout from './Layout.vue';
 import SalesApi from './Sales/SalesApi';
@@ -152,19 +152,14 @@ const line = (item) => saleLine(item, form.tax_type, form.invoice_type);
 const totals = computed(() => {
     const sums = saleSums(form);
     const subtotal = sums.subtotal;
-    const mrpTotal = form.items.reduce((sum, item) => {
-        const mrp = Number(item.mrp || 0);
-        const rate = Number(item.selling_rate || 0);
-        if (item.pack_snapshot) return sum + Number(item.pack_snapshot.count) * (mrp > 0 ? mrp : Number(item.pack_snapshot.price));
-        return sum + Number(item.quantity || 0) * (mrp > 0 ? mrp : rate);
-    }, 0);
+    const { mrpTotal, saved } = saleSaving(form);
     const { grand, tax } = sums;
     const paid = form.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     return {
         subtotal,
         taxable: sums.taxable,
         mrpTotal,
-        priceSaving: Math.max(0, mrpTotal - subtotal),
+        priceSaving: saved,
         discount: sums.lineDiscount + sums.voucherDiscount,
         tax,
         roundOff: sums.roundOff,
@@ -195,7 +190,7 @@ const manualDiscountLabel = computed(() => {
 });
 const summaryRows = computed(() => [
     { label: 'MRP Total', value: formatMoney(totals.value.mrpTotal) },
-    { label: 'Price Saving (MRP - Rate)', value: `-${formatMoney(totals.value.priceSaving)}`, saving: true },
+    { label: 'You Saved on MRP', value: formatMoney(totals.value.priceSaving), saving: true },
     { label: 'Selling Price Total', value: formatMoney(totals.value.subtotal), divider: true },
     { label: 'Additional Discount', value: formatMoney(totals.value.discount) },
     { label: 'Taxable Value', value: formatMoney(totals.value.taxable) },
@@ -220,6 +215,7 @@ const productLineDetails = (item) => {
         taxable: formatMoney(detail.taxable),
         gstAmount: formatMoney(detail.tax),
         total: formatMoney(detail.total),
+        saving: lineSaving(item, detail),
     };
 };
 const showToast = (text, tone = 'info') => {

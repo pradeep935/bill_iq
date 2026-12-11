@@ -509,37 +509,13 @@ const money = (value) =>
     }
   );
 
-const savingAmount = (item) =>
-  Math.max(
-    0,
-    (
-      Number(item.mrp || 0) -
-      Number(item.pack_snapshot?.price ?? item.selling_rate ?? 0)
-    ) *
-    Number(item.pack_snapshot?.count ?? item.quantity ?? 0)
-  );
+// Worked out by the billing screen, the same way the printed bill does it.
+const savingAmount = (item) => lineDetails(item).saving?.saved || 0;
 
 const savingPercent = (item) => {
-  const mrp = Number(item.mrp || 0);
+  const saving = lineDetails(item).saving;
 
-  if (mrp <= 0) {
-    return '';
-  }
-
-  const percent = Math.max(
-    0,
-    (
-      (
-        mrp -
-        Number(item.pack_snapshot?.price ?? item.selling_rate ?? 0)
-      ) /
-      mrp
-    ) * 100
-  );
-
-  return percent > 0
-    ? percent.toFixed(2)
-    : '';
+  return saving?.saved > 0 ? ((saving.saved / saving.mrp) * 100).toFixed(2) : '';
 };
 
 const dateText = formatDate;

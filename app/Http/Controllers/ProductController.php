@@ -191,6 +191,7 @@ class ProductController extends Controller
             'rollWidth' => 'nullable|numeric|between:1,500',
             'columnGap' => 'nullable|numeric|between:0,100',
             'leftOffset' => 'required|numeric|between:0,100',
+            'across' => 'nullable|integer|in:2,3,4',
         ]);
 
         if ($settings['size'] !== 'sheet') {
@@ -198,11 +199,14 @@ class ProductController extends Controller
                 ? [$settings['width'], $settings['height']]
                 : explode('x', $settings['size']);
 
+            // Stickers side by side on the roll; settings saved before this choice existed mean three.
+            $across = (int) ($settings['across'] ?? 3);
+
             if ($settings['paper'] === 'roll3' && (
                 !isset($settings['rollWidth'], $settings['columnGap'])
-                || 3 * $width + 2 * $settings['columnGap'] + $settings['leftOffset'] > $settings['rollWidth'] + 0.000001
+                || $across * $width + ($across - 1) * $settings['columnGap'] + $settings['leftOffset'] > $settings['rollWidth'] + 0.000001
             )) {
-                throw ValidationException::withMessages(['rollWidth' => 'The roll must fit three stickers, two gaps and the left offset.']);
+                throw ValidationException::withMessages(['rollWidth' => "The roll must fit {$across} stickers, the gaps between them and the left offset."]);
             }
 
             if ($settings['paper'] === '5x8' && ($width > 117 || $height > 193.2)) {

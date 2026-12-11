@@ -102,3 +102,28 @@ test('mixed products keep a printable page and use an available scannable code',
         await browser.close();
     }
 });
+
+test('a roll prints 2, 3 or 4 stickers in one row', async () => {
+    const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
+    try {
+        const page = await browser.newPage();
+        for (const count of [2, 3, 4]) {
+            const setup = new Function('computed', 'ref', 'watch', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'defineExpose',
+                'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'count', `
+                ${script}
+                size.value = 'custom'; width.value = 32; height.value = 25; paper.value = 'roll3';
+                across.value = count; columnGap.value = 2; leftOffset.value = 0; rollWidth.value = count * 34;
+                copies.value = count + 1;
+                return [printHtml(), fitsPaper.value, (rollWidth.value = count * 34 - 3, fitsPaper.value)];
+            `);
+            const [html, fits, tooNarrow] = setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products: [product] }), () => {}, () => {},
+                code128DataUri, packSize, priceWithTax, rupees, count);
+            assert.equal(fits, true);
+            assert.equal(tooNarrow, false);
+            await page.setContent(html);
+            assert.deepEqual(await page.locator('section').evaluateAll((rows) => rows.map((row) => row.children.length)), [count, 1]);
+        }
+    } finally {
+        await browser.close();
+    }
+});

@@ -9,7 +9,7 @@ const script = readFileSync(new URL('../../resources/js/Pages/Purchase/Purchases
 function drawer(api) {
     let timer;
     const storage = new Map();
-    const setup = new Function('ref', 'reactive', 'computed', 'watch', 'onMounted', 'onBeforeUnmount', 'defineProps', 'PurchaseApi', 'setTimeout', 'clearTimeout', 'sessionStorage', `${script}\nreturn { productSearch, products, searchProducts, addProduct, form, persistDraftForProductCreate, restoreDraftAfterProductCreate, showPurchaseDrawer, productSearchError, searchingProducts, needsInventoryDetails };`);
+    const setup = new Function('ref', 'reactive', 'computed', 'watch', 'onMounted', 'onBeforeUnmount', 'defineProps', 'PurchaseApi', 'setTimeout', 'clearTimeout', 'sessionStorage', `${script}\nreturn { productSearch, products, searchProducts, addProduct, form, persistDraftForProductCreate, restoreDraftAfterProductCreate, showPurchaseDrawer, productSearchError, searchingProducts };`);
     const state = setup(ref, reactive, computed, () => {}, () => {}, () => {}, () => {}, api, (fn) => { timer = fn; }, () => { timer = null; }, {
         setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key), removeItem: key => storage.delete(key),
     });
@@ -63,10 +63,13 @@ test('return restores header-only drafts and reopens the drawer', () => {
 });
 
 
+// The item rows live in PurchaseItemsGrid; this runs its own rule for opening the extra fields.
 test('inventory details open for tracked products and existing inventory data', () => {
-    const state = drawer({});
-    assert.equal(state.needsInventoryDetails({ tracking_type: 'none', variants: [] }), false);
+    const grid = readFileSync(new URL('../../resources/js/Pages/Purchase/PurchaseItemsGrid.vue', import.meta.url), 'utf8');
+    const rule = grid.match(/const needsDetails = [^\n]+;/)[0];
+    const needsDetails = new Function(`${rule} return needsDetails;`)();
+    assert.equal(needsDetails({ tracking_type: 'none', variants: [] }), false);
     for (const item of [{ tracking_type: 'batch' }, { expiry_required: true }, { variants: [{ id: 1 }] }, { manufacturing_date: '2026-09-01' }, { warehouse_location: 'A1' }]) {
-        assert.equal(state.needsInventoryDetails(item), true);
+        assert.equal(needsDetails(item), true);
     }
 });

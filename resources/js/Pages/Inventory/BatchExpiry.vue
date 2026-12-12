@@ -167,9 +167,9 @@ const visiblePages = computed(() => {
 
 <template>
 <Layout :page="$props.page" :title="title">
+    <template #topbar-title><div class="bill-page-title"><span>INVENTORY CONTROL</span><h1>Batch &amp; Expiry</h1><p>Manage batch-level inventory, expiry, FEFO, quarantine, blocked stock and batch valuation.</p></div></template>
 
     <div class="batch-page">
-    <div class="bill-page-title"><span>INVENTORY CONTROL</span><h1>Batch &amp; Expiry</h1><p>Manage batch-level inventory, expiry, FEFO, quarantine, blocked stock and batch valuation.</p></div>
         <AppToast v-if="toast" show title="Batch & Expiry" :message="toast.message" :type="toast.type" />
         <div class="toolbar"><button v-if="operations.length" class="primary" @click="openOperation(operations[0][0])">+ New Batch Operation</button><button :disabled="loading" @click="load()">Refresh</button><template v-if="permissions.export"><button v-for="f in ['csv','excel','pdf']" :key="f" :disabled="exporting" @click="exportReport(f)">{{ f==='csv'?'CSV':f==='pdf'?'PDF':'Excel' }}</button></template></div>
         <nav class="tabs" aria-label="Batch inventory sections"><button v-for="t in tabs.filter(t=>t!=='Batch Movements'||permissions.view_ledger)" :key="t" :class="{active:tab===t}" @click="tab=t">{{ t }}</button></nav>

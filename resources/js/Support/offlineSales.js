@@ -1,6 +1,6 @@
 import { offlineScopeKey } from './offlineContext.js';
 import { calculateOfflineSale } from './offlineSaleCalculation.js';
-import { allowsFraction } from './packRates.js';
+import { allowsFraction, fixedPackOf, readPackBarcode } from './packRates.js';
 import { catalogExpired } from './offlineStorage.js';
 
 const number = (value) => Number(value || 0);
@@ -50,8 +50,10 @@ export async function findOfflineProducts(db, context, query, priceType, scan = 
         const productQuery = db.products.where('[scope+generation]').equals(key);
         const variantQuery = db.variants.where('[scope+generation]').equals(key);
         const matches = (field) => scan ? normalized(field) === needle : normalized(field).includes(needle);
+        const packCode = scan ? readPackBarcode(query) : null;
+        const isScannedPack = (product) => Boolean(packCode && product.id === packCode.productId && fixedPackOf(product.sale_packs, packCode.quantity));
         const products = await productQuery.filter((product) => (
-            matches(product.sku) || product.barcodeMappings.some((mapping) => matches(mapping.barcode))
+            isScannedPack(product) || matches(product.sku) || product.barcodeMappings.some((mapping) => matches(mapping.barcode))
             || (!scan && [product.name, product.short_name].some(matches))
         )).limit(30).toArray();
         const matchingVariants = await variantQuery.filter((variant) => matches(variant.sku) || matches(variant.barcode)).limit(30).toArray();
@@ -62,7 +64,7 @@ export async function findOfflineProducts(db, context, query, priceType, scan = 
         for (const product of products) {
             const variants = await db.variants.where('[scope+generation+product_id]').equals([...key, product.id]).toArray();
             const mapped = product.barcodeMappings.filter((mapping) => matches(mapping.barcode));
-            const productMatch = matches(product.sku) || (!scan && [product.name, product.short_name].some(matches));
+            const productMatch = isScannedPack(product) || matches(product.sku) || (!scan && [product.name, product.short_name].some(matches));
             const options = variants.length ? variants : [{ id: 0, sku: product.sku, barcode: product.barcode }];
             for (const variant of options) {
                 const mapping = mapped.find((entry) => Number(entry.product_variant_id || 0) === variant.id);
@@ -71,6 +73,7 @@ export async function findOfflineProducts(db, context, query, priceType, scan = 
                 if (!productMatch && !exactBarcode && !matches(variant.sku) && !genericBarcode) continue;
                 rows.push({
                     ...product,
+                    ...(isScannedPack(product) ? { scanned_pack: packCode.quantity } : {}),
                     name: variant.id && variant.sku ? `${product.name} (${variant.sku})` : product.name,
                     sku: variant.sku || product.sku,
                     barcode: mapping?.barcode || variant.barcode || product.barcode,

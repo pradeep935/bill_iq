@@ -699,7 +699,7 @@ class SalesService
         $variantId = null;
         $batchId = null;
         $hasExtraBarcodes = Schema::hasColumn('products', 'extra_barcodes');
-        $product = Product::query()
+        $sellable = Product::query()
             ->with([
                 'barcodes' => fn ($q) => $q->where('business_id', $businessId)->where('is_active', 1)->where(fn ($query) => $query->whereNull('status')->orWhere('status', 'active')),
                 'variantItems',
@@ -712,7 +712,8 @@ class SalesService
             })
             ->where('status', 'active')
             ->where('is_packing_material', false)
-            ->whereNull('deleted_at')
+            ->whereNull('deleted_at');
+        $product = (clone $sellable)
             ->where(function (Builder $q) use ($barcode, $hasExtraBarcodes) {
                 // A label printed for a product without a barcode carries its SKU.
                 $q->where('barcode', $barcode)
@@ -732,6 +733,18 @@ class SalesService
             // A real barcode wins over an SKU that happens to be the same.
             ->orderByRaw('CASE WHEN sku = ? THEN 1 ELSE 0 END', [$barcode])
             ->first();
+
+        // A packet's own label: 21, the product number and the packet size in thousandths (see packRates.js).
+        $scannedPack = null;
+        if (!$product && !empty($scope['packs']) && preg_match('/^21(\d{6})(\d{6})$/', $barcode, $code)) {
+            $candidate = (clone $sellable)->where('id', (int) $code[1])->first();
+            $pack = collect(\App\Support\SalePacks::clean($candidate?->sale_packs))
+                ->first(fn (array $row) => isset($row['pack_price']) && (int) round($row['quantity'] * 1000) === (int) $code[2]);
+            if ($pack) {
+                $product = $candidate;
+                $scannedPack = $pack['quantity'];
+            }
+        }
 
         if (!$product) {
             throw ValidationException::withMessages(['barcode' => 'Product not found']);
@@ -755,7 +768,7 @@ class SalesService
             throw ValidationException::withMessages(['barcode' => "Not enough stock of {$product->name}: 0 available. Add its stock with a Purchase or Opening Stock, then try again."]);
         }
 
-        return $presented;
+        return $scannedPack ? $presented + ['scanned_pack' => $scannedPack] : $presented;
     }
 
     public function reports(array $filters = []): array

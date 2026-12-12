@@ -80,6 +80,9 @@ async function saveRules() {
     }
 }
 
+const statusChips = [{ label: 'All materials', value: undefined }, { label: 'Active', value: 'active' }, { label: 'Low stock', value: 'low' }, { label: 'Inactive', value: 'inactive' }];
+const formatDate = (value) => /^\d{4}-\d{2}-\d{2}/.test(value || '') ? value.slice(0, 10).split('-').reverse().join('/') : (value || '—');
+
 const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
     ...(id ? { edit_product: id } : { packing: 1 }),
     return_to: base,
@@ -89,41 +92,39 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
 <template>
     <Layout page="packing-management" title="Packing Management">
     <template #topbar-title>
-        <div class="bill-page-title"><h1>Packing Management</h1></div>
+        <div class="bill-page-title"><span>INVENTORY MANAGEMENT</span><h1>Packing Management</h1><p>Manage packing stock and the materials used to fulfil sales.</p></div>
     </template>
     <div class="packing-page">
-        <div class="packing-heading">
-            <p>Manage packing stock and the materials used to fulfil sales.</p>
-            <div class="actions">
-                <Link href="/app/inventory/add">Opening Stock</Link>
-                <Link class="primary" :href="editUrl()">Add Packing Material</Link>
-            </div>
-        </div>
+        <section class="bq-cards" aria-label="Summary">
+            <button type="button" class="bq-card" @click="filter({ status: undefined })"><span>Packing materials</span><strong>{{ summary.materials }}</strong><small>tap to see all</small></button>
+            <article class="bq-card stock"><span>Available stock</span><strong>{{ byUnit.map(row => formatQty(row.available) + ' ' + (row.unit || row.code || 'PCS')).join(' · ') || '0' }}</strong><small>Free to use</small></article>
+            <button type="button" class="bq-card due" @click="filter({ status: 'low' })"><span>Low stock items</span><strong>{{ summary.low_stock || 0 }}</strong><small>tap to see</small></button>
+            <article class="bq-card draft"><span>Net consumption</span><strong>{{ byUnit.map(row => formatQty(row.consumed) + ' ' + (row.unit || row.code || 'PCS')).join(' · ') || '0' }}</strong><small>Used in sales</small></article>
+        </section>
 
-        <div class="metrics">
-            <article><span>Packing materials</span><strong>{{ summary.materials }}</strong></article>
-            <article><span>Available stock</span><strong>{{ byUnit.map(row => formatQty(row.available) + ' ' + (row.unit || row.code || 'PCS')).join(' · ') || '0' }}</strong></article>
-            <article><span>Low stock items</span><strong>{{ summary.low_stock || 0 }}</strong></article>
-            <article><span>Net consumption</span><strong>{{ byUnit.map(row => formatQty(row.consumed) + ' ' + (row.unit || row.code || 'PCS')).join(' · ') || '0' }}</strong></article>
-        </div>
-
-        <section>
-            <div class="section-heading"><h2>Materials</h2><Link href="/app/purchase/bills">Open Purchase Bills</Link></div>
-            <form class="filters" @submit.prevent="filter()">
-                <input v-model.trim="form.search" aria-label="Search materials" placeholder="Search name, SKU or size" />
-                <select v-model="form.status" aria-label="Stock status"><option :value="undefined">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="low">Low stock</option></select>
-                <select v-model="form.sort" aria-label="Sort by"><option :value="undefined">Name A–Z</option><option value="available">Lowest available</option><option value="consumed">Most consumed</option></select>
-                <button type="submit">Apply</button>
+        <section class="panel">
+            <form class="bq-search" role="search" @submit.prevent="filter()">
+                <input v-model.trim="form.search" type="search" aria-label="Search materials" placeholder="Search name, SKU or size" />
+                <button type="submit">Search</button>
+                <select v-model="form.sort" aria-label="Sort by" @change="filter()"><option :value="undefined">Name A–Z</option><option value="available">Lowest available</option><option value="consumed">Most consumed</option></select>
+                <button type="button" @click="router.visit('/app/purchase/bills')">Purchase Bills</button>
+                <button type="button" @click="router.visit('/app/inventory/add')">Opening Stock</button>
+                <button type="button" class="primary" @click="router.visit(editUrl())">Add Packing Material</button>
             </form>
+            <div class="bq-chips">
+                <button v-for="chip in statusChips" :key="chip.label" type="button" :class="{ active: (filters.status || undefined) === chip.value }" :aria-pressed="(filters.status || undefined) === chip.value" @click="filter({ status: chip.value })">{{ chip.label }}</button>
+            </div>
             <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Material</th><th>Size</th><th>Unit</th><th>Purchased</th><th>Consumed</th><th>On hand</th><th>Available</th><th>Status</th><th>Actions</th></tr></thead>
+                <table class="bq-table bq-labeled">
+                    <thead><tr><th>Material</th><th>Size</th><th>Unit</th><th class="num">Purchased</th><th class="num">Consumed</th><th class="num">On hand</th><th class="num">Available</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                         <tr v-for="material in materials.data" :key="material.id">
-                            <td><strong>{{ material.name }}</strong><small>{{ material.sku }}</small></td><td>{{ material.size || '—' }}</td><td>{{ material.unit }}</td>
-                            <td>{{ formatQty(material.purchased) }}</td><td>{{ formatQty(material.consumed) }}</td><td>{{ formatQty(material.on_hand) }}</td><td>{{ formatQty(material.available) }}</td>
-                            <td><span class="status" :class="{ low: material.status === 'active' && material.low_stock }">{{ material.status !== 'active' ? 'Inactive' : material.low_stock ? 'Low stock' : 'Active' }}</span></td>
-                            <td><div class="actions"><Link :href="editUrl(material.id)">Edit</Link><button type="button" @click="filter({ history: material.id }); $refs.history.scrollIntoView({ block: 'start', behavior: 'smooth' })">History</button></div></td>
+                            <td data-label="Material" class="bq-name">{{ material.name }}<small>{{ material.sku }}</small></td>
+                            <td data-label="Size">{{ material.size || '—' }}</td><td data-label="Unit">{{ material.unit }}</td>
+                            <td data-label="Purchased" class="num">{{ formatQty(material.purchased) }}</td><td data-label="Consumed" class="num">{{ formatQty(material.consumed) }}</td>
+                            <td data-label="On hand" class="num">{{ formatQty(material.on_hand) }}</td><td data-label="Available" class="num"><b>{{ formatQty(material.available) }}</b></td>
+                            <td data-label="Status"><span class="bq-badge" :class="material.status !== 'active' ? 'off' : material.low_stock ? 'wait' : 'ok'">{{ material.status !== 'active' ? 'Inactive' : material.low_stock ? 'Low stock' : 'Active' }}</span></td>
+                            <td class="bq-actions"><div class="row-actions"><button type="button" class="bq-quick" @click="router.visit(editUrl(material.id))">Edit</button><button type="button" class="bq-quick" @click="filter({ history: material.id }); $refs.history.scrollIntoView({ block: 'start', behavior: 'smooth' })">History</button></div></td>
                         </tr>
                         <tr v-if="!materials.data.length"><td colspan="9" class="empty">No packing materials match the current filters.</td></tr>
                     </tbody>
@@ -136,11 +137,11 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
             </nav>
         </section>
 
-        <section>
+        <section class="panel">
             <div class="section-heading"><h2>Product packing rules</h2></div>
-            <form class="filters" @submit.prevent="lookup(false)">
-                <input v-model.trim="productTerm" aria-label="Selling product" placeholder="Search selling products by name or SKU" />
-                <button>Find Product</button>
+            <form class="bq-search" @submit.prevent="lookup(false)">
+                <input v-model.trim="productTerm" type="search" aria-label="Selling product" placeholder="Search selling products by name or SKU" />
+                <button type="submit">Find Product</button>
             </form>
             <div v-if="productResults.length" class="results">
                 <button v-for="item in productResults" :key="item.id" type="button" @click="selectProduct(item)">{{ item.name }} · {{ item.sku }}</button>
@@ -148,25 +149,25 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
             <div v-if="configuration">
                 <label class="toggle"><input v-model="configuration.automatic" type="checkbox" /> Automatically consume packing for {{ product.name }}</label>
                 <p class="hint">Fixed components are issued per sale unit or selected sale pack. For cashier-selected sizes, enter how much each pack holds in the selling product’s stock unit ({{ product.unit }}).</p>
-                <form class="filters" @submit.prevent="lookup(true)">
-                    <input v-model.trim="materialTerm" aria-label="Packing material search" placeholder="Find a packing material" />
-                    <button>Find Material</button>
+                <form class="bq-search" @submit.prevent="lookup(true)">
+                    <input v-model.trim="materialTerm" type="search" aria-label="Packing material search" placeholder="Find a packing material" />
+                    <button type="submit">Find Material</button>
                 </form>
                 <div v-if="materialResults.length" class="results">
                     <button v-for="material in materialResults" :key="material.id" type="button" @click="addRule(material)">{{ material.name }} {{ material.size || '' }} · {{ material.unit }}</button>
                 </div>
                 <div class="table-wrap">
-                    <table>
+                    <table class="bq-table bq-labeled">
                         <thead><tr><th>Material</th><th>Variant</th><th>Sale pack</th><th>Material qty</th><th>Flexible capacity</th><th>Enabled</th><th>Action</th></tr></thead>
                         <tbody>
                             <tr v-for="(rule, index) in configuration.rules" :key="index">
-                                <td>{{ rule.name }} <small>{{ rule.unit }}</small></td>
-                                <td><select v-model="rule.product_variant_id" :aria-label="'Variant for ' + rule.name"><option :value="null">Default</option><option v-for="variant in configuration.variants" :key="variant.id" :value="variant.id">{{ variant.sku }}</option></select></td>
-                                <td><select v-model="rule.pack_factor" :aria-label="'Sale pack for ' + rule.name"><option :value="null">Base unit</option><option v-for="pack in configuration.packs" :key="pack.quantity" :value="pack.quantity">{{ pack.label || pack.quantity + ' ' + product.unit }}</option></select></td>
-                                <td><input v-model.number="rule.quantity" type="number" min="0.001" step="0.001" :aria-label="'Material quantity for ' + rule.name" /></td>
-                                <td><input v-model.number="rule.capacity" type="number" min="0.001" step="0.001" placeholder="Fixed" :aria-label="'Flexible capacity for ' + rule.name" /></td>
-                                <td><input v-model="rule.enabled" type="checkbox" :aria-label="'Enable ' + rule.name" /></td>
-                                <td><button type="button" @click="configuration.rules.splice(index, 1)">Remove</button></td>
+                                <td data-label="Material" class="bq-name">{{ rule.name }} <small>{{ rule.unit }}</small></td>
+                                <td data-label="Variant"><select v-model="rule.product_variant_id" :aria-label="'Variant for ' + rule.name"><option :value="null">Default</option><option v-for="variant in configuration.variants" :key="variant.id" :value="variant.id">{{ variant.sku }}</option></select></td>
+                                <td data-label="Sale pack"><select v-model="rule.pack_factor" :aria-label="'Sale pack for ' + rule.name"><option :value="null">Base unit</option><option v-for="pack in configuration.packs" :key="pack.quantity" :value="pack.quantity">{{ pack.label || pack.quantity + ' ' + product.unit }}</option></select></td>
+                                <td data-label="Material qty"><input v-model.number="rule.quantity" type="number" min="0.001" step="0.001" :aria-label="'Material quantity for ' + rule.name" /></td>
+                                <td data-label="Capacity"><input v-model.number="rule.capacity" type="number" min="0.001" step="0.001" placeholder="Fixed" :aria-label="'Flexible capacity for ' + rule.name" /></td>
+                                <td data-label="Enabled"><input v-model="rule.enabled" type="checkbox" :aria-label="'Enable ' + rule.name" /></td>
+                                <td data-label="Action"><button type="button" @click="configuration.rules.splice(index, 1)">Remove</button></td>
                             </tr>
                             <tr v-if="!configuration.rules.length"><td colspan="7" class="empty">No components configured. Find a packing material to add a rule.</td></tr>
                         </tbody>
@@ -178,17 +179,17 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
             <p v-if="feedback" role="status">{{ feedback }}</p>
         </section>
 
-        <section ref="history">
+        <section ref="history" class="panel">
             <div class="section-heading"><h2>Stock movement history</h2><button v-if="form.history" type="button" @click="filter({ history: undefined })">Show All Materials</button></div>
             <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Material</th><th>Movement</th><th>Quantity</th><th>Voucher</th><th>Transaction date</th><th>Recorded at</th><th>Recorded by</th></tr></thead>
+                <table class="bq-table bq-labeled">
+                    <thead><tr><th>Material</th><th>Movement</th><th class="num">Quantity</th><th>Voucher</th><th>Transaction date</th><th>Recorded at</th><th>Recorded by</th></tr></thead>
                     <tbody>
                         <tr v-for="movement in movements.data" :key="movement.id">
-                            <td>{{ movement.material }}</td><td class="movement">{{ movement.type.replaceAll('_', ' ') }}</td>
-                            <td>{{ formatQty(movement.quantity) }}</td>
-                            <td>{{ movement.reference }}</td>
-                            <td>{{ movement.date }}</td><td>{{ movement.recorded_at }}</td><td>{{ movement.user || '—' }}</td>
+                            <td data-label="Material" class="bq-name">{{ movement.material }}</td><td data-label="Movement" class="movement">{{ movement.type.replaceAll('_', ' ') }}</td>
+                            <td data-label="Quantity" class="num"><b>{{ formatQty(movement.quantity) }}</b></td>
+                            <td data-label="Voucher">{{ movement.reference }}</td>
+                            <td data-label="Date">{{ formatDate(movement.date) }}</td><td data-label="Recorded at">{{ movement.recorded_at }}</td><td data-label="Recorded by">{{ movement.user || '—' }}</td>
                         </tr>
                         <tr v-if="!movements.data.length"><td colspan="7" class="empty">No purchase or consumption movements recorded.</td></tr>
                     </tbody>
@@ -205,35 +206,33 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
 </template>
 
 <style scoped>
-.packing-page { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, 1fr); color: #17233a; padding: clamp(12px, 2vw, 24px); display: grid; gap: 18px; }
-.packing-heading, .section-heading, .actions, .filters, .pager { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-h2 { font-size: 1.05rem; margin: 0; font-weight: 700; }
-p, .hint { margin: .35rem 0; color: #51617a; }
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
-.metrics article, section { min-width: 0; border: 1px solid #dce4ef; border-radius: 12px; background: #fff; padding: 16px; }
-.metrics span, small { color: #51617a; display: block; }
-.metrics strong { overflow-wrap: anywhere; display: block; font-size: 1.25rem; margin-top: 4px; }
-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.filters { justify-content: flex-start; }
-.filters input { flex: 1 1 220px; }
-button, a, input, select { border-radius: 7px; }
-button, a { border: 1px solid #d0d9e7; padding: 7px 10px; font-weight: 650; background: white; color: #253b62; text-decoration: none; }
-button:hover, a:hover { background: #eef4ff; }
-.primary { background: #225bcb; color: #fff; border-color: #225bcb; }
-.primary:hover { background: #1747aa; }
-input:not([type=checkbox]), select { border: 1px solid #bacadd; min-width: 0; padding: 6px 9px; background: white; }
-table { border-collapse: collapse; width: 100%; font-size: .88rem; }
-.table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; }
-th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #e4eaf3; white-space: nowrap; }
-th { background: #f4f7fb; }
+.packing-page { min-width: 0; padding: 4px 0 28px; }
+.panel { min-width: 0; margin-bottom: 18px; padding: 18px; background: #fff; border: 1px solid #dfe6ef; border-radius: 8px; }
+.packing-page .bq-card.stock { border-left-color: #168757; }
+.packing-page article.bq-card { cursor: default; }
+.packing-page article.bq-card:hover { border-color: #dfe6ef; border-left-color: #168757; box-shadow: none; }
+.packing-page article.bq-card.draft:hover { border-left-color: #f59e0b; }
+.bq-search select { min-height: 44px; padding: 8px 12px; color: #344159; background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+h2 { margin: 0; color: #142139; font-size: 15px; font-weight: 800; }
+.table-wrap { min-width: 0; max-width: 100%; margin-top: 12px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { padding: 12px 8px; color: #69758a; background: #f8fafc; border-bottom: 1px solid #e7ecf2; text-align: left; white-space: nowrap; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+th.num { text-align: right; }
+td { padding: 11px 8px; color: #27344c; border-bottom: 1px solid #edf1f5; white-space: nowrap; font-size: 12px; }
+.row-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.row-actions button, td button { min-height: 32px; padding: 5px 14px; }
+td input[type=number], td select { min-height: 36px; padding: 6px 9px; border: 1px solid #d8e0eb; border-radius: 8px; background: #fff; }
 td input[type=number] { width: 100px; }
-.empty { text-align: center; padding: 22px; color: #51617a; white-space: normal; }
-.status { padding: 4px 8px; background: #edf4fb; border-radius: 12px; }
-.status.low { background: #fff0dd; color: #793e08; }
-.toggle { display: flex; align-items: center; gap: 8px; margin: 12px 0 5px; font-weight: 650; }
-.results { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
-.pager { justify-content: end; }
-.save { margin-top: 12px; }
-.error { color: #a41d2b; }
+.empty { padding: 28px; color: #8490a2; text-align: center; white-space: normal; }
+.hint { margin: 6px 0 12px; color: #758197; font-size: 12px; }
+.toggle { display: flex; align-items: center; gap: 8px; margin: 14px 0 5px; font-weight: 700; font-size: 13px; }
+.results { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.results button, .pager a, .section-heading button, td button:not(.bq-quick) { min-height: 36px; padding: 7px 14px; color: #344159; background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; font-size: 12px; font-weight: 750; text-decoration: none; cursor: pointer; }
+.pager { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 12px; }
+.save { min-height: 40px; margin-top: 12px; padding: 8px 16px; color: #fff; background: #2457d6; border: 1px solid #2457d6; border-radius: 8px; font-weight: 800; cursor: pointer; }
+.error { color: #96333a; }
 .movement { text-transform: capitalize; }
+/* Phone cards: the status sits beside the name, not on a line above it. */
+@media (max-width: 760px) { .packing-page .bq-table.bq-labeled tr > td.bq-name { grid-column: 1; grid-row: 1; min-width: 0; } }
 </style>

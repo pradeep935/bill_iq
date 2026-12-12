@@ -2031,3 +2031,47 @@ body:has(.bill-app) .print-voucher > header:not(.bill-topbar):not(.crud-drawer-h
 @media (max-width: 760px) {
     body .bill-main div:has(> table[data-cards]), body .bill-main div:has(> table.bq-table) { border: 0 !important; padding: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; }
 }
+
+/* Inventory section: the same look as the Home screen (icon cards, 14px boxes, one style of button, chip and table).
+   One place for every inventory screen, so they cannot drift apart. */
+.bill-app[data-section="stock"] .bill-main :is(.summary-grid, .kpi-grid, .bq-cards) { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) { display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-auto-rows: min-content; align-content: center; justify-items: start; column-gap: 12px; row-gap: 2px; min-height: 0; padding: 16px 18px; text-align: left; background: #fff; border: 1px solid #e3e9f2; border-left: 4px solid #2457d6; border-radius: 14px; box-shadow: none; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card)::before { content: ''; grid-column: 1; grid-row: 1 / span 3; align-self: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tile, #edf2ff); box-shadow: inset 0 0 0 40px var(--tile, #edf2ff); }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) { position: relative; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card)::after { content: ''; position: absolute; left: 28px; top: 50%; width: 20px; height: 20px; margin-top: -10px; background: var(--ink, #2457d6); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; pointer-events: none; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > * { grid-column: 2; margin: 0; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > span { order: 1; color: #667085; font-size: 13px; font-weight: 700; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > strong { order: 2; color: #142139; font-size: 24px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > small { order: 3; color: #758197; font-size: 12px; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M21%208l-9-5-9%205v8l9%205%209-5z%27/%3E%3Cpath%20d%3D%27M3%208l9%205%209-5M12%2013v8%27/%3E%3C/svg%3E"); }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):nth-child(4n+2) { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%203l9%205-9%205-9-5z%27/%3E%3Cpath%20d%3D%27M3%2013l9%205%209-5%27/%3E%3C/svg%3E"); --tile: #eaf8f1; --ink: #168757; border-left-color: #168757; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):nth-child(4n+3) { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279%27/%3E%3Cpath%20d%3D%27M12%208v5M12%2016h.01%27/%3E%3C/svg%3E"); --tile: #fdecee; --ink: #b02a34; border-left-color: #d23f49; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):nth-child(4n+4) { --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%275%27%20y%3D%274%27%20width%3D%2714%27%20height%3D%2717%27%20rx%3D%272%27/%3E%3Cpath%20d%3D%27M9%204h6M9%2011h6M9%2015h4%27/%3E%3C/svg%3E"); --tile: #fff4e5; --ink: #b45309; border-left-color: #f59e0b; }
+/* A card that means something keeps the colour of its meaning, wherever it sits. */
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):is(.due, .bad, .tone-danger, .danger) { --tile: #fdecee; --ink: #b02a34; border-left-color: #d23f49; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):is(.draft, .warn, .tone-warning, .warning) { --tile: #fff4e5; --ink: #b45309; border-left-color: #f59e0b; }
+.bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card):is(.stock, .good, .tone-success, .success) { --tile: #eaf8f1; --ink: #168757; border-left-color: #168757; }
+.bill-app[data-section="stock"] .bill-main :is(button, a):is(.summary-card, .kpi-card, .bq-card):hover { border-color: #2457d6; box-shadow: 0 6px 18px rgba(36, 87, 214, .12); }
+
+/* White boxes */
+.bill-app[data-section="stock"] .bill-main :is(.panel, .listing-card, .mini-panel, .module-panel) { background: #fff; border: 1px solid #e3e9f2; border-radius: 14px; box-shadow: none; }
+.bill-app[data-section="stock"] .bill-main :is(.panel, .listing-card, .module-panel) h2 { color: #142139; font-size: 17px; font-weight: 800; }
+
+/* The row of page actions sits in its own box, like the actions box on Home */
+.bill-app[data-section="stock"] .bill-main :is(.module-toolbar, .page-toolbar, .page-actions, .batch-page .toolbar):not(:empty) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-bottom: 16px; padding: 14px 16px; background: #fff; border: 1px solid #e3e9f2; border-radius: 14px; }
+
+/* Buttons, fields, chips and tables */
+.bill-app[data-section="stock"] .bill-main :is(button, .button, input:not([type=checkbox]):not([type=radio]), select, textarea) { border-radius: 10px; }
+.bill-app[data-section="stock"] .bill-main :is(.tabs, .bq-chips) button { border-radius: 999px; }
+.bill-app[data-section="stock"] .bill-main .tabs { border-bottom: 0; gap: 8px; }
+.bill-app[data-section="stock"] .bill-main .tabs button { min-height: 36px; padding: 7px 16px; border: 1px solid #d8e0eb; background: #fff; color: #344159; font-weight: 750; box-shadow: none; }
+.bill-app[data-section="stock"] .bill-main .tabs button.active { background: #142139; border-color: #142139; color: #fff; }
+.bill-app[data-section="stock"] .bill-main table th { background: #f8fafc; color: #69758a; font-size: 10px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+
+@media (max-width: 760px) {
+    .bill-app[data-section="stock"] .bill-main :is(.summary-grid, .kpi-grid, .bq-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+    .bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card)::before, .bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card)::after { display: none; }
+    .bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > * { grid-column: 1; }
+    .bill-app[data-section="stock"] .bill-main :is(.summary-card, .kpi-card, .bq-card) > strong { font-size: 18px; }
+}

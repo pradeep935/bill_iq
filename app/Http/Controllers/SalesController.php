@@ -279,9 +279,10 @@ class SalesController extends Controller
             'branch_id' => ['required', 'integer'],
             'warehouse_id' => ['required', 'integer'],
             'price_type' => ['nullable', 'string', 'max:30'],
+            'packs' => ['nullable', 'boolean'],
         ]);
 
-        return response()->json($this->sales->scanProduct($data['barcode'], $request->only(['branch_id', 'warehouse_id', 'price_type'])));
+        return response()->json($this->sales->scanProduct($data['barcode'], $request->only(['branch_id', 'warehouse_id', 'price_type', 'packs'])));
     }
 
     /** A draft invoice for goods already sent on a delivery challan. */

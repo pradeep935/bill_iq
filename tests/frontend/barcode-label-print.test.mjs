@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { chromium } from '@playwright/test';
 import { computed, ref, watch } from 'vue';
 import { code128DataUri } from '../../resources/js/Pages/Inventory/Shared/barcodeRenderer.js';
-import { packSize, priceWithTax, rupees } from '../../resources/js/Support/labelInfo.js';
+import { labelEntries, packSize, priceWithTax, rupees } from '../../resources/js/Support/labelInfo.js';
 
 const modal = readFileSync(new URL('../../resources/js/Pages/Product/LabelModal.vue', import.meta.url), 'utf8');
 const script = modal.split('<script setup>')[1].split('</script>')[0].replace(/^import .*;\r?\n/gm, '');
@@ -12,7 +12,7 @@ const product = { name: 'Forest Honey 250gm', mrp: 280, selling_price: 185, barc
 
 function render(paperSize, labelSize = 'custom', products = [product]) {
     const setup = new Function('computed', 'ref', 'watch', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'defineExpose',
-        'localStorage', 'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'paperSize', 'labelSize', `
+        'localStorage', 'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'labelEntries', 'paperSize', 'labelSize', `
         ${script}
         size.value = labelSize;
         width.value = 104.1;
@@ -24,7 +24,7 @@ function render(paperSize, labelSize = 'custom', products = [product]) {
         return printHtml();
     `);
     return setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products }), () => {}, () => {},
-        { getItem: () => null, setItem: () => {} }, code128DataUri, packSize, priceWithTax, rupees, paperSize, labelSize);
+        { getItem: () => null, setItem: () => {} }, code128DataUri, packSize, priceWithTax, rupees, labelEntries, paperSize, labelSize);
 }
 
 test('barcode preview and PDF share layout, with dates clear of barcode on label and 5 × 8 sheet', async () => {
@@ -110,7 +110,7 @@ test('a roll prints 2, 3 or 4 stickers in one row', async () => {
         const page = await browser.newPage();
         for (const count of [2, 3, 4]) {
             const setup = new Function('computed', 'ref', 'watch', 'onMounted', 'onUnmounted', 'defineProps', 'defineEmits', 'defineExpose',
-                'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'count', `
+                'code128DataUri', 'packSize', 'priceWithTax', 'rupees', 'labelEntries', 'count', `
                 ${script}
                 size.value = 'custom'; width.value = 32; height.value = 25; paper.value = 'roll3';
                 across.value = count; columnGap.value = 2; leftOffset.value = 0; rollWidth.value = count * 34;
@@ -118,7 +118,7 @@ test('a roll prints 2, 3 or 4 stickers in one row', async () => {
                 return [printHtml(), fitsPaper.value, (rollWidth.value = count * 34 - 3, fitsPaper.value)];
             `);
             const [html, fits, tooNarrow] = setup(computed, ref, watch, () => {}, () => {}, () => ({ modelValue: true, products: [product] }), () => {}, () => {},
-                code128DataUri, packSize, priceWithTax, rupees, count);
+                code128DataUri, packSize, priceWithTax, rupees, labelEntries, count);
             assert.equal(fits, true);
             assert.equal(tooNarrow, false);
             await page.setContent(html);

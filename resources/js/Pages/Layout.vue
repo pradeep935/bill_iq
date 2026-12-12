@@ -1,5 +1,5 @@
 <template>
-  <div class="bill-app" :class="{ 'menu-open': menuOpen }">
+  <div class="bill-app" :class="{ 'menu-open': menuOpen }" :data-section="currentPageSection.key">
     <button class="bill-menu-backdrop" type="button" aria-label="Close menu" @click="menuOpen = false"></button>
 
     <aside class="bill-sidebar">

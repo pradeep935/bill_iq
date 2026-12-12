@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { code128DataUri } from '@/Pages/Inventory/Shared/barcodeRenderer';
-import { packSize, priceWithTax, rupees } from '../../Support/labelInfo.js';
+import { labelEntries, packSize, priceWithTax, rupees } from '../../Support/labelInfo.js';
 
 const props = defineProps({
     modelValue: Boolean,
@@ -24,7 +24,8 @@ const barUri = (code) => code128DataUri(code, { height: 60, moduleWidth: 2 });
 
 // The list that will print: a product can be taken out without closing the popup.
 const chosen = ref([]);
-watch(() => [props.modelValue, props.products], () => { if (props.modelValue) chosen.value = [...props.products]; }, { immediate: true });
+watch(() => [props.modelValue, props.products], () => { if (props.modelValue) chosen.value = props.products.flatMap(labelEntries); }, { immediate: true });
+const chipName = (product) => product.net_qty ? `${product.name} · ${product.net_qty}` : product.name;
 const remove = (product) => { chosen.value = chosen.value.filter((p) => p !== product); };
 
 const copies = ref(1);
@@ -124,7 +125,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 const escape = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const labelHtml = (product, wide) => {
     const hasMrp = Number(product.mrp) > 0;
-    const quantity = packSize(product.name);
+    const quantity = product.net_qty || packSize(product.name);
     const batch = batchNumber.value || product.batch_number || product.batch_no;
     const made = madeDate.value ? `<span>${escape(madeWord.value)}: ${escape(day(madeDate.value))}</span>` : '';
     const expires = expiryDate.value ? `<span>EXP: ${escape(day(expiryDate.value))}</span>` : '';
@@ -308,8 +309,8 @@ defineExpose({ printHtml });
                 <section v-if="chosen.length" class="card">
                     <h4>Products ({{ chosen.length }})</h4>
                     <div class="label-selection">
-                        <button v-for="(product, index) in chosen" :key="index" type="button" class="chip" :title="`Remove ${product.name}`"
-                            :aria-label="`Remove ${product.name}`" @click="remove(product)"><span>{{ product.name }}</span><b aria-hidden="true">×</b></button>
+                        <button v-for="(product, index) in chosen" :key="index" type="button" class="chip" :title="`Remove ${chipName(product)}`"
+                            :aria-label="`Remove ${chipName(product)}`" @click="remove(product)"><span>{{ chipName(product) }}</span><b aria-hidden="true">×</b></button>
                     </div>
                 </section>
 

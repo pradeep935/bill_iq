@@ -1,3 +1,5 @@
+import { isFixedPack, packBarcode, packName } from './packRates.js';
+
 // What a barcode label says about a product.
 
 // The pack size written in the product name: "Little Millet Noodles 250gm" gives "250 g".
@@ -21,4 +23,20 @@ export const priceWithTax = (product) => {
     const total = Math.round(price * (100 + rate)) / 100;
     // A price saved without GST can come back a paisa or two off the whole rupee it was meant to be.
     return Math.abs(total - Math.round(total)) < 0.025 ? Math.round(total) : total;
+};
+
+// A product sold in fixed packets (500 g, 1 kg) keeps each price and MRP on the packet, so it gets
+// one label per packet. The product's own label is kept only when it has a price of its own.
+export const labelEntries = (product) => {
+    const packs = (product.sale_packs || []).filter((pack) => isFixedPack(pack) && Number(pack.pack_price) > 0);
+    if (!packs.length) return [product];
+    const own = Number(product.selling_price) > 0 ? [product] : [];
+
+    return [...own, ...packs.map((pack) => ({
+        ...product,
+        primary_barcode: packBarcode(product.id, pack.quantity) || product.primary_barcode,
+        selling_price: pack.pack_price,
+        mrp: Number(pack.mrp) > 0 ? pack.mrp : null,
+        net_qty: packName(pack, typeof product.unit === 'string' ? product.unit : product.unit?.code),
+    }))];
 };

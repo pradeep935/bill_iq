@@ -39,6 +39,20 @@ export const packProfit = (price, cost) => {
     return { profit, margin: number(price) > 0 ? profit / number(price) * 100 : null };
 };
 
+// Each fixed packet has its own barcode, made from the product and the packet size, so nothing extra is stored and
+// printed labels keep working when a price changes: 21, then the product number, then the size in thousandths.
+export const packBarcode = (productId, quantity) => {
+    const id = number(productId);
+    const size = Math.round(number(quantity) * 1000);
+    if (!(id > 0 && id <= 999999 && size > 0 && size <= 999999)) return '';
+    return `21${String(id).padStart(6, '0')}${String(size).padStart(6, '0')}`;
+};
+export const readPackBarcode = (code) => {
+    const found = /^21(\d{6})(\d{6})$/.exec(String(code || '').trim());
+    return found ? { productId: Number(found[1]), quantity: Number(found[2]) / 1000 } : null;
+};
+export const fixedPackOf = (packs, quantity) => (packs || []).find((pack) => isFixedPack(pack) && number(pack.quantity) === number(quantity)) || null;
+
 export const rateFor = (packs, quantity, usualRate) => {
     const amount = number(quantity);
     const pack = (packs || []).find((row) => !isFixedPack(row) && number(row.quantity) >= amount - 0.0000001);

@@ -4,7 +4,7 @@ import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
-import { allowsFraction, applyPackRate, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
+import { allowsFraction, applyPackRate, fixedPackOf, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -733,21 +733,33 @@ const addProduct = async (product, fromScan = false) => {
     const batch = (product.batches || []).find((item) => Number(item.id || 0) === Number(product.batch_id || 0));
     const available = Number(batch?.available_stock ?? product.available_stock ?? 0);
     const allowNegative = Boolean(product.allow_negative_stock) && !(batch?.id || product.batch_id);
-    if (!(localMode.value && product.available_stock === null) && product.product_type !== 'service' && product.item_type !== 'non_stock' && !allowNegative && available <= 0) {
-        showStockHelp(`Not enough stock of ${product.name}: ${Math.max(0, available)} available, 1 needed.`);
+    // A packet's own label was scanned: the line is that packet, not one loose unit.
+    const pack = product.scanned_pack ? fixedPackOf(product.sale_packs, product.scanned_pack) : null;
+    if (product.scanned_pack && (!pack || priceType.value !== 'retail')) {
+        showToast(`Packet labels work at the retail price. Search ${product.name} and type the quantity.`, 'error');
+        return false;
+    }
+    const needed = pack ? Number(pack.quantity) : 1;
+    if (!(localMode.value && product.available_stock === null) && product.product_type !== 'service' && product.item_type !== 'non_stock' && !allowNegative && (pack ? available < needed : available <= 0)) {
+        showStockHelp(`Not enough stock of ${product.name}: ${Math.max(0, available)} available, ${needed} needed.`);
         return false;
     }
     const variantId = product.product_variant_id || '';
     const batchId = batch?.id || product.batch_id || '';
-    const existing = form.items.find((item) => !item.pack_snapshot && Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
+    const existing = form.items.find((item) => (pack ? item.pack_snapshot?.factor === needed : !item.pack_snapshot) && Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
     let touched = existing;
     if (existing) {
-        if (isStockItem(existing) && cartStockQuantity(existing) + 1 > Number(existing.available_stock || 0)) {
-            showStockHelp(`Not enough stock of ${existing.product}: ${existing.available_stock} available, ${Number(existing.quantity || 0) + 1} needed.`);
+        if (isStockItem(existing) && cartStockQuantity(existing) + needed > Number(existing.available_stock || 0)) {
+            showStockHelp(`Not enough stock of ${existing.product}: ${existing.available_stock} available, ${roundQty(Number(existing.quantity || 0) + needed)} needed.`);
             return false;
         }
-        existing.quantity = roundQty(Number(existing.quantity || 0) + 1);
-        applyPackRate(existing);
+        if (pack) {
+            existing.pack_snapshot.count = Number(existing.pack_snapshot.count || 0) + 1;
+            syncFixedPack(existing);
+        } else {
+            existing.quantity = roundQty(Number(existing.quantity || 0) + 1);
+            applyPackRate(existing);
+        }
     } else {
         touched = {
             product_id: product.id,
@@ -780,9 +792,15 @@ const addProduct = async (product, fromScan = false) => {
             previous_purchase: null,
             ...packFields(product, priceType.value),
         };
-        // Less than one unit left of something sold loose: start with what is there.
-        if (allowsFraction(touched) && !allowNegative && touched.available_stock !== null && touched.available_stock < 1) touched.quantity = touched.available_stock;
-        applyPackRate(touched);
+        if (pack) {
+            touched.pack_snapshot = selectFixedPack(pack, touched.unit);
+            touched.mrp = Number(pack.mrp || 0) || null;
+            syncFixedPack(touched);
+        } else {
+            // Less than one unit left of something sold loose: start with what is there.
+            if (allowsFraction(touched) && !allowNegative && touched.available_stock !== null && touched.available_stock < 1) touched.quantity = touched.available_stock;
+            applyPackRate(touched);
+        }
         form.items.push(touched);
         touched = form.items[form.items.length - 1];
     }
@@ -820,6 +838,7 @@ const scan = async (code) => {
             branch_id: form.branch_id,
             warehouse_id: form.warehouse_id,
             price_type: priceType.value,
+            packs: 1,
         });
         if (!product) throw new Error('Product not found in the offline catalog.');
         if (localMode.value && unsupportedOfflineInventory(product, product.batch_id)) throw new Error('This item requires online batch or serial validation.');

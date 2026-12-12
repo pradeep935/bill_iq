@@ -62,6 +62,9 @@
           <button class="bill-menu" type="button" aria-label="Open menu" title="Open menu" @click="menuOpen = true">
             <span class="bill-nav-icon" v-html="iconSvg('menu')"></span>
           </button>
+          <button v-if="page !== 'dashboard'" class="bill-back" type="button" aria-label="Back" title="Back" @click="goBack">
+            <span class="bill-nav-icon" v-html="iconSvg('arrow-left')"></span>
+          </button>
           <slot name="topbar-title" />
         </div>
         <button v-if="roleId !== 1" class="bill-mobile-search-toggle" type="button" aria-label="Search invoices, customers and products" aria-controls="bill-global-search" :aria-expanded="mobileSearchOpen" @click="toggleMobileSearch">
@@ -179,6 +182,12 @@ onMounted(() => nextTick(() => navRef.value?.querySelector('a.active')?.scrollIn
 const menuOpen = ref(false);
 const mobileSearchOpen = ref(false);
 const globalSearchInput = ref(null);
+
+// The installed app has no browser toolbar, so it carries its own Back button.
+function goBack() {
+    if (window.history.length > 1) window.history.back();
+    else router.visit(routeUrl('business.dashboard', '/business-dashboard'));
+}
 
 function toggleMobileSearch() {
     mobileSearchOpen.value = !mobileSearchOpen.value;
@@ -374,6 +383,7 @@ const sections = [
 
 const iconPaths = {
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  'arrow-left': '<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>',
   ellipsis: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   'layout-dashboard': '<rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/>',
   'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',

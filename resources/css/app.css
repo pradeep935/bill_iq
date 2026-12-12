@@ -1023,6 +1023,10 @@ body:has(.bill-app) header:not(.bill-topbar):not(.crud-drawer-header):not(.produ
 .bill-toolbar-actions,
 .pos-net-slot { display: inline-flex; align-items: center; flex: 0 0 auto; }
 .pos-net-slot:empty { display: none; }
+.bill-back { display: none; flex: 0 0 auto; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid #d8e0eb; border-radius: 8px; background: #fff; color: #344159; cursor: pointer; }
+.bill-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (display-mode: standalone) { .bill-back { display: inline-flex; } }
+@media print { .bill-back { display: none; } }
 .bill-top-actions {
     display: flex;
     align-items: center;

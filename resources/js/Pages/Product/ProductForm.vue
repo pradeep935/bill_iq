@@ -220,8 +220,10 @@ const suggestedSku = computed(() => {
     return (parts.join('-').replace(/-+/g, '-').slice(0, 32) || 'PRD');
 });
 
+// Raised by "Regenerate barcode", for when the suggested number is already taken.
+const barcodeAttempt = ref(0);
 const suggestedBarcode = computed(() => {
-    const seed = compactToken(`${form.brand} ${normalizedProductName.value} ${form.variant}`).replace(/\s/g, '');
+    const seed = compactToken(`${form.brand} ${normalizedProductName.value} ${form.variant}`).replace(/\s/g, '') + (barcodeAttempt.value || '');
     let hash = 0;
 
     for (let index = 0; index < seed.length; index++) {
@@ -594,13 +596,28 @@ const syncPrimaryBarcode = () => {
     };
 };
 
+// Like the other smart fields, a suggested barcode follows the name while it is typed. Stopping at
+// the first letter gave every product starting with that letter the same barcode.
 const applySuggestedBarcode = (force = false) => {
-    if (!suggestedBarcode.value || (!force && form.primary_barcode)) {
+    if (!suggestedBarcode.value) {
+        return;
+    }
+
+    const row = barcodes.value[0];
+    const written = [form.primary_barcode, row?.barcode].some((code) => code && code !== autoFilled.primary_barcode);
+
+    if (!force && (written || (row?.barcode && !row.is_primary))) {
         return;
     }
 
     form.primary_barcode = suggestedBarcode.value;
+    autoFilled.primary_barcode = form.primary_barcode;
     syncPrimaryBarcode();
+};
+
+const regenerateBarcode = () => {
+    barcodeAttempt.value += 1;
+    applySuggestedBarcode(true);
 };
 
 // What was filled in by itself. Such a field keeps following the name while it is being typed;
@@ -833,6 +850,7 @@ const fillForm = (product = {}) => {
     hsnSearch.value = product?.hsn_code || '';
     hsnResults.value = [];
     autoFilled = {};
+    barcodeAttempt.value = 0;
     selectedHsnRecord.value = (props.references?.hsn_codes || []).find((hsn) => String(hsn.id) === String(product?.hsn_master_id || product?.hsn_id)) || null;
     clientErrors.value = {};
     attemptedSave.value = false;
@@ -1871,7 +1889,7 @@ const saveProduct = () => {
 
                                     <button
                                         type="button"
-                                        @click="applySuggestedBarcode(true)"
+                                        @click="regenerateBarcode"
                                     >
                                         Regenerate barcode
                                     </button>

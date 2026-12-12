@@ -127,7 +127,18 @@ async function saveCatalog() {
     }
 }
 
+// Download (or refresh an expired) catalog by itself as soon as the server is reachable.
+let autoTried = false;
+watch([api, downloadedAt, expired, storage], () => {
+    if (autoTried || downloading.value || locked.value || api.value !== 'available') return;
+    if (['checking', 'unavailable'].includes(storage.value)) return;
+    if (downloadedAt.value && !expired.value) return;
+    autoTried = true;
+    void saveCatalog();
+});
+
 watch(context, (scope) => {
+    autoTried = false;
     download?.abort();
     downloadedAt.value = null;
     synchronizedAt.value = null;

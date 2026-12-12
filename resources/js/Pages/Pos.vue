@@ -23,7 +23,7 @@ import PosPendingBills from '@/Components/Billing/PosPendingBills.vue';
 import PosRecovery from '@/Components/Billing/PosRecovery.vue';
 import { createOfflineDatabase } from '../Support/offlineDatabase.js';
 import { offlineBasePath, offlineScope } from '../Support/offlineContext.js';
-import { enrollOfflineAccess } from '../Support/offlineAccess.js';
+import { enrollOfflineAccess, hasOfflineAccess } from '../Support/offlineAccess.js';
 import { catalogExpired, catalogRequest } from '../Support/offlineStorage.js';
 import { syncOfflineCounter } from '../Support/offlineSync.js';
 import { beginOnlineAttempt, findOfflineProducts, offlineBillForPrint, offlineReferences, pendingBills, resolveOnlineAttempt, saveOfflineCashSale, unsupportedOfflineInventory } from '../Support/offlineSales.js';
@@ -52,6 +52,7 @@ const catalogRefreshRequired = ref(false);
 const localCartPrice = ref(null);
 const localBills = ref([]);
 const setupAccess = ref(false);
+const accessEnrolled = ref(localBase ? hasOfflineAccess(localBase) : true);
 const accessPassphrase = ref('');
 const preparingLocal = ref(false);
 let sessionChannel;
@@ -471,6 +472,7 @@ const saveOfflineAccess = async () => {
         await enrollOfflineAccess(localBase, scope, accessPassphrase.value,
             () => !disposed && scope === counter.value && !localStatus.value.locked && localStatus.value.connection === 'Online');
         setupAccess.value = false;
+        accessEnrolled.value = true;
         showToast('Offline reopening enabled for this counter.', 'success');
     } catch (error) {
         showToast(error.message, 'error');
@@ -1353,11 +1355,11 @@ onUnmounted(() => {
                     <a :href="offlineCatalogUrl.replace('/offline-catalog', '')">Reconnect or lock</a>
                 </template>
                 <template v-else-if="localStatus.downloaded">
-                    <button v-if="localStatus.connection === 'Online'" type="button" @click="setupAccess = !setupAccess">Enable offline reopening</button>
+                    <button v-if="localStatus.connection === 'Online' && accessEnrolled" type="button" @click="setupAccess = !setupAccess">Change offline PIN</button>
                     <button v-else-if="['Offline', 'API unavailable'].includes(localStatus.connection)" type="button" :disabled="preparingLocal" @click="useLocalCounter">Open offline checkout</button>
-                    <form v-if="setupAccess && localStatus.connection === 'Online'" @submit.prevent="saveOfflineAccess">
-                        <label>Offline passphrase <input v-model="accessPassphrase" type="password" autocomplete="new-password" required minlength="8" /></label>
-                        <button :disabled="preparingLocal">Enable reopening</button>
+                    <form v-if="(setupAccess || !accessEnrolled) && localStatus.connection === 'Online'" @submit.prevent="saveOfflineAccess">
+                        <label>Offline PIN <input v-model="accessPassphrase" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="new-password" required placeholder="4 to 6 digits" /></label>
+                        <button :disabled="preparingLocal">Set PIN</button>
                     </form>
                 </template>
                 <a v-if="!localMode && !localStatus.downloaded && ['Offline', 'API unavailable'].includes(localStatus.connection)"

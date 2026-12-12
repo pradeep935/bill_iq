@@ -18,7 +18,7 @@ async function verifier(passphrase, salt) {
 }
 
 export async function enrollOfflineAccess(base, scope, passphrase, stillAuthorized) {
-    if (passphrase.length < 8) throw new Error('Use an offline passphrase of at least 8 characters.');
+    if (!/^\d{4,6}$/.test(passphrase)) throw new Error('Use an offline PIN of 4 to 6 digits.');
     const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
     const hash = await verifier(passphrase, salt);
     if (!stillAuthorized()) throw new Error('The POS session changed. Reload POS.');

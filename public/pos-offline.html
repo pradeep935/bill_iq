@@ -17,7 +17,7 @@
     <p role="status">The billing server is unreachable.</p>
     <p>Unlock this counter if offline reopening was enabled, or reconnect to open your POS session.</p>
     <form id="offline-unlock" hidden>
-        <label>Offline passphrase <input type="password" autocomplete="off" required></label>
+        <label>Offline PIN <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="off" required></label>
         <button type="submit">Unlock offline POS</button>
         <p id="offline-unlock-error" role="alert"></p>
     </form>

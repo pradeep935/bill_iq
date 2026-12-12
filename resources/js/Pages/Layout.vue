@@ -183,7 +183,7 @@ const menuOpen = ref(false);
 const mobileSearchOpen = ref(false);
 const globalSearchInput = ref(null);
 
-// The installed app has no browser toolbar, so it carries its own Back button.
+// The installed app has no browser toolbar, so the header carries its own Back button.
 function goBack() {
     if (window.history.length > 1) window.history.back();
     else router.visit(routeUrl('business.dashboard', '/business-dashboard'));

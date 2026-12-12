@@ -102,6 +102,8 @@
           </div>
         </div>
 
+        <span id="pos-net-slot" class="pos-net-slot"></span>
+
         <div class="bill-top-actions" v-if="isSalesInvoicePage">
           <a v-if="canBill && permissions['sales.create'] !== false" :href="routeUrl('app.sales.pos', '/app/sales/pos')" title="Create a new sales invoice">
             <span class="bill-nav-icon" v-html="iconSvg('receipt')"></span>

@@ -222,7 +222,7 @@ for (const base of ['', '/bl']) {
             await context.setOffline(true);
             await offlinePage.reload();
             // This device is ready for offline use, so the saved counter opens by itself.
-            await expect(offlinePage.getByText('Offline checkout · Cash only')).toBeVisible();
+            await expect(offlinePage.getByText('Offline · Cash only')).toBeVisible();
             expect(await offlinePage.content()).not.toContain('private-session-token');
             await expect(offlinePage.goto(`${fixture.origin}${base}/login`)).rejects.toThrow();
             await context.setOffline(false);
@@ -263,7 +263,7 @@ test('POS downloads paginated data and preserves scoped catalog and queue on fai
 
         fixture.state.rejectCustomers = true;
         fixture.state.productName = 'Incomplete refresh';
-        await status.getByRole('button', { name: 'Refresh catalog' }).click();
+        await page.evaluate(() => window.dispatchEvent(new Event('billiq-refresh-catalog')));
         await expect(status).toContainText('Catalog download failed');
         const persisted = await storagePage.evaluate(async () => {
             const { createOfflineDatabase } = await import('/test-modules/offlineDatabase.js');
@@ -277,7 +277,7 @@ test('POS downloads paginated data and preserves scoped catalog and queue on fai
         await expect(status).toContainText('API unavailable');
         await expect(status).toContainText('Catalog downloaded');
         await context.setOffline(true);
-        await expect(status.getByText('Offline', { exact: true })).toBeVisible();
+        await expect(page.locator('.pos-net')).toHaveText('Offline');
         await context.setOffline(false);
         const logoutPage = await context.newPage();
         await logoutPage.goto(fixture.origin + fixture.pos);
@@ -305,9 +305,9 @@ test('two browser counters sell the last downloaded unit and the second retains 
         const pages = await Promise.all(contexts.map(async (context) => {
             const page = await context.newPage();
             await page.goto(fixture.origin + fixture.pos);
-            await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+            await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
             await context.setOffline(true);
-            await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+            await expect(page.getByText('Offline · Cash only')).toBeVisible();
             await page.getByPlaceholder('Search products or barcode').fill('dark-55');
             await page.getByPlaceholder('Search products or barcode').press('Enter');
             await page.getByRole('button', { name: /Save Offline Cash Bill/ }).click();
@@ -318,11 +318,11 @@ test('two browser counters sell the last downloaded unit and the second retains 
         expect(references[0]).not.toBe(references[1]);
         await contexts[0].setOffline(false);
         // Back online the bills are sent and the live POS opens by itself.
-        await expect(pages[0].getByText('Offline checkout · Cash only')).toHaveCount(0);
+        await expect(pages[0].getByText('Offline · Cash only')).toHaveCount(0);
         await pages[0].getByText(/Pending bills \(\d+\)|Synced bills/).click();
         await expect(pages[0].getByText('Invoice INV-OFF-1')).toBeVisible();
         await contexts[1].setOffline(false);
-        await expect(pages[1].getByText('Offline checkout · Cash only')).toHaveCount(0);
+        await expect(pages[1].getByText('Offline · Cash only')).toHaveCount(0);
         await pages[1].getByText(/Pending bills \(\d+\)/).click();
         await expect(pages[1].getByText('Conflict', { exact: true })).toBeVisible();
         await expect(pages[1].getByRole('button', { name: references[1] })).toBeVisible();
@@ -342,12 +342,12 @@ test('offline cash checkout reopens after refresh and browser restart', async ({
     try {
         let page = browser.pages()[0];
         await page.goto(address);
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         // No button: the device prepares itself for offline use once the catalog is downloaded.
         await page.waitForFunction(() => Boolean(localStorage.getItem('billiq-offline-access:/bl')));
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         await browser.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         // The offline page links the POS styles itself; without them the screen comes up unstyled.
         await expect(page.locator('link[rel=stylesheet][href*="/build/assets/Pos-"]')).toHaveCount(1);
         await expect(page.getByRole('button', { name: 'UPI', exact: true })).toHaveCount(0);
@@ -379,7 +379,7 @@ test('offline cash checkout reopens after refresh and browser restart', async ({
         await thermal.popup.close();
         expect(fixture.state.requests).toEqual([]);
         await page.reload();
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         await page.getByText('Pending bills (1)').click();
         await page.getByRole('button', { name: reference }).click();
         const afterRefresh = await openOfflinePrint(page, 'Print 80 mm', '80mm', testInfo.outputPath('pending-80mm.pdf'));
@@ -422,7 +422,7 @@ test('offline cash checkout reopens after refresh and browser restart', async ({
         fixture.state.sync.reject = false;
         await browser.setOffline(false);
         // Back online the live POS opens by itself; open the saved bill there.
-        await expect(page.getByText('Offline checkout · Cash only')).toHaveCount(0);
+        await expect(page.getByText('Offline · Cash only')).toHaveCount(0);
         await page.getByText(/Pending bills \(\d+\)/).click();
         await page.getByRole('button', { name: /^OFF-/ }).click();
         await page.getByRole('button', { name: 'Retry this bill' }).click();
@@ -430,7 +430,7 @@ test('offline cash checkout reopens after refresh and browser restart', async ({
         expect(fixture.state.sync.actions.some(({ manualRetry }) => manualRetry)).toBe(true);
         await expect(detail.getByText('Invoice INV-OFF-1')).toBeVisible();
         await browser.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         // The list may already be open (the same page switched to the local workspace without a reload).
         const savedRow = page.getByRole('button', { name: reference });
         if (!(await savedRow.isVisible())) await page.getByText(/Synced bills/).first().click();
@@ -452,9 +452,9 @@ test('sync retains stock conflicts and verifies a lost response without another 
     fixture.state.sync.enabled = true;
     try {
         await page.goto(fixture.origin + fixture.pos);
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         await context.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         const search = page.getByPlaceholder('Search products or barcode');
         await search.fill('dark-55');
         await search.press('Enter');
@@ -467,7 +467,7 @@ test('sync retains stock conflicts and verifies a lost response without another 
         await page.getByRole('button', { name: /Save Offline Cash Bill/ }).click();
         await expect(page.getByText('Pending bills (2)')).toBeVisible();
         await context.setOffline(false);
-        await expect(page.getByText('Offline checkout · Cash only')).toHaveCount(0);
+        await expect(page.getByText('Offline · Cash only')).toHaveCount(0);
         await page.getByText(/Pending bills \(\d+\)/).click();
         await expect(page.getByText('Only 0 are available.')).toBeVisible();
         await expect(page.getByText('Conflict', { exact: true })).toBeVisible();
@@ -493,7 +493,7 @@ test('offline print wraps long bill details across A4 pages and reprinting leave
     const fixture = await servePos('');
     try {
         await page.goto(fixture.origin + fixture.pos);
-        await expect(page.getByText(/Catalog downloaded/)).toBeVisible();
+        await expect(page.getByText(/Catalog downloaded/)).toBeAttached();
         const storage = await context.newPage();
         await storage.goto(`${fixture.origin}/test-modules`);
         await storage.evaluate(async () => {
@@ -555,7 +555,7 @@ test('offline print wraps long bill details across A4 pages and reprinting leave
             return Promise.all([db.salesQueue, db.syncLogs, db.devices, db.stockAdjustments, db.printProfiles].map((table) => table.toArray()));
         });
         const before = await localState();
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         await page.getByText('Pending bills (2)').click();
         await page.getByRole('button', { name: bills.long }).click();
         const multi = await openOfflinePrint(page, 'Print A4', 'a4', testInfo.outputPath('multi-page-a4.pdf'));
@@ -597,12 +597,12 @@ test('expired authorization blocks new offline bills and leaves bills, deduction
     fixture.state.checkoutCatalog = true;
     try {
         await page.goto(fixture.origin + fixture.pos);
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         const storage = await context.newPage();
         await storage.goto(`${fixture.origin}/test-modules`);
         await storage.evaluate(() => import('/test-modules/offlineDatabase.js'));
         await context.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         await page.getByPlaceholder('Search products or barcode').fill('dark-55');
         await page.getByPlaceholder('Search products or barcode').press('Enter');
         await page.getByRole('button', { name: /Save Offline Cash Bill/ }).click();
@@ -624,10 +624,10 @@ test('expired authorization blocks new offline bills and leaves bills, deduction
         fixture.state.rejectCustomers = true;
         await context.setOffline(false);
         await page.reload();
-        await expect(page.getByText(/Catalog downloaded.*Refresh required/)).toBeVisible();
+        await expect(page.getByText(/Catalog downloaded.*Refresh required/)).toBeAttached();
         await expect(page.getByText('Catalog download failed', { exact: false })).toBeVisible();
         await context.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         await expect(page.getByText('Refresh the catalog online before starting another offline bill.', { exact: true })).toBeVisible();
         await expect(page.getByText('Pending bills (1)')).toBeVisible();
         expect(await storage.evaluate(async () => {
@@ -640,7 +640,7 @@ test('expired authorization blocks new offline bills and leaves bills, deduction
         await page.reload();
         await expect(page.getByText(/Catalog downloaded.*Refresh required/)).toHaveCount(0);
         // The old text also goes while the download is still running; wait for the new catalog.
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         await expect(page.getByText('Pending bills (1)')).toBeVisible();
         const result = await storage.evaluate(async ({ scope, previousGeneration }) => {
             const { createOfflineDatabase } = await import('/test-modules/offlineDatabase.js');
@@ -663,7 +663,7 @@ test('offline checkout rolls back the bill, stock, and sequence together', async
     fixture.state.checkoutCatalog = true;
     try {
         await page.goto(fixture.origin + fixture.pos);
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         const storagePage = await context.newPage();
         await storagePage.goto(`${fixture.origin}/test-modules`);
         const results = await storagePage.evaluate(async (scope) => {
@@ -765,10 +765,10 @@ test('POS downloads and inspects an encrypted pending-bill archive from the reco
     const fixture = await servePos('');
     fixture.state.checkoutCatalog = true;
     try {
-        await page.goto(fixture.origin + fixture.pos);
-        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeVisible();
+        await page.goto(fixture.origin + fixture.pos + '?recovery=1');
+        await expect(page.getByText('Catalog downloaded', { exact: false })).toBeAttached();
         await context.setOffline(true);
-        await expect(page.getByText('Offline checkout · Cash only')).toBeVisible();
+        await expect(page.getByText('Offline · Cash only')).toBeVisible();
         await page.getByPlaceholder('Search products or barcode').fill('dark-55');
         await page.getByPlaceholder('Search products or barcode').press('Enter');
         await page.getByRole('button', { name: /Save Offline Cash Bill/ }).click();

@@ -127,18 +127,22 @@ async function saveCatalog() {
     }
 }
 
-// Download (or refresh an expired) catalog by itself as soon as the server is reachable.
-let autoTried = false;
-watch([api, downloadedAt, expired, storage], () => {
-    if (autoTried || downloading.value || locked.value || api.value !== 'available') return;
+// The catalog downloads and refreshes by itself (nobody presses a button): on first use, when it expired, and
+// when the data on this device is over six hours old. A failed try is repeated after ten minutes.
+let lastAutoAt = 0;
+function autoRefresh() {
+    if (downloading.value || locked.value || api.value !== 'available' || !browserOnline.value) return;
     if (['checking', 'unavailable'].includes(storage.value)) return;
-    if (downloadedAt.value && !expired.value) return;
-    autoTried = true;
+    if (Date.now() - lastAutoAt < 10 * 60 * 1000) return;
+    const stale = downloadedAt.value && Date.now() - Date.parse(downloadedAt.value) > 6 * 3600 * 1000;
+    if (downloadedAt.value && !expired.value && !stale) return;
+    lastAutoAt = Date.now();
     void saveCatalog();
-});
+}
+watch([api, downloadedAt, expired, storage], autoRefresh);
 
 watch(context, (scope) => {
-    autoTried = false;
+    lastAutoAt = 0;
     download?.abort();
     downloadedAt.value = null;
     synchronizedAt.value = null;
@@ -154,7 +158,8 @@ onMounted(async () => {
     }
     window.addEventListener('online', connectivityChanged);
     window.addEventListener('offline', connectivityChanged);
-    timer = window.setInterval(probeApi, 30000);
+    timer = window.setInterval(() => { void probeApi(); autoRefresh(); }, 30000);
+    window.addEventListener('billiq-refresh-catalog', saveCatalog);
     void probeApi();
     try {
         await db.open();
@@ -172,6 +177,7 @@ onUnmounted(() => {
     download?.abort();
     sessionChannel?.close();
     window.clearInterval(timer);
+    window.removeEventListener('billiq-refresh-catalog', saveCatalog);
     window.removeEventListener('online', connectivityChanged);
     window.removeEventListener('offline', connectivityChanged);
     // Let an interrupted download finish rolling back its staged records.
@@ -181,24 +187,29 @@ onUnmounted(() => {
 
 <template>
     <aside class="offline-pos-status" aria-label="Offline POS status">
+        <Teleport to="#pos-net-slot" defer>
+            <strong :class="['pos-net', connection === 'Online' ? 'on' : 'off']" :title="catalogLabel">{{ connection === 'Online' ? 'Online' : 'Offline' }}</strong>
+        </Teleport>
         <div role="status">
-            <strong>{{ connection }}</strong>
-            <span>{{ catalogLabel }}</span>
-            <span>{{ localStorageLabel }}</span>
-            <span>Last successful synchronization {{ lastSync ? new Date(lastSync).toLocaleString() : '—' }}</span>
-            <span v-if="errorMessage">{{ errorMessage }}</span>
+            <span v-if="errorMessage" class="pos-net-error">{{ errorMessage }}</span>
+            <span class="pos-net-sr">
+                <span>{{ connection }}</span>
+                <span>{{ catalogLabel }}</span>
+                <span>{{ localStorageLabel }}</span>
+                <span>Last successful synchronization {{ lastSync ? new Date(lastSync).toLocaleString() : '—' }}</span>
+            </span>
         </div>
-        <button
-            type="button"
-            :disabled="!context || locked || !browserOnline || api !== 'available' || downloading || ['checking', 'unavailable'].includes(storage)"
-            @click="saveCatalog"
-        >{{ downloadedAt ? 'Refresh catalog' : 'Download catalog' }}</button>
     </aside>
 </template>
 
 <style scoped>
-.offline-pos-status { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .55rem .75rem; background: #eef3f8; border-radius: .5rem; font-size: .82rem; }
-.offline-pos-status div { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
-.offline-pos-status button { color: #1749b9; font-weight: 600; }
-.offline-pos-status button:disabled { opacity: .55; cursor: default; }
+.offline-pos-status { margin: 0; padding: 0; }
+.pos-net-error { display: block; padding: .3rem .75rem; color: #b42318; font-size: .85rem; }
+.pos-net-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+</style>
+<style>
+.pos-net { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .75rem; border-radius: 999px; font-size: .85rem; font-weight: 700; white-space: nowrap; }
+.pos-net::before { content: ''; width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; }
+.pos-net.on { color: #137a47; background: #e6f6ee; }
+.pos-net.off { color: #b42318; background: #fdecea; }
 </style>

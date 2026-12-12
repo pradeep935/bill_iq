@@ -1021,6 +1021,8 @@ body:has(.bill-app) header:not(.bill-topbar):not(.crud-drawer-header):not(.produ
 }
 
 .bill-toolbar-actions,
+.pos-net-slot { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.pos-net-slot:empty { display: none; }
 .bill-top-actions {
     display: flex;
     align-items: center;

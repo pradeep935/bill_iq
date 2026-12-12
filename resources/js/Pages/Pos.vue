@@ -51,6 +51,8 @@ const localCatalog = ref(null);
 const catalogRefreshRequired = ref(false);
 const localCartPrice = ref(null);
 const localBills = ref([]);
+// The backup / recovery panel is for support staff only: open POS with ?recovery=1.
+const showRecovery = new URLSearchParams(window.location.search).has('recovery');
 const accessEnrolled = ref(localBase ? hasOfflineAccess(localBase) : true);
 const preparingLocal = ref(false);
 let sessionChannel;
@@ -1378,11 +1380,11 @@ onUnmounted(() => {
             <p v-if="offlineCatalogUrl && !localDb" role="status">Offline checkout requires a secure browser connection.</p>
             <div v-if="localDb && counter && !localStatus.locked" class="pos-local-controls">
                 <template v-if="localMode">
-                    <strong>Offline checkout · Cash only</strong>
-                    <span>Stock is based on this counter's downloaded catalog.</span>
-                    <span v-if="localCatalog?.downloadedAt">Catalog refreshed {{ new Date(localCatalog.downloadedAt).toLocaleString() }}</span>
+                    <Teleport to="#pos-net-slot" defer :disabled="Boolean(offlineWorkspace)">
+                        <strong class="pos-net off" title="Bills are saved on this device and sent when the internet is back.">Offline · Cash only</strong>
+                    </Teleport>
                     <strong v-if="catalogRefreshRequired" role="status">Refresh the catalog online before starting another offline bill.</strong>
-                    <a :href="offlineCatalogUrl.replace('/offline-catalog', '')">Reconnect or lock</a>
+                    <a v-if="offlineWorkspace" :href="offlineCatalogUrl.replace('/offline-catalog', '')">Try online</a>
                 </template>
                 <template v-else-if="localStatus.downloaded">
                     <button v-if="['Offline', 'API unavailable'].includes(localStatus.connection)" type="button" :disabled="preparingLocal" @click="useLocalCounter">Open offline checkout</button>
@@ -1393,7 +1395,7 @@ onUnmounted(() => {
             <PosPendingBills v-if="!localStatus.locked" :bills="localBills" :format-money="formatMoney"
                 :sync-running="syncRunning" :online="browserOnline" :message="syncMessage"
                 @sync="synchronize(true, $event)" @print="printSavedOfflineBill" />
-            <PosRecovery v-if="localDb && counter && !localStatus.locked"
+            <PosRecovery v-if="showRecovery && localDb && counter && !localStatus.locked"
                 :key="`${counter.business_id}:${counter.operator_id}:${counter.branch_id}:${counter.warehouse_id}`"
                 :db="localDb" :context="counter" :endpoint="offlineCatalogUrl.replace(/-catalog$/, '-sync')"
                 :online="browserOnline" @restored="refreshLocalBills().then(() => synchronize())" />

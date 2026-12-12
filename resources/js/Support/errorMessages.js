@@ -37,7 +37,12 @@ export const normalizeAxiosError = (error) => {
         return Promise.reject(error);
     }
 
-    const data = error.response.data || {};
+    // A server page (HTML text) is not an error object: spreading it would turn it into one entry per letter.
+    const data = error.response.data && typeof error.response.data === 'object' ? error.response.data : {};
+    if (error.response.status === 419 && !data.message) {
+        data.message = 'Your session has expired. Reload the page and log in again.';
+    }
+    error.response.data = data;
     const first = firstErrorMessage(error, data.message || 'Request failed.');
 
     error.response.data = {

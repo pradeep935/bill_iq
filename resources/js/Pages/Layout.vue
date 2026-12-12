@@ -518,7 +518,15 @@ const logout = () => {
     channel.postMessage(Number(inertiaPage.props.auth.user.id));
     channel.close();
   }
-  return router.post(url);
+  // The session may already be gone (or this tab's token is old): the server answers "Page Expired".
+  // The person wanted to leave anyway, so go to the login page instead of showing an error.
+  const leave = router.on('invalid', (event) => {
+    if ([401, 419].includes(event.detail.response?.status)) {
+      event.preventDefault();
+      window.location.href = new URL(base === '/' ? '/' : `${base}/`, window.location.origin).href;
+    }
+  });
+  return router.post(url, {}, { onFinish: () => leave() });
 };
 
 watchEffect(() => {

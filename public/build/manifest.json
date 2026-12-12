@@ -166,12 +166,8 @@
       "assets/PartyPicker-CwXq6Z-Q.css"
     ]
   },
-  "_Pos-DskJM6RU.css": {
-    "file": "assets/Pos-DskJM6RU.css",
-    "src": "_Pos-DskJM6RU.css"
-  },
-  "_Pos-Dtb_TMey.js": {
-    "file": "assets/Pos-Dtb_TMey.js",
+  "_Pos-B9psF7uY.js": {
+    "file": "assets/Pos-B9psF7uY.js",
     "name": "Pos",
     "isDynamicEntry": true,
     "imports": [
@@ -192,8 +188,12 @@
       "assets/Pos-DskJM6RU.css"
     ]
   },
-  "_ProductForm-8STb5UIy.js": {
-    "file": "assets/ProductForm-8STb5UIy.js",
+  "_Pos-DskJM6RU.css": {
+    "file": "assets/Pos-DskJM6RU.css",
+    "src": "_Pos-DskJM6RU.css"
+  },
+  "_ProductForm-BbJN8Ghe.js": {
+    "file": "assets/ProductForm-BbJN8Ghe.js",
     "name": "ProductForm",
     "isDynamicEntry": true,
     "imports": [
@@ -385,7 +385,7 @@
     ]
   },
   "resources/js/Pages/Accounting/Expenses.vue": {
-    "file": "assets/Expenses-D456Wtue.js",
+    "file": "assets/Expenses-CqZScJta.js",
     "name": "Expenses",
     "src": "resources/js/Pages/Accounting/Expenses.vue",
     "isDynamicEntry": true,
@@ -583,7 +583,7 @@
     ]
   },
   "resources/js/Pages/Inventory/BatchExpiry.vue": {
-    "file": "assets/BatchExpiry-BMQwYkB9.js",
+    "file": "assets/BatchExpiry-CyCQFBXy.js",
     "name": "BatchExpiry",
     "src": "resources/js/Pages/Inventory/BatchExpiry.vue",
     "isDynamicEntry": true,
@@ -909,7 +909,7 @@
     ]
   },
   "resources/js/Pages/Product/Index.vue": {
-    "file": "assets/Index-B59-ardK.js",
+    "file": "assets/Index-CU6A4Mwa.js",
     "name": "Index",
     "src": "resources/js/Pages/Product/Index.vue",
     "isDynamicEntry": true,
@@ -917,7 +917,7 @@
       "_dateFormat-D72tiT35.js",
       "_AppLoadingState-Bbo3F1Cq.js",
       "resources/js/Pages/Layout.vue",
-      "_ProductForm-8STb5UIy.js",
+      "_ProductForm-BbJN8Ghe.js",
       "resources/js/Pages/Product/LabelModal.vue",
       "_CrudTable-BnIMnEka.js",
       "_RowActionMenu-7efK9G5s.js",
@@ -1358,7 +1358,7 @@
     ]
   },
   "resources/js/Pages/Setup/Workspace.vue": {
-    "file": "assets/Workspace-Cgl-kt-6.js",
+    "file": "assets/Workspace-BB3J5l6w.js",
     "name": "Workspace",
     "src": "resources/js/Pages/Setup/Workspace.vue",
     "isDynamicEntry": true,
@@ -1369,7 +1369,7 @@
       "_AppLoadingState-Bbo3F1Cq.js"
     ],
     "css": [
-      "assets/Workspace-BVDx622W.css"
+      "assets/Workspace-DyVF3Pw3.css"
     ]
   },
   "resources/js/Pages/Staff/Workspace.vue": {
@@ -1404,7 +1404,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-CSqfWntr.js",
+    "file": "assets/app-AvcFp17a.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -1445,11 +1445,11 @@
       "resources/js/Pages/Platform/Index.vue",
       "resources/js/Pages/Platform/Notices.vue",
       "resources/js/Pages/Platform/Plans.vue",
-      "_Pos-Dtb_TMey.js",
+      "_Pos-B9psF7uY.js",
       "resources/js/Pages/Product/HsnMaster.vue",
       "resources/js/Pages/Product/Index.vue",
       "resources/js/Pages/Product/LabelModal.vue",
-      "_ProductForm-8STb5UIy.js",
+      "_ProductForm-BbJN8Ghe.js",
       "resources/js/Pages/Profile/Edit.vue",
       "resources/js/Pages/Purchase/InventoryOrders.vue",
       "resources/js/Pages/Purchase/Network.vue",
@@ -1484,13 +1484,13 @@
     ]
   },
   "resources/js/offlinePos.js": {
-    "file": "assets/offlinePos-aLwIQB2D.js",
+    "file": "assets/offlinePos-EVh_zudv.js",
     "name": "offlinePos",
     "src": "resources/js/offlinePos.js",
     "isEntry": true,
     "imports": [
       "_dateFormat-D72tiT35.js",
-      "_Pos-Dtb_TMey.js",
+      "_Pos-B9psF7uY.js",
       "_closeSuggestions-DOY9Beic.js",
       "_PartyPicker-DS0RodWx.js",
       "_SearchSelect-SiWTjMcw.js",

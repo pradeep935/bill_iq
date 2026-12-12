@@ -16,6 +16,7 @@ class InvoiceDocumentRenderer
         }
         $sale['items'] = $this->invoiceItems($sale);
         $a4Options = $business['a4_print_options'];
+        $a5 = $a4Options['paper_size'] === 'A5';
         $money = fn ($value): string => 'Rs. ' . number_format((float) $value, 2);
         // A proforma uses the same page with its own heading and without payment amounts.
         $title = $sale['document_title'] ?? 'Tax Invoice';
@@ -121,7 +122,7 @@ class InvoiceDocumentRenderer
         $termsBlock = $a4Options['show_terms'] ? '<div><h4>Declaration / Terms</h4><p>' . $terms . '</p></div>' : '<div></div>';
         $signatureBlock = $a4Options['show_signature'] ? '<div class="signature"><p>For : ' . e($business['name']) . '</p><strong>Authorized Signatory</strong></div>' : '<div></div>';
 
-        return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($sale['invoice_number']) . '</title>' . $this->invoiceCss() . '</head><body>' . $printAction . '<main class="invoice-page">'
+        return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($sale['invoice_number']) . '</title>' . $this->invoiceCss() . ($a5 ? $this->a5Css() : '') . '</head><body>' . $printAction . '<main class="invoice-page">'
             . '<h1 class="title">' . e($title) . '</h1>'
             . $seller
             . $billTo
@@ -137,7 +138,7 @@ class InvoiceDocumentRenderer
     public function salesInvoicePdf(array $sale)
     {
         return Pdf::loadHTML($this->renderSalesInvoice($sale, true, true))
-            ->setPaper('a4', 'portrait')
+            ->setPaper($this->business((int) ($sale['business_id'] ?? 0))['a4_print_options']['paper_size'] === 'A5' ? 'a5' : 'a4', 'portrait')
             ->download($this->salesInvoiceFilename($sale));
     }
 
@@ -275,7 +276,7 @@ class InvoiceDocumentRenderer
         $state = ($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-');
         $logo = ($business['show_logo_on_invoice'] ?? true) ? $this->embeddedImage((string) ($business['logo_path'] ?? '')) : '';
         $seller = $options['show_business_info']
-            ? '<div class="center">' . ($logo ? '<img src="' . $logo . '" style="max-width:220px;height:62px" alt=""><br>' : '')
+            ? '<div class="center">' . ($logo ? '<img src="' . $logo . '" style="max-width:260px;height:88px" alt=""><br>' : '')
                 . '<div class="store">' . e($business['name']) . '</div>' . e($this->oneLine($business['address'])) . '<br>Phone no.: ' . e($business['phone'] ?: '-') . ' | Email: ' . e($business['email'] ?: '-') . '<br>GSTIN: ' . e($business['gstin'] ?: '-') . ' | State: ' . e($business['state'] ?: '-') . '</div>'
             : '<div class="store center">' . e($title) . '</div>';
 
@@ -307,7 +308,7 @@ class InvoiceDocumentRenderer
         $width = $footer ? round(100 / count($footer), 2) : 100;
         $footerTable = $footer ? '<table class="join footer"><tr>' . implode('', array_map(fn ($cell) => '<td style="width:' . $width . '%">' . $cell . '</td>', $footer)) . '</tr></table>' : '';
 
-        return '<!doctype html><html><head><meta charset="utf-8"><title>' . e($sale['invoice_number']) . '</title>' . $this->pdfCss() . '</head><body>'
+        return '<!doctype html><html><head><meta charset="utf-8"><title>' . e($sale['invoice_number']) . '</title>' . $this->pdfCss() . ($options['paper_size'] === 'A5' ? $this->a5PdfCss() : '') . '</head><body>'
             . '<div class="title">' . e($title) . '</div>'
             . '<table class="join"><tr><td>' . $seller . '</td></tr></table>'
             . $meta
@@ -401,6 +402,7 @@ class InvoiceDocumentRenderer
         ]));
         $profile['thermal_print_options'] = array_map(fn ($value) => (bool) $value, $profile['thermal_print_options']);
         $profile['a4_print_options'] = array_map(fn ($value) => (bool) $value, $profile['a4_print_options']);
+        $profile['a4_print_options']['paper_size'] = $business['a4_print_options']['paper_size'];
         $profile['terms'] = $business['configured_terms'];
         $profile['logo_data'] = $business['show_logo_on_invoice'] || $business['show_logo_on_thermal_receipt']
             ? $this->embeddedImage($business['logo_path']) : '';
@@ -453,6 +455,7 @@ class InvoiceDocumentRenderer
     private function defaultA4PrintOptions(): array
     {
         return [
+            'paper_size' => 'A4',
             'show_business_info' => true,
             'show_customer_info' => true,
             'show_hsn' => true,
@@ -683,10 +686,29 @@ class InvoiceDocumentRenderer
         return implode(' ', $parts);
     }
 
+    /** The same invoice fitted to half the page. Phones keep the stacked screen layout. */
+    private function a5Css(): string
+    {
+        return '<style>@page{size:A5 portrait;margin:5mm}@media print,(min-width:821px){'
+            . 'body{font-size:8.5px}.invoice-page{width:138mm;min-height:0}.title{font-size:11px;padding:2px 0}'
+            . '.seller{padding:3px 4px}.seller-logo{height:20mm;max-width:70mm;margin-bottom:2px}.seller h2{font-size:12px;margin-bottom:1px}.seller p,.bill-to p,.footer-grid p{margin:1px 0}'
+            . '.meta div{min-height:0;padding:2px 4px}.meta span,.bill-to>span,.amount-row span{font-size:7.5px}.bill-to{min-height:0;padding:3px 4px}.bill-to h3{margin:2px 0;font-size:9px}'
+            . '.items th,.items td,.amount-row td,.amount-row th,.tax-summary th,.tax-summary td{padding:2px}.items strong{font-size:8.5px}.items,.tax-summary{font-size:8px}'
+            . '.amount-row{grid-template-columns:1fr 1fr}.amount-row>div{min-height:0;padding:3px 4px;border-right:1px solid #555}.you-saved{font-size:9.5px;margin-top:3px}'
+            . '.footer-grid{grid-template-columns:1fr 1fr 1fr}.footer-grid>div{min-height:0;padding:3px 4px;border-right:1px solid #555}.footer-grid>div:last-child{border-right:0}.footer-grid h4{font-size:8px;margin-bottom:2px}.signature p{margin-bottom:14px}'
+            . '.upi img{width:18mm;height:18mm}.upi{flex-wrap:wrap}.upi div{font-size:8px}.invoice-page>p.center{font-size:8px!important;margin:3px 0!important}}'
+            . '@media print{html,body{width:138mm}}</style>';
+    }
+
+    private function a5PdfCss(): string
+    {
+        return '<style>@page{margin:5mm}body{font-size:7.5px}td,th{padding:2px}.title{font-size:10px;padding:2px}.store{font-size:11px}.party{font-size:8.5px}.label{font-size:7px}.you-saved{font-size:9px}.footer td{height:50px}</style>';
+    }
+
     private function invoiceCss(): string
     {
         return '<style>
 .you-saved{margin:6px 0 0;font-size:12px;font-weight:700}.item-note{font-weight:400;color:#333}.upi{display:flex;align-items:center;gap:6px;margin-top:4px}.upi img{width:24mm;height:24mm;flex:0 0 auto}.upi div{font-size:9.5px;overflow-wrap:anywhere}.doc-note{padding:4px 8px;border:1px solid #555;border-top:0}.doc-note p{margin:2px 0}
-@page{size:A4 portrait;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.18}.action-bar{position:sticky;top:0;text-align:center;padding:10px;background:#f3f4f6}.action-bar button{min-height:36px;padding:7px 14px;border:1px solid #111;background:#fff;color:#111;font-weight:700;cursor:pointer}.invoice-page{width:198mm;min-height:281mm;margin:0 auto;background:#fff}.title{margin:0;padding:4px 0;border:1px solid #555;border-bottom:0;text-align:center;font-size:13px;font-weight:800}.invoice-head{border:1px solid #555}.seller{padding:8px 6px;text-align:center;border-bottom:1px solid #555}.seller-logo{display:block;margin:0 auto 5px;max-width:70mm;height:24mm;object-fit:contain}.seller h2{margin:0 0 3px;font-size:15px;text-transform:uppercase}.seller p,.bill-to p,.footer-grid p{margin:2px 0}.meta{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.meta div{min-height:27px;padding:5px;border-right:1px solid #555}.meta div:last-child{border-right:0}.meta span,.bill-to>span,.amount-row span{display:block;font-size:9px}.meta strong{display:block;margin-top:1px}.bill-to{min-height:72px;padding:5px;border:1px solid #555;border-top:0}.bill-to h3{margin:5px 0;font-size:11px;text-transform:uppercase}.items,.amount-row table,.tax-summary{width:100%;border-collapse:collapse}.items th,.items td,.amount-row td,.amount-row th,.tax-summary th,.tax-summary td{padding:4px;border:1px solid #555;vertical-align:top}.items th,.tax-summary th{font-weight:800}.items strong{font-size:10.5px}.right{text-align:right}.center{text-align:center}.strong,.total-row td{font-weight:800}.total-row td{background:#fafafa}.amount-row{display:grid;grid-template-columns:1fr 1fr;border-left:1px solid #555;border-right:1px solid #555}.amount-row>div{min-height:70px;padding:6px;border-right:1px solid #555}.amount-row table th,.amount-row table td{border-top:0;border-right:0}.amount-row table tr:last-child td{border-bottom:0}.tax-summary th{text-align:center}.tax-summary .total-row td:first-child{text-align:right}.footer-grid{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid #555;border-top:0}.footer-grid>div{min-height:76px;padding:6px;border-right:1px solid #555}.footer-grid>div:last-child{border-right:0}.footer-grid h4{margin:0 0 5px;font-size:10px}.signature{text-align:center}.signature p{margin-bottom:30px}.signature strong{display:block}.invoice-page table{page-break-inside:auto}.invoice-page tr{page-break-inside:avoid;page-break-after:auto}@media(max-width:820px){body{background:#fff}.invoice-page{width:100%;min-height:auto}.amount-row,.footer-grid{grid-template-columns:1fr}.amount-row>div,.footer-grid>div{border-right:0}.items,.tax-summary{font-size:10px}}@media print{html,body{width:200mm;min-height:0;background:#fff}.no-print{display:none}.invoice-page{width:190mm;min-height:0;height:auto;margin:0;break-after:avoid;page-break-after:avoid}.title{padding:3px 0}.seller{padding:5px 6px}.seller-logo{height:20mm}.bill-to{min-height:64px}.amount-row>div{min-height:62px}.footer-grid>div{min-height:68px}.signature p{margin-bottom:22px}}</style>';
+@page{size:A4 portrait;margin:5mm}*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.18}.action-bar{position:sticky;top:0;text-align:center;padding:10px;background:#f3f4f6}.action-bar button{min-height:36px;padding:7px 14px;border:1px solid #111;background:#fff;color:#111;font-weight:700;cursor:pointer}.invoice-page{width:198mm;min-height:281mm;margin:0 auto;background:#fff}.title{margin:0;padding:4px 0;border:1px solid #555;border-bottom:0;text-align:center;font-size:13px;font-weight:800}.invoice-head{border:1px solid #555}.seller{padding:8px 6px;text-align:center;border-bottom:1px solid #555}.seller-logo{display:block;margin:0 auto 5px;max-width:90mm;height:32mm;object-fit:contain}.seller h2{margin:0 0 3px;font-size:15px;text-transform:uppercase}.seller p,.bill-to p,.footer-grid p{margin:2px 0}.meta{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.meta div{min-height:27px;padding:5px;border-right:1px solid #555}.meta div:last-child{border-right:0}.meta span,.bill-to>span,.amount-row span{display:block;font-size:9px}.meta strong{display:block;margin-top:1px}.bill-to{min-height:72px;padding:5px;border:1px solid #555;border-top:0}.bill-to h3{margin:5px 0;font-size:11px;text-transform:uppercase}.items,.amount-row table,.tax-summary{width:100%;border-collapse:collapse}.items th,.items td,.amount-row td,.amount-row th,.tax-summary th,.tax-summary td{padding:4px;border:1px solid #555;vertical-align:top}.items th,.tax-summary th{font-weight:800}.items strong{font-size:10.5px}.right{text-align:right}.center{text-align:center}.strong,.total-row td{font-weight:800}.total-row td{background:#fafafa}.amount-row{display:grid;grid-template-columns:1fr 1fr;border-left:1px solid #555;border-right:1px solid #555}.amount-row>div{min-height:70px;padding:6px;border-right:1px solid #555}.amount-row table th,.amount-row table td{border-top:0;border-right:0}.amount-row table tr:last-child td{border-bottom:0}.tax-summary th{text-align:center}.tax-summary .total-row td:first-child{text-align:right}.footer-grid{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid #555;border-top:0}.footer-grid>div{min-height:76px;padding:6px;border-right:1px solid #555}.footer-grid>div:last-child{border-right:0}.footer-grid h4{margin:0 0 5px;font-size:10px}.signature{text-align:center}.signature p{margin-bottom:30px}.signature strong{display:block}.invoice-page table{page-break-inside:auto}.invoice-page tr{page-break-inside:avoid;page-break-after:auto}@media screen and (max-width:820px){body{background:#fff}.invoice-page{width:100%;min-height:auto}.amount-row,.footer-grid{grid-template-columns:1fr}.amount-row>div,.footer-grid>div{border-right:0}.items,.tax-summary{font-size:10px}}@media print{html,body{width:200mm;min-height:0;background:#fff}.no-print{display:none}.invoice-page{width:190mm;min-height:0;height:auto;margin:0;break-after:avoid;page-break-after:avoid}.title{padding:3px 0}.seller{padding:5px 6px}.seller-logo{height:29mm}.bill-to{min-height:64px}.amount-row>div{min-height:62px}.footer-grid>div{min-height:68px}.signature p{margin-bottom:22px}}</style>';
     }
 }

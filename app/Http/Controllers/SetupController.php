@@ -156,6 +156,7 @@ class SetupController extends Controller
             'show_logo_on_thermal_receipt' => ['nullable', 'boolean'],
             'thermal_footer_text' => ['nullable', 'string', 'max:255'],
             'a4_print_options' => ['nullable', 'array'],
+            'a4_print_options.paper_size' => ['nullable', 'in:A4,A5'],
             'a4_print_options.show_business_info' => ['nullable', 'boolean'],
             'a4_print_options.show_customer_info' => ['nullable', 'boolean'],
             'a4_print_options.show_hsn' => ['nullable', 'boolean'],
@@ -343,6 +344,7 @@ class SetupController extends Controller
     private function defaultA4PrintOptions(): array
     {
         return [
+            'paper_size' => 'A4',
             'show_business_info' => true,
             'show_customer_info' => true,
             'show_hsn' => true,

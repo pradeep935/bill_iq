@@ -64,6 +64,11 @@ function documentStyle(thermal, width) {
     `;
 }
 
+function paperStyle(size) {
+    if (size !== 'A5') return '@page { size: A4 portrait; margin: 9mm; }';
+    return '@page { size: A5 portrait; margin: 5mm; } main.a4 { width: 138mm; font-size: 10px; } main.a4 h1 { font-size: 14px; } main.a4 th, main.a4 td { padding: 2px; } @media screen and (max-width: 760px) { main.a4 { width: 100%; } } @media print { main.a4 { width: 100%; } }';
+}
+
 export function offlineBillHtml(bill, profile, format) {
     if (!offlinePrintFormats.some((option) => option.value === format)) throw new Error('Choose a supported print format.');
     const thermal = format !== 'a4';
@@ -146,7 +151,7 @@ export function offlineBillHtml(bill, profile, format) {
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <title>${escape(official || bill.temporary_reference)} · Bill IQ</title>
-        <style>${documentStyle(thermal, width)}</style><style id="paper-size">${thermal ? '' : '@page { size: A4 portrait; margin: 9mm; }'}</style>
+        <style>${documentStyle(thermal, width)}</style><style id="paper-size">${thermal ? '' : paperStyle(info.a4_print_options?.paper_size)}</style>
         </head><body><div class="actions"><button type="button" id="print-offline-bill">Print / Save PDF</button></div>
         <main class="${thermal ? 'thermal' : 'a4'}" data-format="${format}">
         <header>${company}<h2>${title}</h2>

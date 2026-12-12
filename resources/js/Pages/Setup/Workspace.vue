@@ -47,6 +47,7 @@ const profileForm = reactive({
     show_logo_on_thermal_receipt: props.businessProfile.show_logo_on_thermal_receipt ?? false,
     thermal_footer_text: props.businessProfile.thermal_footer_text || 'Thank You',
     a4_print_options: {
+        paper_size: props.businessProfile.a4_print_options?.paper_size || 'A4',
         show_business_info: props.businessProfile.a4_print_options?.show_business_info ?? true,
         show_customer_info: props.businessProfile.a4_print_options?.show_customer_info ?? true,
         show_hsn: props.businessProfile.a4_print_options?.show_hsn ?? true,
@@ -360,12 +361,13 @@ const removeLogo = () => {
                 <label><span>IFSC Code</span><input v-model="profileForm.bank_ifsc" placeholder="IFSC code" /></label>
                 <label><span>Account Holder</span><input v-model="profileForm.bank_account_holder" placeholder="Account holder name" /></label>
                 <label><span>UPI ID (QR on bill)</span><input v-model="profileForm.upi_id" placeholder="yourshop@okhdfcbank" autocapitalize="none" spellcheck="false" /></label>
-                <label><span>Default Print</span><select v-model="profileForm.default_print_format"><option value="a4">A4 Invoice</option><option value="thermal">80mm Thermal</option></select></label>
-                <label class="check-field"><input v-model="profileForm.show_logo_on_invoice" type="checkbox" /><span>Show logo on A4 invoice</span></label>
+                <label><span>Default Print</span><select v-model="profileForm.default_print_format"><option value="a4">Full Invoice (A4 / A5)</option><option value="thermal">80mm Thermal</option></select></label>
+                <label><span>Invoice Paper Size</span><select v-model="profileForm.a4_print_options.paper_size"><option value="A4">A4</option><option value="A5">A5</option></select></label>
+                <label class="check-field"><input v-model="profileForm.show_logo_on_invoice" type="checkbox" /><span>Show logo on invoice</span></label>
                 <label class="span-2"><span>Terms & Conditions</span><textarea v-model="profileForm.invoice_terms" placeholder="Terms shown at invoice footer"></textarea></label>
                 <div class="print-option-card span-2">
                     <div class="print-option-head">
-                        <strong>A4 Invoice Print</strong>
+                        <strong>Full Invoice Print</strong>
                         <span>Fields visible on full tax invoice</span>
                     </div>
                     <div class="print-check-grid">

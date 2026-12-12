@@ -53,6 +53,7 @@
                         </div>
                     @endif
 
+                    <div class="login-fields">
                     <div class="form-group">
                         <label>Email Address</label>
                         <input type="email" name="username" class="form-control" value="{{ old('username') }}" placeholder="Enter your email" required autofocus>
@@ -80,10 +81,12 @@
                     <div class="text-center mt-4">
                         <button type="submit" class="full">Open Dashboard</button>
                     </div>
+                    </div>
 
-                    <div class="install-app" id="install-app" hidden>
+                    <div class="install-app" id="install-app">
                         <button type="button" class="install-app-button" id="install-app-button">Install Bill IQ app</button>
-                        <small id="install-app-note">Works on mobile and computer, and keeps billing when the internet is off.</small>
+                        <small id="install-app-note">Install the app, open it, then log in there. It works on mobile and computer, and keeps billing when the internet is off.</small>
+                        <a href="#" id="login-in-browser" class="login-in-browser">Login in browser instead</a>
                     </div>
                 </form>
             </section>
@@ -111,43 +114,53 @@
     .install-app-button { width: 100%; padding: 11px 14px; border: 1.5px solid #2457d6; border-radius: 10px; background: #fff; color: #2457d6; font-weight: 700; cursor: pointer; }
     .install-app-button:hover { background: #eef3ff; }
     .install-app small { display: block; margin-top: 6px; color: #667; }
+    .install-first .login-fields { display: none; }
+    .install-first .install-app-button { background: #2457d6; color: #fff; padding: 14px; font-size: 1.05rem; }
+    .login-in-browser { display: none; margin-top: 12px; font-size: .85rem; color: #667; text-decoration: underline; }
+    .install-first .login-in-browser { display: inline-block; }
 </style>
 <script>
     (function () {
         var box = document.getElementById('install-app');
         var button = document.getElementById('install-app-button');
         var note = document.getElementById('install-app-note');
+        var browserLink = document.getElementById('login-in-browser');
         if (!box || !button) return;
         var worker = document.querySelector('meta[name="pos-service-worker"]');
         if (worker && window.isSecureContext && 'serviceWorker' in navigator) {
             navigator.serviceWorker.register(worker.content).catch(function () {});
         }
         var installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-        if (installed) return;
+        var wantsBrowser = /[?&]browser=1/.test(location.search);
+        // Inside the installed app: normal login. In a browser tab: install first, then log in inside the app.
+        if (installed || wantsBrowser || !window.isSecureContext) { box.hidden = installed; return; }
+        document.body.classList.add('install-first');
         var prompt = null;
         var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
         window.addEventListener('beforeinstallprompt', function (event) {
             event.preventDefault();
             prompt = event;
-            box.hidden = false;
         });
         window.addEventListener('appinstalled', function () {
             prompt = null;
-            box.hidden = true;
+            button.hidden = true;
+            note.textContent = 'Bill IQ is installed. Open the Bill IQ app from your desktop or home screen and log in there.';
         });
-        if (ios) {
-            box.hidden = false;
-            note.textContent = 'On iPhone: tap the Share button, then "Add to Home Screen".';
-        }
+        if (ios) note.textContent = 'On iPhone: tap the Share button, then "Add to Home Screen". Open the app from the home screen and log in there.';
         button.addEventListener('click', function () {
             if (prompt) {
                 prompt.prompt();
-                prompt.userChoice.finally(function () { prompt = null; box.hidden = true; });
+                prompt.userChoice.finally(function () { prompt = null; });
             } else {
                 note.textContent = ios
                     ? 'Tap the Share button, then "Add to Home Screen".'
-                    : 'Open the browser menu and choose "Install app" or "Add to Home Screen".';
+                    : 'Open the browser menu and choose "Install Bill IQ" or "Add to Home Screen". If it is already installed, open the Bill IQ app.';
             }
+        });
+        browserLink.addEventListener('click', function (event) {
+            event.preventDefault();
+            document.body.classList.remove('install-first');
+            box.hidden = true;
         });
     })();
 </script>

@@ -1,6 +1,6 @@
 <script setup>
 import NewEntry from '../../Components/Common/NewEntry.vue';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import InventoryApi from '../Inventory/InventoryApi';
 import InventoryModuleScaffold from '../Inventory/Shared/InventoryModuleScaffold.vue';
@@ -18,24 +18,35 @@ const locations = ref([]);
 const transfers = ref([]);
 const batches = ref([]);
 const serials = ref([]);
-const pagination = ref({ current_page: 1, last_page: 1, total: 0, from: 0, to: 0 });
+// Each list has its own count; the pager and the cards follow the list they belong to.
+const emptyPages = { current_page: 1, last_page: 1, total: 0, from: 0, to: 0 };
+const page = ref(1);
+const pages = ref({});
+const pagination = computed(() => {
+    const own = tab.value === 'allocation'
+        ? [pages.value.batches, pages.value.serials].filter(Boolean).sort((a, b) => b.last_page - a.last_page)[0]
+        : pages.value[tab.value];
+    return { ...emptyPages, ...own, current_page: page.value };
+});
+const goToPage = (next) => { page.value = next; load(); };
+const total = (list) => pages.value[list]?.total || 0;
 const filters = reactive({ search: '', branch_id: '', warehouse_id: '', per_page: 25 });
 const editingLocationId = ref(null);
 const locationForm = reactive({ branch_id: '', warehouse_id: '', zone: '', aisle: '', rack: '', shelf: '', bin: '', status: 'active' });
 
 const cards = computed(() => [
     { label: 'Warehouses', value: refs.value.warehouses?.length || 0, tone: 'info' },
-    { label: 'Bins / Racks', value: locations.value.length, tone: 'good' },
-    { label: 'Stock Lines', value: balances.value.length, tone: 'money' },
-    { label: 'Transfers', value: transfers.value.length, tone: 'warn' },
-    { label: 'Batches', value: batches.value.length, tone: 'info' },
-    { label: 'Serials', value: serials.value.length, tone: 'bad' },
+    { label: 'Bins / Racks', value: total('bins'), tone: 'good' },
+    { label: 'Stock Lines', value: total('balances'), tone: 'money' },
+    { label: 'Transfers', value: total('requests'), tone: 'warn' },
+    { label: 'Batches', value: total('batches'), tone: 'info' },
+    { label: 'Serials', value: total('serials'), tone: 'bad' },
 ]);
 
 const selectedWarehouseName = (id) => refs.value.warehouses.find((w) => Number(w.id) === Number(id))?.name || '-';
 const selectedBranchName = (id) => refs.value.branches.find((b) => Number(b.id) === Number(id))?.name || '-';
-const params = () => ({ ...filters, page: pagination.value.current_page });
-const clearFilters = () => { filters.search = ''; filters.branch_id = ''; filters.warehouse_id = ''; pagination.value.current_page = 1; load(); };
+const params = () => ({ ...filters, page: page.value });
+const clearFilters = () => { filters.search = ''; filters.branch_id = ''; filters.warehouse_id = ''; page.value = 1; load(); };
 
 const load = async () => {
     loading.value = true;
@@ -43,18 +54,18 @@ const load = async () => {
     try {
         refs.value = await InventoryApi.stockReferences();
         const [stock, locs, transferRows, batchRows, serialRows] = await Promise.all([
-            InventoryApi.stockSummary(params()).catch(() => ({ stocks: [], pagination: {} })),
+            InventoryApi.stockSummary({ ...params(), view_mode: 'detailed' }).catch(() => ({ items: [] })),
             InventoryApi.warehouseLocations(params()).catch(() => ({ locations: [] })),
             InventoryApi.stockTransfers(params()).catch(() => ({ transfers: [] })),
-            InventoryApi.batchList(params()).catch(() => ({ batches: [] })),
-            InventoryApi.serialList(params()).catch(() => ({ serials: [] })),
+            InventoryApi.batchList(params()).catch(() => ({ items: [] })),
+            InventoryApi.serialList(params()).catch(() => ({ items: [] })),
         ]);
-        balances.value = stock.stocks || [];
+        balances.value = stock.items || [];
         locations.value = locs.locations || locs.data || [];
         transfers.value = transferRows.transfers || [];
-        batches.value = batchRows.batches || [];
-        serials.value = serialRows.serials || [];
-        pagination.value = stock.pagination || pagination.value;
+        batches.value = batchRows.items || [];
+        serials.value = serialRows.items || [];
+        pages.value = { bins: locs.pagination, balances: stock.pagination, requests: transferRows.pagination, batches: batchRows.pagination, serials: serialRows.pagination };
     } finally {
         loaded.value = true;
         loading.value = false;
@@ -106,6 +117,10 @@ const exportCsv = (rows, name) => {
     link.click();
 };
 
+const printPage = () => window.print();
+// A page number of one list means nothing in another.
+watch(tab, () => { if (page.value !== 1) goToPage(1); });
+
 const activeRows = computed(() => tab.value === 'bins' ? locations.value : tab.value === 'requests' ? transfers.value : tab.value === 'allocation' ? [...batches.value, ...serials.value] : balances.value);
 
 onMounted(load);
@@ -114,14 +129,14 @@ onMounted(load);
 <template>
     <Layout :page="page" :title="title">
         <template #topbar-title><div class="bill-page-title"><span>WAREHOUSE</span><h1>{{ title }}</h1><p>Live warehouse locations, balances, transfers, batch and serial allocation.</p></div></template>
-        <InventoryModuleScaffold :title="title" :subtitle="'All records are loaded from inventory stock and warehouse endpoints.'" :cards="cards" :loading="loading" :initial-loaded="loaded" :pagination="pagination" @page="(p) => { pagination.current_page = p; load(); }">
-            <template #toolbar><button @click="load">Refresh</button><button @click="exportCsv(activeRows, `${tab}.csv`)">Export CSV</button><button @click="window.print()">Print</button></template>
+        <InventoryModuleScaffold :title="title" :subtitle="'All records are loaded from inventory stock and warehouse endpoints.'" :cards="cards" :loading="loading" :initial-loaded="loaded" :pagination="pagination" @page="goToPage">
+            <template #toolbar><button @click="load">Refresh</button><button @click="exportCsv(activeRows, `${tab}.csv`)">Export CSV</button><button @click="printPage">Print</button></template>
             <template #section-actions><div class="tabs"><button v-for="t in ['bins','balances','requests','allocation']" :key="t" :class="{ active: tab === t }" @click="tab = t">{{ t }}</button></div></template>
             <template #filters>
-                <input aria-label="Search" v-model="filters.search" placeholder="Search product, batch, serial or transfer" @keyup.enter="load" />
-                <select aria-label="Branch" v-model="filters.branch_id" @change="load"><option value="">All branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
-                <select aria-label="Warehouse" v-model="filters.warehouse_id" @change="load"><option value="">All warehouses</option><option v-for="w in refs.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select>
-                <select aria-label="Rows per page" v-model="filters.per_page" @change="load"><option>10</option><option>25</option><option>50</option><option>100</option></select>
+                <input aria-label="Search" v-model="filters.search" placeholder="Search product, batch, serial or transfer" @keyup.enter="goToPage(1)" />
+                <select aria-label="Branch" v-model="filters.branch_id" @change="goToPage(1)"><option value="">All branches</option><option v-for="b in refs.branches" :key="b.id" :value="b.id">{{ b.name }}</option></select>
+                <select aria-label="Warehouse" v-model="filters.warehouse_id" @change="goToPage(1)"><option value="">All warehouses</option><option v-for="w in refs.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select>
+                <select aria-label="Rows per page" v-model="filters.per_page" @change="goToPage(1)"><option>10</option><option>25</option><option>50</option><option>100</option></select>
                 <button @click="clearFilters">Clear</button>
             </template>
 
@@ -144,7 +159,7 @@ onMounted(load);
                 </InventoryTable>
             </section>
 
-            <InventoryTable v-if="tab === 'balances'" :columns="[{key:'product_name',label:'Product'},{key:'sku',label:'SKU'},{key:'branch_name',label:'Branch'},{key:'warehouse_name',label:'Warehouse'},{key:'quantity',label:'Quantity'},{key:'stock_value',label:'Value'}]" :rows="balances" />
+            <InventoryTable v-if="tab === 'balances'" :columns="[{key:'product_name',label:'Product'},{key:'sku',label:'SKU'},{key:'branch',label:'Branch'},{key:'warehouse',label:'Warehouse'},{key:'quantity_on_hand',label:'Quantity'},{key:'stock_value',label:'Value'}]" :rows="balances" />
 
             <InventoryTable v-if="tab === 'requests'" :columns="[{key:'voucher_number',label:'Transfer No.'},{key:'transfer_date',label:'Date'},{key:'status',label:'Status'},{key:'source_warehouse_id',label:'From'},{key:'destination_warehouse_id',label:'To'},{key:'total_quantity',label:'Qty'}]" :rows="transfers">
                 <template #cell-source_warehouse_id="{ value }">{{ selectedWarehouseName(value) }}</template>

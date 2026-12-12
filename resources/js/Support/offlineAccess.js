@@ -9,33 +9,24 @@ export function revokeOfflineAccess(base, operatorId, matching = true) {
     }
 }
 
-async function verifier(passphrase, salt) {
-    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({
-        name: 'PBKDF2', hash: 'SHA-256', salt: new Uint8Array(salt), iterations: 600000,
-    }, material, 256);
-    return Array.from(new Uint8Array(bits)).join(',');
-}
-
-export async function enrollOfflineAccess(base, scope, passphrase, stillAuthorized) {
-    if (!/^\d{4,6}$/.test(passphrase)) throw new Error('Use an offline PIN of 4 to 6 digits.');
-    const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
-    const hash = await verifier(passphrase, salt);
+// A counter that was set up online may reopen without the server. Logging out removes it again.
+export async function enrollOfflineAccess(base, scope, stillAuthorized) {
     if (!stillAuthorized()) throw new Error('The POS session changed. Reload POS.');
-    localStorage.setItem(key(base), JSON.stringify({ ...scope, salt, verifier: hash }));
+    localStorage.setItem(key(base), JSON.stringify({ ...scope }));
 }
 
 export function hasOfflineAccess(base) {
-    return Boolean(localStorage.getItem(key(base)));
+    try {
+        const entry = JSON.parse(localStorage.getItem(key(base)));
+        // An entry from the old PIN version is not enough: it is replaced the next time POS opens online.
+        return Boolean(entry && !entry.verifier);
+    } catch {
+        return false;
+    }
 }
 
-export async function unlockOfflineAccess(base, passphrase) {
-    const raw = localStorage.getItem(key(base));
-    const entry = JSON.parse(raw);
-    if (!entry || !passphrase || await verifier(passphrase, entry.salt) !== entry.verifier
-        || raw !== localStorage.getItem(key(base))) {
-        throw new Error('Offline access could not be unlocked.');
-    }
-    const { operator_id, business_id, branch_id, warehouse_id } = entry;
+export async function unlockOfflineAccess(base) {
+    if (!hasOfflineAccess(base)) throw new Error('Offline access could not be unlocked.');
+    const { operator_id, business_id, branch_id, warehouse_id } = JSON.parse(localStorage.getItem(key(base)));
     return { operator_id, business_id, branch_id, warehouse_id };
 }

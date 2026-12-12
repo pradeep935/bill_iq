@@ -51,9 +51,7 @@ const localCatalog = ref(null);
 const catalogRefreshRequired = ref(false);
 const localCartPrice = ref(null);
 const localBills = ref([]);
-const setupAccess = ref(false);
 const accessEnrolled = ref(localBase ? hasOfflineAccess(localBase) : true);
-const accessPassphrase = ref('');
 const preparingLocal = ref(false);
 let sessionChannel;
 let disposed = false;
@@ -432,7 +430,7 @@ const synchronize = async (manual = false, onlyUuid = null) => {
 
 const connectivityChanged = () => {
     browserOnline.value = navigator.onLine;
-    if (browserOnline.value) void synchronize();
+    if (browserOnline.value) void (localMode.value ? returnOnline() : synchronize());
 };
 
 const useLocalCounter = async () => {
@@ -469,16 +467,48 @@ const saveOfflineAccess = async () => {
         await catalogRequest(props.offlineCatalogUrl, { ...scope, section: 'settings' });
         const { record } = await offlineReferences(localDb, scope);
         if (record.settings.offline_checkout_version !== 1) throw new Error('Refresh the catalog first.');
-        await enrollOfflineAccess(localBase, scope, accessPassphrase.value,
+        await enrollOfflineAccess(localBase, scope,
             () => !disposed && scope === counter.value && !localStatus.value.locked && localStatus.value.connection === 'Online');
-        setupAccess.value = false;
         accessEnrolled.value = true;
-        showToast('Offline reopening enabled for this counter.', 'success');
-    } catch (error) {
-        showToast(error.message, 'error');
+    } catch {
+        // Tried again the next time the catalog status changes.
     } finally {
-        accessPassphrase.value = '';
         preparingLocal.value = false;
+    }
+};
+
+// No buttons: once the catalog is on this device and the server is reachable, the device is ready for offline.
+watch(() => [localStatus.value.downloaded, localStatus.value.connection, accessEnrolled.value, counter.value], () => {
+    if (!localMode.value && localStatus.value.downloaded && localStatus.value.connection === 'Online' && !accessEnrolled.value) void saveOfflineAccess();
+});
+
+// The server cannot be reached: switch to the local workspace by itself (after a short wait, so one slow
+// request does not flip it). The cart must be empty; otherwise the button below is kept.
+let goOfflineTimer;
+watch(() => [localStatus.value.connection, localStatus.value.downloaded, localStatus.value.locked], () => {
+    clearTimeout(goOfflineTimer);
+    if (localMode.value || localStatus.value.locked || !localStatus.value.downloaded) return;
+    if (!['Offline', 'API unavailable'].includes(localStatus.value.connection)) return;
+    goOfflineTimer = setTimeout(() => {
+        if (!localMode.value && ['Offline', 'API unavailable'].includes(localStatus.value.connection) && !form.items.length && !form.id) void useLocalCounter();
+    }, 3000);
+});
+
+// Back online: send the saved bills, then return to the live POS by itself (never in the middle of a bill).
+let returning = false;
+const returnOnline = async () => {
+    const scope = counter.value;
+    if (!localMode.value || returning || !navigator.onLine || !scope || form.items.length || form.id || saving.value) return;
+    returning = true;
+    try {
+        const result = await catalogRequest(props.offlineCatalogUrl, { ...scope, section: 'status' });
+        if (result.available !== true) return;
+        await synchronize();
+        if (!form.items.length && !form.id && !saving.value) window.location.href = props.offlineCatalogUrl.replace('/offline-catalog', '');
+    } catch {
+        // Still unreachable (or the session ended): stay in the local workspace.
+    } finally {
+        returning = false;
     }
 };
 
@@ -1280,7 +1310,7 @@ onMounted(async () => {
     if (localDb) {
         window.addEventListener('online', connectivityChanged);
         window.addEventListener('offline', connectivityChanged);
-        syncTimer = window.setInterval(() => synchronize(), 15000);
+        syncTimer = window.setInterval(() => (localMode.value ? returnOnline() : synchronize()), 15000);
     }
     if (localBase && 'BroadcastChannel' in window) {
         sessionChannel = new BroadcastChannel(`billiq-pos-session:${localBase}`);
@@ -1355,12 +1385,7 @@ onUnmounted(() => {
                     <a :href="offlineCatalogUrl.replace('/offline-catalog', '')">Reconnect or lock</a>
                 </template>
                 <template v-else-if="localStatus.downloaded">
-                    <button v-if="localStatus.connection === 'Online' && accessEnrolled" type="button" @click="setupAccess = !setupAccess">Change offline PIN</button>
-                    <button v-else-if="['Offline', 'API unavailable'].includes(localStatus.connection)" type="button" :disabled="preparingLocal" @click="useLocalCounter">Open offline checkout</button>
-                    <form v-if="(setupAccess || !accessEnrolled) && localStatus.connection === 'Online'" @submit.prevent="saveOfflineAccess">
-                        <label>Offline PIN <input v-model="accessPassphrase" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" autocomplete="new-password" required placeholder="4 to 6 digits" /></label>
-                        <button :disabled="preparingLocal">Set PIN</button>
-                    </form>
+                    <button v-if="['Offline', 'API unavailable'].includes(localStatus.connection)" type="button" :disabled="preparingLocal" @click="useLocalCounter">Open offline checkout</button>
                 </template>
                 <a v-if="!localMode && !localStatus.downloaded && ['Offline', 'API unavailable'].includes(localStatus.connection)"
                     :href="`${localBase === '/' ? '' : localBase}/pos-offline.html`">Open saved counter</a>

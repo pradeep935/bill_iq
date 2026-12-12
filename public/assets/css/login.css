@@ -534,6 +534,7 @@ button.full:focus,
     }
 
     .login-card {
+        order: -1; /* phone and tablet: install / login first, the marketing panel below */
         min-height: initial;
         padding: 30px 24px 34px;
     }

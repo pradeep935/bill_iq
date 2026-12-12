@@ -62,8 +62,16 @@ const left = (c) => (c.days_left === null ? '' : c.days_left < 0 ? `expired ${-c
 const form = reactive({ id: null, name: '', gstin: '', phone: '', email: '' });
 const formOpen = ref(false);
 const exOpen = ref(false);
+// Users of one company: the super admin decides who may log in from a plain browser tab.
+const usOpen = ref(false);
+const usId = ref(null);
+const usCompany = computed(() => props.companies.find((c) => c.id === usId.value) || null);
+const openUsers = (c) => { closePanels(); usId.value = c.id; usOpen.value = true; scrollTop(); };
+const setBrowserLogin = (u, allowed) => {
+  router.post(`/app/platform/users/${u.id}/browser-login`, { allowed }, { preserveScroll: true });
+};
 const ex = reactive({ company: null, days: 7 });
-const closePanels = () => { exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
+const closePanels = () => { usOpen.value = false; exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
 const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 const openForm = (c) => {
   Object.assign(form, c ? { id: c.id, name: c.name, gstin: c.gstin || '', phone: c.phone || '', email: c.email || '' } : { id: null, name: '', gstin: '', phone: '', email: '' });
@@ -249,6 +257,20 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
+      <div v-if="usOpen && usCompany" class="bq-entry open">
+        <div class="bq-entry-head"><strong>Browser login: {{ usCompany.name }}</strong><button type="button" class="bq-entry-close" @click="usOpen = false">Close</button></div>
+        <p class="ex-note">By default users must log in inside the installed Bill IQ app. Switch on "Allow browser" only for a user who may log in from a normal browser tab.</p>
+        <p v-if="!usCompany.browser_login_ready" class="warn">Run the browser_login_allowed SQL on the database first.</p>
+        <p v-if="!usCompany.team.length" class="ex-note">No users in this company.</p>
+        <label v-for="u in usCompany.team" :key="u.id" class="us-row">
+          <span><b>{{ u.name }}</b> <small>{{ u.email }}</small></span>
+          <span class="us-switch">
+            <input type="checkbox" :checked="u.browser_login" :disabled="!usCompany.browser_login_ready" @change="setBrowserLogin(u, $event.target.checked)">
+            Allow browser
+          </span>
+        </label>
+      </div>
+
       <div v-if="exOpen" class="bq-entry open">
         <div class="bq-entry-head"><strong>Add days: {{ ex.company?.name }}</strong><button type="button" class="bq-entry-close" @click="exOpen = false">Close</button></div>
         <p class="ex-note">Now: {{ ex.company?.plan ? `${ex.company.plan} till ${day(ex.company.plan_ends)}` : 'no plan yet' }}. The days are added to the end date, or from today if it has already ended.</p>
@@ -365,6 +387,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
                   <button type="button" :disabled="!(c.owner?.email || c.email)" @click="run(() => mail(c))">Send email</button>
                   <button type="button" @click="run(() => openFollow(c))">Follow-up / note</button>
                   <hr>
+                  <button type="button" @click="run(() => openUsers(c))">Users &amp; browser login</button>
                   <button type="button" @click="run(() => openExtend(c))">Extend days</button>
                   <button type="button" @click="run(() => openPlan(c))">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
                   <hr>
@@ -485,6 +508,9 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .pf-form input,.pf-form select,.pf-form textarea{min-height:38px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px;font-weight:500}
 .pf-form-actions{display:flex;align-items:end}
 .pf-form-actions .save{min-height:38px;padding:8px 20px;color:#fff;background:#2457d6;border:1px solid #2457d6;border-radius:8px;font-weight:800;cursor:pointer}
+.us-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #e8edf5;font-size:14px}
+.us-row small{color:#758197;margin-left:6px}
+.us-switch{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
 .ex-note{margin:0 0 10px;color:#5f6d82;font-size:13px}
 .hist{margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:12px}
 .hist p{margin:6px 0}.hist span{display:block;color:#758197}

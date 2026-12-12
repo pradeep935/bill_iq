@@ -90,4 +90,23 @@ class PlatformTest extends TestCase
         $this->actingAs($super)->delete("/app/platform/notices/{$id}")->assertRedirect();
         $this->actingAs($owner)->getJson('/app/notices/active')->assertJsonCount(0, 'notices');
     }
+
+    public function test_super_admin_decides_who_may_log_in_from_a_browser(): void
+    {
+        $id = DB::table('companies')->insertGetId(['name' => 'Gate Co', 'created_at' => now(), 'updated_at' => now()]);
+        $super = User::factory()->create(['tenant_id' => null, 'role_id' => 1, 'is_active' => 1, 'status' => 'active']);
+        $staff = User::factory()->create(['role_id' => 3, 'is_active' => 1, 'status' => 'active']);
+        DB::table('company_user_access')->insert(['company_id' => $id, 'user_id' => $staff->id, 'access_role' => 'staff', 'is_default' => 1, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($super)->get('/app/platform')->assertOk()->assertSee($staff->email);
+
+        $this->actingAs($super)->post("/app/platform/users/{$staff->id}/browser-login", ['allowed' => true])->assertRedirect();
+        $this->assertSame(1, (int) DB::table('users')->where('id', $staff->id)->value('browser_login_allowed'));
+        $this->actingAs($super)->post("/app/platform/users/{$staff->id}/browser-login", ['allowed' => false])->assertRedirect();
+        $this->assertSame(0, (int) DB::table('users')->where('id', $staff->id)->value('browser_login_allowed'));
+
+        // Nobody else may switch it, and a super admin row is never touched.
+        $this->actingAs($staff)->post("/app/platform/users/{$staff->id}/browser-login", ['allowed' => true])->assertForbidden();
+        $this->actingAs($super)->post("/app/platform/users/{$super->id}/browser-login", ['allowed' => true])->assertNotFound();
+    }
 }

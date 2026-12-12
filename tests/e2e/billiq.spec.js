@@ -56,7 +56,7 @@ async function shot(page, name) {
 }
 
 async function login(page) {
-  await page.goto('/login');
+  await page.goto('/login?browser=1');
   await expect(page.getByRole('heading', { name: /Login to Bill IQ/i })).toBeVisible();
   await shot(page, '01-login.png');
   await page.getByPlaceholder('admin@gmail.com').fill('browser.tester@example.test');

@@ -36,6 +36,7 @@
             <section class="login-card" id="login">
                 <form action="{{ url('/login') }}" class="form-horizontal fix-w login-form-wrap" autocomplete="off" method="POST">
                     {{ csrf_field() }}
+                    <input type="hidden" name="app_mode" id="login-app-mode" value="0">
 
                     <div class="form-kicker">Secure Workspace</div>
                     <h1>Login to Bill IQ</h1>
@@ -86,7 +87,7 @@
                     <div class="install-app" id="install-app">
                         <button type="button" class="install-app-button" id="install-app-button">Install Bill IQ app</button>
                         <small id="install-app-note">Install the app, open it, then log in there. It works on mobile and computer, and keeps billing when the internet is off.</small>
-                        <a href="#" id="login-in-browser" class="login-in-browser">Login in browser instead</a>
+                        <a href="#" id="login-in-browser" class="login-in-browser">Super admin: login in browser</a>
                     </div>
                 </form>
             </section>
@@ -132,6 +133,8 @@
         }
         var installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
         var wantsBrowser = /[?&]browser=1/.test(location.search);
+        var appMode = document.getElementById('login-app-mode');
+        if (installed && appMode) appMode.value = '1';
         // Inside the installed app: normal login. In a browser tab: install first, then log in inside the app.
         if (installed || wantsBrowser || !window.isSecureContext) { box.hidden = installed; return; }
         document.body.classList.add('install-first');

@@ -16,9 +16,10 @@ class PlatformController extends Controller
 
         $companies = DB::table('companies')->orderByDesc('id')->get();
         $phoneCol = Schema::hasColumn('users', 'phone') ? 'users.phone' : DB::raw('NULL as phone');
+        $browserCol = Schema::hasColumn('users', 'browser_login_allowed') ? 'users.browser_login_allowed' : DB::raw('0 as browser_login_allowed');
         $access = DB::table('company_user_access')
             ->join('users', 'users.id', '=', 'company_user_access.user_id')
-            ->select('company_user_access.company_id', 'users.id as user_id', $phoneCol, 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status')
+            ->select('company_user_access.company_id', 'users.id as user_id', $phoneCol, 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status', $browserCol)
             ->get()->groupBy('company_id');
         $subs = Schema::hasTable('business_subscriptions')
             ? DB::table('business_subscriptions')
@@ -57,6 +58,11 @@ class PlatformController extends Controller
                 'created_at' => $c->created_at,
                 'owner' => $owner ? ['name' => $owner->name, 'email' => $owner->email] : null,
                 'users' => $team->count(),
+                'team' => $team->filter(fn ($u) => (int) $u->role_id !== 1)->map(fn ($u) => [
+                    'id' => $u->user_id, 'name' => $u->name, 'email' => $u->email,
+                    'browser_login' => (bool) $u->browser_login_allowed,
+                ])->values(),
+                'browser_login_ready' => Schema::hasColumn('users', 'browser_login_allowed'),
                 'plan' => $sub->plan_name ?? null,
                 'plan_status' => $sub->status ?? 'no plan',
                 'plan_ends' => $sub->ends_at ?? ($sub->trial_ends_at ?? null),
@@ -131,6 +137,18 @@ class PlatformController extends Controller
             ->update(['status' => $suspend ? 'suspended' : 'active', 'updated_at' => now()]);
 
         return back()->with('success', $suspend ? 'Company suspended.' : 'Company activated.');
+    }
+
+    /** Super admin lets one user log in from a normal browser tab (everyone else must use the installed app). */
+    public function browserLogin(Request $request, int $id)
+    {
+        abort_unless($request->user()?->isSuperAdmin(), 403);
+        $data = $request->validate(['allowed' => ['required', 'boolean']]);
+        abort_unless(Schema::hasColumn('users', 'browser_login_allowed'), 409, 'The browser_login_allowed column is missing. Run the SQL first.');
+        abort_unless(DB::table('users')->where('id', $id)->where('role_id', '!=', 1)->exists(), 404);
+        DB::table('users')->where('id', $id)->update(['browser_login_allowed' => (bool) $data['allowed']]);
+
+        return back()->with('success', $data['allowed'] ? 'Browser login allowed for this user.' : 'This user must use the installed app.');
     }
 
     /** Gives a company a plan (or renews it): a new subscription row; the newest one is the current plan. */

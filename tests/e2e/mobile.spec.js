@@ -25,7 +25,7 @@ async function postWithCsrf(page, url, data) {
 
 test('mobile onboarding and GST workspace remain usable', async ({ page }) => {
   fs.mkdirSync(screenshots, { recursive: true });
-  await page.goto('/login');
+  await page.goto('/login?browser=1');
   await page.getByPlaceholder('admin@gmail.com').fill('browser.tester@example.test');
   await page.getByPlaceholder('Enter password').fill('browser-safe-password');
   await page.getByRole('button', { name: /Open Dashboard/i }).click();

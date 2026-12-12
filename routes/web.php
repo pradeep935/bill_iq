@@ -192,6 +192,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/platform/plans/{id}', [\App\Http\Controllers\PlatformController::class, 'savePlan'])->whereNumber('id')->name('platform.plans.update');
         Route::post('/platform/companies', [\App\Http\Controllers\PlatformController::class, 'store'])->name('platform.store');
         Route::put('/platform/companies/{id}', [\App\Http\Controllers\PlatformController::class, 'update'])->whereNumber('id')->name('platform.update');
+        Route::post('/platform/users/{id}/browser-login', [\App\Http\Controllers\PlatformController::class, 'browserLogin'])->whereNumber('id')->name('platform.users.browser-login');
         Route::post('/platform/companies/{id}/status', [\App\Http\Controllers\PlatformController::class, 'status'])->whereNumber('id')->name('platform.status');
         Route::post('/platform/companies/{id}/plan', [\App\Http\Controllers\PlatformController::class, 'plan'])->whereNumber('id')->name('platform.plan');
         Route::post('/platform/companies/{id}/extend', [\App\Http\Controllers\PlatformController::class, 'extend'])->whereNumber('id')->name('platform.extend');

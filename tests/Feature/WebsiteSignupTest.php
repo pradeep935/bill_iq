@@ -72,7 +72,10 @@ class WebsiteSignupTest extends TestCase
         $this->assertTrue(Hash::check($password, $user->password));
 
         // The emailed details really open the app.
-        $this->post('/login', ['username' => 'asha@example.com', 'password' => $password])->assertRedirect();
+        // A browser tab is refused; the installed app (app_mode) may log in.
+        $this->post('/login', ['username' => 'asha@example.com', 'password' => $password])->assertSessionHas('failure');
+        $this->assertGuest();
+        $this->post('/login', ['username' => 'asha@example.com', 'password' => $password, 'app_mode' => '1'])->assertRedirect();
         $this->assertAuthenticatedAs($user);
     }
 

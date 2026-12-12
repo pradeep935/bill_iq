@@ -192,8 +192,8 @@
       "assets/Pos-BtNZ9pU_.css"
     ]
   },
-  "_ProductForm-BEwZBGOZ.js": {
-    "file": "assets/ProductForm-BEwZBGOZ.js",
+  "_ProductForm-BAm3nk6Y.js": {
+    "file": "assets/ProductForm-BAm3nk6Y.js",
     "name": "ProductForm",
     "isDynamicEntry": true,
     "imports": [
@@ -382,7 +382,7 @@
     ]
   },
   "resources/js/Pages/Accounting/Expenses.vue": {
-    "file": "assets/Expenses-CrM2NJ0S.js",
+    "file": "assets/Expenses-5ZWOUrY-.js",
     "name": "Expenses",
     "src": "resources/js/Pages/Accounting/Expenses.vue",
     "isDynamicEntry": true,
@@ -579,7 +579,7 @@
     ]
   },
   "resources/js/Pages/Inventory/BatchExpiry.vue": {
-    "file": "assets/BatchExpiry-FSJ_WpqY.js",
+    "file": "assets/BatchExpiry-YZmkc3Hh.js",
     "name": "BatchExpiry",
     "src": "resources/js/Pages/Inventory/BatchExpiry.vue",
     "isDynamicEntry": true,
@@ -846,7 +846,7 @@
     ]
   },
   "resources/js/Pages/Platform/Index.vue": {
-    "file": "assets/Index-CFlx9_P0.js",
+    "file": "assets/Index-r_QtK_0A.js",
     "name": "Index",
     "src": "resources/js/Pages/Platform/Index.vue",
     "isDynamicEntry": true,
@@ -856,7 +856,7 @@
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
-      "assets/Index-DWYeDidY.css"
+      "assets/Index-dNBttBRS.css"
     ]
   },
   "resources/js/Pages/Platform/Notices.vue": {
@@ -904,7 +904,7 @@
     ]
   },
   "resources/js/Pages/Product/Index.vue": {
-    "file": "assets/Index-B4XwkANz.js",
+    "file": "assets/Index-BroL9g2I.js",
     "name": "Index",
     "src": "resources/js/Pages/Product/Index.vue",
     "isDynamicEntry": true,
@@ -912,7 +912,7 @@
       "_dateFormat-BfjNJYPv.js",
       "_AppLoadingState-Iv1ehWLK.js",
       "resources/js/Pages/Layout.vue",
-      "_ProductForm-BEwZBGOZ.js",
+      "_ProductForm-BAm3nk6Y.js",
       "resources/js/Pages/Product/LabelModal.vue",
       "_CrudTable-DmOoigW_.js",
       "_RowActionMenu-BowXH1F0.js",
@@ -1398,7 +1398,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DB2R2OuL.js",
+    "file": "assets/app-1Tpj9PMS.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -1443,7 +1443,7 @@
       "resources/js/Pages/Product/HsnMaster.vue",
       "resources/js/Pages/Product/Index.vue",
       "resources/js/Pages/Product/LabelModal.vue",
-      "_ProductForm-BEwZBGOZ.js",
+      "_ProductForm-BAm3nk6Y.js",
       "resources/js/Pages/Profile/Edit.vue",
       "resources/js/Pages/Purchase/InventoryOrders.vue",
       "resources/js/Pages/Purchase/Network.vue",

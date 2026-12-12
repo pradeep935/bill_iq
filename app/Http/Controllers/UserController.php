@@ -50,6 +50,16 @@ class UserController extends Controller
                 ->withInput($request->only('username'));
         }
 
+        // Browser tabs may not log in unless a super admin allows it; the installed app always may.
+        $insideApp = $request->boolean('app_mode');
+        $browserAllowed = (int) $user->role_id === 1
+            || ($user->getAttribute('browser_login_allowed') !== null && (int) $user->browser_login_allowed === 1);
+        if (!$insideApp && !$browserAllowed) {
+            return Redirect::back()
+                ->with('failure', 'Login from the browser is not allowed. Install the Bill IQ app from this page and log in there.')
+                ->withInput($request->only('username'));
+        }
+
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 

@@ -14,6 +14,22 @@ class PurchaseVoucherRequest extends FormRequest
         return $user && ($user->isSuperAdmin() || $user->isAdmin() || (int) $user->role_id === \App\Support\DepartmentRole::PURCHASE);
     }
 
+    // A year typed as "26" reaches us as 0026, which the database refuses when stock is posted.
+    private const SANE_YEAR = ['after_or_equal:2000-01-01', 'before_or_equal:2099-12-31'];
+
+    public function messages(): array
+    {
+        $messages = [];
+        foreach ([
+            'purchase_date' => 'Purchase Date', 'supplier_invoice_date' => 'Supplier Invoice Date', 'due_date' => 'Due Date',
+            'items.*.manufacturing_date' => 'Manufacturing date', 'items.*.expiry_date' => 'Expiry date',
+        ] as $field => $label) {
+            $messages["$field.after_or_equal"] = $messages["$field.before_or_equal"] = "$label has a wrong year. Write the full year, for example 2026.";
+        }
+
+        return $messages;
+    }
+
     public function rules(): array
     {
         return [
@@ -21,9 +37,9 @@ class PurchaseVoucherRequest extends FormRequest
             'warehouse_id' => ['nullable', 'integer'],
             'supplier_id' => ['required', 'integer'],
             'supplier_invoice_number' => ['nullable', 'string', 'max:100'],
-            'purchase_date' => ['required', 'date'],
-            'supplier_invoice_date' => ['nullable', 'date'],
-            'due_date' => ['nullable', 'date'],
+            'purchase_date' => ['required', 'date', ...self::SANE_YEAR],
+            'supplier_invoice_date' => ['nullable', 'date', ...self::SANE_YEAR],
+            'due_date' => ['nullable', 'date', ...self::SANE_YEAR],
             'purchase_type' => ['required', Rule::in(['cash', 'credit'])],
             'tax_type' => ['required', Rule::in(['intrastate', 'interstate', 'exempt'])],
             'discount_type' => ['nullable', Rule::in(['percentage', 'amount'])],
@@ -53,8 +69,8 @@ class PurchaseVoucherRequest extends FormRequest
             'items.*.cess_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.tax_inclusive' => ['nullable', 'boolean'],
             'items.*.batch_number' => ['nullable', 'string', 'max:100'],
-            'items.*.manufacturing_date' => ['nullable', 'date'],
-            'items.*.expiry_date' => ['nullable', 'date'],
+            'items.*.manufacturing_date' => ['nullable', 'date', ...self::SANE_YEAR],
+            'items.*.expiry_date' => ['nullable', 'date', ...self::SANE_YEAR],
             'items.*.warehouse_location' => ['nullable', 'string', 'max:255'],
             'items.*.remarks' => ['nullable', 'string', 'max:1000'],
             'items.*.hsn_code' => ['nullable', 'string', 'max:20'],

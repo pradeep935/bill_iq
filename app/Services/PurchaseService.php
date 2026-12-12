@@ -307,6 +307,11 @@ class PurchaseService
             $this->assertBusiness($voucher);
             $voucher = PurchaseVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
 
+            // Drafts saved before the date check can still carry such a year.
+            if ($voucher->purchase_date && $voucher->purchase_date->year < 2000) {
+                throw ValidationException::withMessages(['purchase_date' => 'Purchase Date has a wrong year. Open the draft, write the full year (for example 2026) and post it.']);
+            }
+
             if ($this->hasStockPosting($voucher)) {
                 throw ValidationException::withMessages(['status' => 'Stock ledger already posted for this purchase.']);
             }

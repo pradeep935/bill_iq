@@ -731,7 +731,7 @@ onMounted(async () => {
             </section>
             <section class="panel">
                 <form class="bq-search" role="search" @submit.prevent="loadPurchases(1)">
-                    <input v-model="filters.q" type="search" aria-label="Search purchases" placeholder="Search voucher number or supplier bill number" />
+                    <input v-model="filters.q" type="search" aria-label="Search purchases" placeholder="Search supplier name, voucher number or supplier bill number" />
                     <button type="submit">Search</button>
                     <button type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">Filters<b v-if="extraFilters">{{ extraFilters }}</b></button>
                     <button type="button" class="secondary-action bill-import-btn" @click="openBillImport()">From Supplier Bill</button>

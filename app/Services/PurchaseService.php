@@ -55,7 +55,9 @@ class PurchaseService
             ->when(($filters['status'] ?? '') !== 'reversed', fn (Builder $q) => $q->where('voucher_number', 'not like', '%-R_%'))
             ->when(!empty($filters['q']), function (Builder $q) use ($filters) {
                 $term = '%' . trim($filters['q']) . '%';
-                $q->where(fn (Builder $w) => $w->where('voucher_number', 'like', $term)->orWhere('supplier_invoice_number', 'like', $term));
+                // The supplier's name, mobile number or GSTIN also finds the bill.
+                $q->where(fn (Builder $w) => $w->where('voucher_number', 'like', $term)->orWhere('supplier_invoice_number', 'like', $term)
+                    ->orWhereHas('supplier', fn (Builder $s) => $s->where('supplier_name', 'like', $term)->orWhere('mobile', 'like', $term)->orWhere('gstin', 'like', $term)));
             })
             ->latest('id')
             ->paginate($perPage);

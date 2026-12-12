@@ -80,6 +80,11 @@
                     <div class="text-center mt-4">
                         <button type="submit" class="full">Open Dashboard</button>
                     </div>
+
+                    <div class="install-app" id="install-app" hidden>
+                        <button type="button" class="install-app-button" id="install-app-button">Install Bill IQ app</button>
+                        <small id="install-app-note">Works on mobile and computer, and keeps billing when the internet is off.</small>
+                    </div>
                 </form>
             </section>
         </div>
@@ -98,6 +103,51 @@
             btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
             btn.setAttribute('title', show ? 'Hide password' : 'Show password');
             input.focus();
+        });
+    })();
+</script>
+<style>
+    .install-app { margin-top: 14px; text-align: center; }
+    .install-app-button { width: 100%; padding: 11px 14px; border: 1.5px solid #2457d6; border-radius: 10px; background: #fff; color: #2457d6; font-weight: 700; cursor: pointer; }
+    .install-app-button:hover { background: #eef3ff; }
+    .install-app small { display: block; margin-top: 6px; color: #667; }
+</style>
+<script>
+    (function () {
+        var box = document.getElementById('install-app');
+        var button = document.getElementById('install-app-button');
+        var note = document.getElementById('install-app-note');
+        if (!box || !button) return;
+        var worker = document.querySelector('meta[name="pos-service-worker"]');
+        if (worker && window.isSecureContext && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.register(worker.content).catch(function () {});
+        }
+        var installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+        if (installed) return;
+        var prompt = null;
+        var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+        window.addEventListener('beforeinstallprompt', function (event) {
+            event.preventDefault();
+            prompt = event;
+            box.hidden = false;
+        });
+        window.addEventListener('appinstalled', function () {
+            prompt = null;
+            box.hidden = true;
+        });
+        if (ios) {
+            box.hidden = false;
+            note.textContent = 'On iPhone: tap the Share button, then "Add to Home Screen".';
+        }
+        button.addEventListener('click', function () {
+            if (prompt) {
+                prompt.prompt();
+                prompt.userChoice.finally(function () { prompt = null; box.hidden = true; });
+            } else {
+                note.textContent = ios
+                    ? 'Tap the Share button, then "Add to Home Screen".'
+                    : 'Open the browser menu and choose "Install app" or "Add to Home Screen".';
+            }
         });
     })();
 </script>

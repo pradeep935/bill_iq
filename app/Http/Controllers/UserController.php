@@ -20,7 +20,12 @@ class UserController extends Controller
             return Redirect::to($this->homeForRole((int) (Auth::user()->role_id ?? 2)));
         }
 
-        return view('login.login', ['type' => 'admin']);
+        if (request()->expectsJson() && request()->header('X-Login-Form') === '1') {
+            return response()->json(['token' => csrf_token()])->header('Cache-Control', 'private, no-store');
+        }
+
+        return response()->view('login.login', ['type' => 'admin'])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function postLogin(Request $request)

@@ -41,6 +41,9 @@
                     <div class="form-kicker">Secure Workspace</div>
                     <h1>Login to Bill IQ</h1>
                     <p class="form-subtitle">A unified business control room for owners, cashiers and accountants.</p>
+                    @if(request()->boolean('expired'))
+                        <div class="alert alert-warning" role="alert">Your session expired. Please sign in again. If this repeats, check that cookies are enabled for this site.</div>
+                    @endif
 
                     @if(Session::has('failure'))
                         <div class="alert alert-danger">
@@ -134,6 +137,38 @@
         var installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
         var wantsBrowser = /[?&]browser=1/.test(location.search);
         var appMode = document.getElementById('login-app-mode');
+        var form = appMode.form;
+        var submitting = false;
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (submitting) return;
+            submitting = true;
+            var button = form.querySelector('[type="submit"]');
+            button.disabled = true;
+            try {
+                // A restored tab or installed app may still hold yesterday's session token.
+                var response = await fetch(form.action, {
+                    mode: 'same-origin', credentials: 'same-origin', cache: 'no-store',
+                    headers: { Accept: 'application/json', 'X-Login-Form': '1' },
+                    signal: AbortSignal.timeout(8000)
+                });
+                if (response.redirected) {
+                    window.location.replace(form.action);
+                    return;
+                }
+                if (response.ok) {
+                    var data = await response.json();
+                    if (data.token) form.elements._token.value = data.token;
+                }
+            } catch {
+                // The original server-rendered token is still checked on normal submission.
+            }
+            HTMLFormElement.prototype.submit.call(form);
+        });
+        window.addEventListener('pageshow', function () {
+            submitting = false;
+            form.querySelector('[type="submit"]').disabled = false;
+        });
         if (installed && appMode) appMode.value = '1';
         // Inside the installed app: normal login. In a browser tab: install first, then log in inside the app.
         if (installed || wantsBrowser || !window.isSecureContext) { box.hidden = installed; return; }

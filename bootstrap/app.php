@@ -45,7 +45,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, \Illuminate\Http\Request $request) {
             return $request->header('X-Inertia') && ! $request->routeIs('app.sales.pos.offline-sync.*') ? \Inertia\Inertia::location(url('/')) : null;
         });
-        $exceptions->render(function (\Illuminate\Session\TokenMismatchException $e, \Illuminate\Http\Request $request) {
-            return $request->header('X-Inertia') && ! $request->routeIs('app.sales.pos.offline-sync.*') ? \Inertia\Inertia::location(url('/')) : null;
+        // Laravel wraps TokenMismatchException in an HTTP exception before render callbacks.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) use ($offlineSync) {
+            if ($e->getStatusCode() !== 419 || $offlineSync($request)) {
+                return null;
+            }
+            if ($request->header('X-Inertia')) {
+                return \Inertia\Inertia::location(url('/'));
+            }
+            if ($request->isMethod('post') && $request->is('login') && !$request->expectsJson()) {
+                return redirect()->route('login.form', ['browser' => 1, 'expired' => 1], 303);
+            }
+            return null;
         });
     })->create();

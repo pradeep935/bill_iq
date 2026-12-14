@@ -4,7 +4,7 @@ import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
-import { allowsFraction, applyPackRate, fixedPackOf, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
+import { allowsFraction, applyPackRate, fixedPackOf, hasAmbiguousPackSize, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -739,6 +739,10 @@ const addProduct = async (product, fromScan = false) => {
     const available = Number(batch?.available_stock ?? product.available_stock ?? 0);
     const allowNegative = Boolean(product.allow_negative_stock) && !(batch?.id || product.batch_id);
     // A packet's own label was scanned: the line is that packet, not one loose unit.
+    if (product.scanned_pack && hasAmbiguousPackSize(product.sale_packs, product.scanned_pack)) {
+        showToast(`Multiple packs of ${product.name} share this size. Search the product and select the pack by name.`, 'error');
+        return false;
+    }
     const pack = product.scanned_pack ? fixedPackOf(product.sale_packs, product.scanned_pack) : null;
     if (product.scanned_pack && (!pack || priceType.value !== 'retail')) {
         showToast(`Packet labels work at the retail price. Search ${product.name} and type the quantity.`, 'error');

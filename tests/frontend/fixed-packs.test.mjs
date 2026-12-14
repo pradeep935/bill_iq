@@ -1,4 +1,4 @@
-import { hasFixedPackPricing, stockPackOptions } from '../../resources/js/Support/packRates.js';
+import { hasAmbiguousPackSize, hasFixedPackPricing, stockPackOptions } from '../../resources/js/Support/packRates.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -28,6 +28,12 @@ test('a new product can omit its base price when all fixed packs have prices', (
 
 const halfLitre = { quantity: 0.5, label: '500 ml', pack_price: 215, pack_cost: 160 };
 const litre = { quantity: 1, label: '1 L', pack_price: 400 };
+
+test('a size-only barcode cannot distinguish a bottle from its refill', () => {
+    const packs = [halfLitre, litre, { ...halfLitre, label: 'Refill', pack_price: 195 }];
+    assert.equal(hasAmbiguousPackSize(packs, '0.5'), true);
+    assert.equal(hasAmbiguousPackSize(packs, 1), false);
+});
 
 const fixedLine = (pack, count = 1) => {
     const item = { pack_snapshot: { ...selectFixedPack(pack, 'LTR'), count }, gst_rate: 5, tax_inclusive: true };

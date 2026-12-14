@@ -65,6 +65,10 @@ export const readPackBarcode = (code) => {
     const found = /^21(\d{6})(\d{6})$/.exec(String(code || '').trim());
     return found ? { productId: Number(found[1]), quantity: Number(found[2]) / 1000 } : null;
 };
+// A printed size code contains only the product and quantity, not the pack label.
+export const hasAmbiguousPackSize = (packs, quantity) =>
+    (packs || []).filter(pack => isFixedPack(pack) && number(pack.quantity) === number(quantity)).length > 1;
+
 export const fixedPackOf = (packs, quantity) => (packs || []).find((pack) => isFixedPack(pack) && number(pack.quantity) === number(quantity)) || null;
 
 export const rateFor = (packs, quantity, usualRate) => {

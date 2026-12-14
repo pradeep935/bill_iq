@@ -224,11 +224,15 @@
 
         <div v-if="allowsFraction(item) || item.sale_packs?.length" class="pack-bar">
           <button
-            v-for="pack in (item.sale_packs || []).filter((option) => !item.pack_snapshot || isFixedPack(option))"
-            :key="`${isFixedPack(pack)}-${pack.quantity}`"
+            v-for="(pack, packIndex) in (item.sale_packs || []).filter((option) => !item.pack_snapshot || isFixedPack(option))"
+            :key="packIndex"
             type="button"
             class="pack-chip"
-            :class="{ active: isFixedPack(pack) ? item.pack_snapshot?.factor === Number(pack.quantity) : Number(item.quantity) === Number(pack.quantity) }"
+            :class="{ active: isFixedPack(pack)
+              ? item.pack_snapshot?.factor === Number(pack.quantity)
+                && item.pack_snapshot.label === packName(pack, item.unit)
+                && Number(item.pack_snapshot.price) === Number(pack.pack_price)
+              : Number(item.quantity) === Number(pack.quantity) }"
             @click="$emit('pack', { item, pack, quantity: Number(pack.quantity) })"
           >
             {{ packName(pack, item.unit) }}<small>₹{{ money(isFixedPack(pack) ? pack.pack_price : Number(pack.quantity) * Number(pack.rate || item.usual_rate || item.selling_rate || 0)) }}</small>
@@ -498,7 +502,7 @@ const initials = (name = '') =>
     .toUpperCase() || 'BI';
 
 const rowKey = (item) =>
-  `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}-${item.pack_snapshot?.factor || 'loose'}`;
+  `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}-${item.pack_snapshot?.factor || 'loose'}-${item.pack_snapshot?.price ?? ''}-${item.pack_snapshot?.label ?? ''}`;
 
 const money = (value) =>
   Number(value || 0).toLocaleString(

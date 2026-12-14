@@ -28,10 +28,11 @@ const ProductApi = {
         return response.data;
     },
 
-    async saveProduct(payload) {
+    async saveProduct(payload, productOwner) {
         const response = await axios.post(
             '/app/inventory/products/save',
-            payload
+            payload,
+            { productOwner, headers: { Accept: 'application/json' } }
         );
 
         return response.data;

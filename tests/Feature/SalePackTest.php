@@ -38,6 +38,44 @@ class SalePackTest extends TestCase
         $this->assertSame([], SalePacks::clean(null));
     }
 
+    public function test_six_fixed_packs_survive_save_and_reload_with_shared_sizes(): void
+    {
+        $pack = static fn ($quantity, $label, $price, $mrp, $cost) => [
+            'quantity' => $quantity, 'label' => $label, 'rate' => null,
+            'mrp' => $mrp, 'pack_price' => $price, 'pack_cost' => $cost,
+        ];
+        $rows = [
+            $pack(0.25, '250ML(REFILL)', 105.0, 160.0, 66.25),
+            $pack(0.5, '500ML(REFILL)', 195.0, 280.0, 132.5),
+            $pack(1.0, '1LTR(REFILL)', 380.0, 550.0, 265.0),
+            $pack(0.25, '250ML', 120.0, 160.0, 66.25),
+            $pack(0.5, '500ML', 225.0, 280.0, 132.5),
+            $pack(1.0, '1LTR', 420.0, 550.0, 265.0),
+        ];
+
+        $saved = json_encode(SalePacks::clean($rows), JSON_THROW_ON_ERROR);
+        $this->assertSame([$rows[0], $rows[3], $rows[1], $rows[4], $rows[2], $rows[5]], SalePacks::clean($saved));
+
+        $company = DB::table('companies')->insertGetId(['name' => 'Pack test', 'created_at' => now(), 'updated_at' => now()]);
+        $user = $this->createAccessibleUser($company, ['role_id' => 1]);
+        $this->grantCompanyAccess($user, $company, 'owner');
+        $this->actingAs($user)->withSession(['business_id' => $company]);
+        $payload = [
+            'name' => 'Sesame Oil', 'sku' => 'OIL-6', 'product_type' => 'goods', 'item_type' => 'stock',
+            'unit' => 'LTR', 'tracking_type' => 'none', 'status' => 'active', 'cost_price' => 265,
+            'taxability' => 'exempt', 'reverse_charge' => 'no', 'selling_price' => 0, 'sale_packs' => $rows,
+        ];
+        $url = '/app/inventory/products';
+        $id = $this->postJson("$url/save", $payload)->assertCreated()->json('product.id');
+        $payload['id'] = $id;
+        $payload['sale_packs'][0]['pack_price'] = 107;
+        $this->postJson("$url/save", $payload)->assertSuccessful();
+        $this->getJson("$url/$id")->assertOk()->assertJsonCount(6, 'product.sale_packs')
+            ->assertJsonPath('product.sale_packs.0.pack_price', 107)
+            ->assertJsonPath('product.sale_packs.1.pack_price', 120)
+            ->assertJsonPath('product.stock_summary.available', 0);
+    }
+
     public function test_billing_search_gives_the_packing_rates_of_a_product(): void
     {
         $businessId = DB::table('companies')->insertGetId(['name' => 'Bill IQ Test', 'created_at' => now(), 'updated_at' => now()]);

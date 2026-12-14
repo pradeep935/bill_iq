@@ -87,8 +87,16 @@ axios.interceptors.response.use(
     const config = error?.config;
     if (error?.response?.status !== 419 || !config || config.__csrfRetried) return Promise.reject(error);
     try {
-      const fresh = await axios.get('/app/csrf-token', { headers: { Accept: 'application/json' }, __csrfRetried: true });
+      const fresh = await axios.get('/app/csrf-token', {
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+        __csrfRetried: true,
+      });
       if (!fresh?.data?.token) return Promise.reject(error);
+      const owner = config.productOwner;
+      if (owner && (Number(owner.user) !== Number(fresh.data.user_id)
+        || Number(owner.business) !== Number(fresh.data.business_id))) {
+        return Promise.reject(error);
+      }
       csrfToken = fresh.data.token;
       config.__csrfRetried = true;
       config.headers = { ...(config.headers || {}), 'X-CSRF-TOKEN': csrfToken };

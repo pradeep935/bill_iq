@@ -55,7 +55,11 @@ Route::get('/q/{token}', [PublicInvoiceController::class, 'quotation'])->name('p
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [UserController::class, 'logout'])->name('logout');
     // A page left open (or a login in another tab) can hold an old token; the page asks for the current one and retries.
-    Route::get('/app/csrf-token', fn () => response()->json(['token' => csrf_token()]))->name('app.csrf-token');
+    Route::get('/app/csrf-token', fn () => response()->json([
+        'token' => csrf_token(),
+        'user_id' => auth()->id(),
+        'business_id' => AppController::businessId(),
+    ])->header('Cache-Control', 'private, no-store'))->name('app.csrf-token');
     Route::get('/business-dashboard', [DashboardController::class, 'index'])->name('business.dashboard');
     Route::get('/profile', [UserController::class, 'profile'])->name('profile.edit');
     Route::get('/app/search', GlobalSearchController::class)->middleware('throttle:60,1')->name('app.search');

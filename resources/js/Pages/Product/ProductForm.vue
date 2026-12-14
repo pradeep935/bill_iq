@@ -1,5 +1,5 @@
 <script setup>
-import { isFixedPack, packName, packProfit } from '../../Support/packRates.js';
+import { hasFixedPackPricing, isFixedPack, packName, packProfit, stockPackOptions } from '../../Support/packRates.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { Form } from 'vee-validate';
@@ -275,6 +275,11 @@ const numericWholesalePrice = computed(() => parsePrice(form.wholesale_price));
 const numericDealerPrice = computed(() => parsePrice(form.dealer_price));
 const numericOnlinePrice = computed(() => parsePrice(form.online_price));
 
+const stockSummary = computed(() => props.product?.stock_summary);
+const packOptions = computed(() => stockSummary.value
+    ? stockPackOptions(form.sale_packs, stockSummary.value.available, props.product.unit)
+    : []);
+const needsBasePrice = computed(() => !hasFixedPackPricing(form.sale_packs));
 const pricingErrors = computed(() => {
     const errors = {};
 
@@ -282,7 +287,7 @@ const pricingErrors = computed(() => {
         errors.cost_price = 'Cost price is required.';
     }
 
-    if (form.selling_price === '' || form.selling_price === null || form.selling_price === undefined) {
+    if (needsBasePrice.value && (form.selling_price === '' || form.selling_price == null)) {
         errors.selling_price = 'Selling price is required.';
     }
 
@@ -366,6 +371,24 @@ const formatMoney = (value) => {
     const amount = Number(value);
     return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
 };
+
+const variantPrices = computed(() => form.sale_packs.flatMap(pack => {
+    const quantity = Number(pack.quantity);
+    const rate = Number(pack.rate) > 0 ? Number(pack.rate) : Number(form.selling_price);
+    const price = pack.fixed ? Number(pack.pack_price) : quantity * rate;
+    if (!(quantity > 0 && price > 0)) return [];
+
+    const net = form.tax_inclusive ? price / (1 + taxRate.value / 100) : price;
+    const tax = form.tax_inclusive ? price - net : net * taxRate.value / 100;
+    const cost = pack.pack_cost == null || pack.pack_cost === '' ? null : Number(pack.pack_cost);
+    const { profit, margin } = packProfit(net, cost);
+    return [{
+        name: packName(pack, form.unit), net, tax, total: net + tax, cost,
+        profit: cost === null ? null : profit,
+        percentage: cost > 0 ? profit / cost * 100 : null,
+        margin: cost === null ? null : margin,
+    }];
+}));
 
 const packProfitSummary = (sellingPrice, cost) => {
     if (cost === '' || cost === null || cost === undefined) return '';
@@ -1357,7 +1380,6 @@ const validateBeforeSave = () => {
         ['unit', 'Unit is required.', 'basic'],
         ['sku', 'SKU is required.', 'basic'],
         ['cost_price', 'Cost price is required.', 'pricing'],
-        ['selling_price', 'Selling price is required.', 'pricing'],
         ['status', 'Status is required.', 'advanced'],
     ];
 
@@ -1367,6 +1389,11 @@ const validateBeforeSave = () => {
             firstErrorTab ||= tab;
         }
     });
+
+    if (Object.keys(pricingErrors.value).length) {
+        Object.assign(errors, pricingErrors.value);
+        firstErrorTab ||= 'pricing';
+    }
 
     if (isTaxable.value && !form.hsn_code) {
         errors.hsn_code = `Enter or select ${hsnSacLabel.value}.`;
@@ -1613,7 +1640,7 @@ const saveProduct = () => {
                             v-if="allErrors.length"
                             class="form-error-summary"
                         >
-                            <strong>Please check these fields</strong>
+                            <strong>{{ props.errors?.session ? 'Product not saved. Check your session.' : 'Please check these fields' }}</strong>
 
                             <span
                                 v-for="(error, index) in allErrors"
@@ -1621,6 +1648,9 @@ const saveProduct = () => {
                             >
                                 {{ error }}
                             </span>
+                            <a v-if="props.errors?.session" :href="(page.props.app.base_url || '') + '/login'" target="_blank" rel="noopener">
+                                Open sign-in page in a new tab
+                            </a>
                         </div>
 
                         <main class="product-drawer-content">
@@ -2250,8 +2280,8 @@ const saveProduct = () => {
                                         placeholder="Enter Selling Price"
                                         cls="product-field"
                                         left_box_text="₹"
-                                        hint="Default customer selling rate. When MRP is set, selling price cannot be higher than MRP."
-                                        :req="true"
+                                        :hint="needsBasePrice ? 'Default customer selling rate. When MRP is set, selling price cannot be higher than MRP.' : 'Optional for fixed packs. Leave blank to use only pack prices.'"
+                                        :req="needsBasePrice"
                                     />
 
                                     <div
@@ -2369,7 +2399,34 @@ const saveProduct = () => {
                                         <strong>{{ pricingStatus.description }}</strong>
                                     </div>
 
-                                    <div class="pricing-statistics">
+                                    <div v-if="variantPrices.length" class="pricing-summary-card">
+                                        <h4>Pricing Summary by Variant</h4>
+                                        <div style="overflow-x: auto">
+                                            <table class="variant-prices">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Variant</th><th>Cost excl. GST</th><th>Sale excl. GST</th>
+                                                        <th v-if="taxRate > 0">GST{{ Number(form.cess_rate) > 0 ? ' + Cess' : '' }} ({{ taxRate }}%)</th>
+                                                        <th>Customer pays</th><th>Profit</th><th>Profit %</th><th>Margin %</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr v-for="(row, index) in variantPrices" :key="index">
+                                                        <th scope="row">{{ row.name }}</th>
+                                                        <td>{{ row.cost === null ? '—' : '₹' + formatMoney(row.cost) }}</td>
+                                                        <td>₹{{ formatMoney(row.net) }}</td>
+                                                        <td v-if="taxRate > 0">₹{{ formatMoney(row.tax) }}</td>
+                                                        <td>₹{{ formatMoney(row.total) }}</td>
+                                                        <td>{{ row.profit === null ? '—' : '₹' + formatMoney(row.profit) }}</td>
+                                                        <td>{{ row.percentage === null ? '—' : formatMoney(row.percentage) + '%' }}</td>
+                                                        <td>{{ row.margin === null ? '—' : formatMoney(row.margin) + '%' }}</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div v-if="!variantPrices.length || numericSellingPrice > 0" class="pricing-statistics">
                                         <div class="pricing-card">
                                             <span>Profit Amount</span>
                                             <strong :class="{ 'positive': profitAmount >= 0, 'negative': profitAmount < 0 }">
@@ -2392,8 +2449,8 @@ const saveProduct = () => {
                                         </div>
                                     </div>
 
-                                    <div class="pricing-summary-card">
-                                        <h4>Pricing Summary</h4>
+                                    <div v-if="!variantPrices.length || numericSellingPrice > 0" class="pricing-summary-card">
+                                        <h4>{{ variantPrices.length ? 'Base Unit Pricing Summary' : 'Pricing Summary' }}</h4>
 
                                         <div class="pricing-summary-row">
                                             <span>Cost Price (without GST)</span>
@@ -2462,8 +2519,34 @@ const saveProduct = () => {
                                     <span class="help-icon">i</span>
 
                                     <span>
-                                        Use this tab to configure stock alerts and tracking rules. Opening Stock is handled through Opening Stock Entry or Stock Transactions, not from Product Master.
+                                        Posted purchases increase stock. Posted sales deduct stock. Use Opening Stock Entry or Stock Transactions to adjust the balance.
                                     </span>
+                                </div>
+
+                                <div v-if="stockSummary" class="pack-rates">
+                                    <h4>Current stock · {{ stockSummary.branch_only ? 'Current branch' : 'All branches' }}</h4>
+                                    <div class="pricing-summary-row">
+                                        <span>On hand</span>
+                                        <strong>{{ stockSummary.physical }} {{ props.product.unit }}</strong>
+                                    </div>
+                                    <div class="pricing-summary-row">
+                                        <span>Available to sell</span>
+                                        <strong>{{ stockSummary.available }} {{ props.product.unit }}</strong>
+                                    </div>
+                                    <template v-if="packOptions.length">
+                                        <h4>Shared stock by pack size</h4>
+                                        <p>Each count assumes all available stock is used for that pack size. Do not add the counts together.</p>
+                                        <table class="variant-prices">
+                                            <thead><tr><th>Pack</th><th>Deduction per pack</th><th>Whole packs</th></tr></thead>
+                                            <tbody>
+                                                <tr v-for="(option, index) in packOptions" :key="index">
+                                                    <th scope="row">{{ option.name }}</th>
+                                                    <td>{{ option.deduction }} {{ props.product.unit }}</td>
+                                                    <td>{{ option.count }}</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </template>
                                 </div>
 
                                 <div class="form-grid">
@@ -3358,7 +3441,13 @@ const saveProduct = () => {
     font-weight: 700;
 }
 
+.variant-prices { width: 100%; border-collapse: collapse; font-size: 12px; }
+.variant-prices :is(th, td) { padding: 8px 5px; border-bottom: 1px solid #e3e9f2; text-align: right; }
+.variant-prices th:first-child { text-align: left; overflow-wrap: anywhere; min-width: 70px; }
+.variant-prices td { white-space: nowrap; }
+
 .pricing-panel {
+    min-width: 0;
     margin-top: 22px;
     display: grid;
     gap: 18px;

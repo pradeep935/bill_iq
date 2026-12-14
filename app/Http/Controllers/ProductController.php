@@ -6,6 +6,7 @@ use App\Http\Requests\ProductBulkStatusRequest;
 use App\Http\Requests\ProductMasterRequest;
 use App\Services\HsnSacSearchService;
 use App\Services\ProductMasterService;
+use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -56,11 +57,22 @@ class ProductController extends Controller
     {
         $this->authorizeProductView();
 
-        return response()->json([
-            'product' => $this->products->present(
-                $this->products->find($product, true)
-            ),
-        ]);
+        $details = $this->products->present($this->products->find($product, true));
+        if ($details['product_type'] === 'goods' && (AppController::canOpen('inventory-current-stock') || AppController::canOpen('inventory'))) {
+            $scope = ['business_id' => AppController::businessId(), 'product_id' => $product];
+            $branch = AppController::branchId();
+            if ($branch) {
+                $scope['branch_id'] = $branch;
+            }
+            $stock = app(StockService::class);
+            $details['stock_summary'] = [
+                'physical' => round($stock->getPhysicalStock($scope), 3),
+                'available' => $stock->getAvailableToSell($scope),
+                'branch_only' => (bool) $branch,
+            ];
+        }
+
+        return response()->json(['product' => $details]);
     }
 
     public function store(ProductMasterRequest $request)

@@ -32,7 +32,9 @@ class SalePacks
             $rate = (float) ($row['rate'] ?? 0);
             $mrp = (float) ($row['mrp'] ?? 0);
             $fixed = isset($row['pack_price']) && is_numeric($row['pack_price']);
-            $packs[($fixed ? 'pack:' : 'rate:') . $quantity] = [
+            // Fixed packs can share a size. Only quantity rates share a threshold.
+            $key = $fixed ? count($packs) : 'rate:' . $quantity;
+            $packs[$key] = [
                 'quantity' => $quantity,
                 'label' => trim((string) ($row['label'] ?? '')),
                 'rate' => $rate > 0 ? round($rate, 2) : null,

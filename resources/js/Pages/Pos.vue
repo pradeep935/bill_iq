@@ -321,7 +321,7 @@ const updateCustomerTaxTreatment = () => {
     }
 };
 const stockKey = (item) => `${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}`;
-const rowKey = (item) => `${stockKey(item)}-${item.pack_snapshot?.factor || 'loose'}`;
+const rowKey = (item) => `${stockKey(item)}-${item.pack_snapshot?.factor || 'loose'}-${item.pack_snapshot?.price ?? ''}-${item.pack_snapshot?.label ?? ''}`;
 const cartStockQuantity = (item) => roundQty(form.items
     .filter((other) => stockKey(other) === stockKey(item))
     .reduce((sum, other) => sum + Number(other.quantity || 0) + Number(other.free_quantity || 0), 0));
@@ -335,6 +335,11 @@ const flashRow = (item) => {
 const isStockItem = (item) => item.available_stock !== null && item.available_stock !== undefined && !item.allow_negative;
 const validateCartStock = () => {
     for (const item of form.items) {
+        if (!item.pack_snapshot && item.sale_packs?.length && item.sale_packs.every(isFixedPack)
+            && !Number(item.usual_rate) && !Number(item.selling_rate)) {
+            showToast(`Select a pack for ${item.product} before billing.`, 'error');
+            return false;
+        }
         if (item.pack_snapshot && (!Number.isInteger(item.pack_snapshot.count) || item.pack_snapshot.count < 1)) {
             showToast(`Enter a whole pack quantity for ${item.product}.`, 'error');
             return false;
@@ -894,7 +899,10 @@ const normalizeQty = (item) => {
 const setPackQty = ({ item, quantity, pack }) => {
     if (pack && isFixedPack(pack)) {
         const snapshot = selectFixedPack(pack, item.unit);
-        const existing = form.items.find((other) => stockKey(other) === stockKey(item) && other.pack_snapshot?.factor === snapshot.factor);
+        const existing = form.items.find((other) => stockKey(other) === stockKey(item)
+            && other.pack_snapshot?.factor === snapshot.factor
+            && other.pack_snapshot.label === snapshot.label
+            && Number(other.pack_snapshot.price) === snapshot.price);
         const unmodified = !item.remarks && !Number(item.discount_value) && !Number(item.free_quantity) && !item.serials?.length;
         if (existing && (item.pack_snapshot || unmodified)) {
             if (!item.pack_snapshot) form.items.splice(form.items.indexOf(item), 1);

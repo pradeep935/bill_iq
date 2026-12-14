@@ -21,6 +21,20 @@ export const packName = (pack, unit) => {
 
 export const isFixedPack = (pack) => pack.pack_price !== undefined && pack.pack_price !== null && pack.pack_price !== '';
 
+export const stockPackOptions = (packs, available, unit) => {
+    const stock = Math.max(0, Math.round(available * 1000));
+    return packs.flatMap(pack => {
+        const factor = Math.round(Number(pack.quantity) * 1000);
+        if (!pack.fixed || !Number.isFinite(factor) || factor <= 0) return [];
+        return [{ name: packName(pack, unit), deduction: factor / 1000, count: Math.floor(stock / factor) }];
+    });
+};
+
+export const hasFixedPackPricing = (packs) => packs.length > 0 && packs.every(pack =>
+    pack.fixed && Number.isFinite(Number(pack.quantity)) && Number(pack.quantity) >= 0.001
+    && Number.isFinite(Number(pack.pack_price)) && Number(pack.pack_price) > 0
+);
+
 export const selectFixedPack = (pack, unit) => ({
     factor: number(pack.quantity),
     count: 1,

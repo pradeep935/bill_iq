@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 
 import ProductApi from './ProductApi';
+import { usePage } from '@inertiajs/vue3';
 import ProductForm from './ProductForm.vue';
 import LabelModal from './LabelModal.vue';
 import CrudTable from '../../Components/Common/CrudTable.vue';
@@ -435,12 +436,16 @@ const openView = async (product) => {
     }
 };
 
+const productPage = usePage();
 const saveProduct = async (form) => {
     saving.value = true;
     serverErrors.value = {};
 
     try {
-        const response = await ProductApi.saveProduct(form);
+        const response = await ProductApi.saveProduct(form, {
+            user: productPage.props.auth.user.id,
+            business: productPage.props.context.business.id,
+        });
 
         showForm.value = false;
         serverErrors.value = {};
@@ -459,6 +464,12 @@ const saveProduct = async (form) => {
 
         showMessage('Product Saved', response.message || 'The product was saved successfully.', 'success');
     } catch (error) {
+        if ([401, 419].includes(error.response?.status)) {
+            serverErrors.value = {
+                session: ['Keep this form open. Sign in with the same account and company in a new tab, then return here and save again.'],
+            };
+            return;
+        }
         if (error.response?.status === 422) {
             const errors = error.response.data.errors || {};
             serverErrors.value = errors;

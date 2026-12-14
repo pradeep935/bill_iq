@@ -659,7 +659,7 @@ onMounted(async () => {
                                         <th>Type</th>
                                         <th>Reference</th>
                                         <th>Movement</th>
-                                        <th class="numeric">Qty</th>
+                                        <th class="numeric">Qty ({{ selectedDetail.product.unit }})</th>
                                         <th class="numeric">Saleable Balance</th>
                                         <th class="numeric">Physical Balance</th>
                                     </tr>
@@ -669,7 +669,15 @@ onMounted(async () => {
                                         <td>{{ formatDateTime(row.date_time) }}</td>
                                         <td>{{ row.transaction_label || row.transaction_type }}</td>
                                         <td><strong>{{ row.reference_number || '-' }}</strong><small v-if="row.variance_reason">{{ row.variance_reason }} | System {{ formatQty(row.system_quantity) }} | Physical {{ formatQty(row.physical_quantity) }} | Variance {{ formatQty(row.variance_quantity) }}</small></td>
-                                        <td>{{ row.movement || movementText(row) }}</td>
+                                        <td>
+                                            {{ row.movement || movementText(row) }}
+                                            <small v-if="row.transaction_type === 'sale' && row.stock_out > 0 && row.physical_balance < 0" class="stock-shortfall">
+                                                {{ formatQty(Number(row.physical_balance) + Number(row.stock_out)) }} {{ selectedDetail.product.unit }} on hand
+                                                − {{ formatQty(row.stock_out) }} {{ selectedDetail.product.unit }} sold
+                                                = {{ formatQty(row.physical_balance) }} {{ selectedDetail.product.unit }}.
+                                                Check the invoice quantity and pack size.
+                                            </small>
+                                        </td>
                                         <td class="numeric">{{ formatQty(row.quantity || row.stock_in || row.stock_out) }}</td>
                                         <td class="numeric">{{ formatQty(row.saleable_balance ?? row.running_balance) }}</td>
                                         <td class="numeric">{{ formatQty(row.physical_balance ?? row.running_balance) }}</td>
@@ -696,6 +704,13 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.ledger-table td .stock-shortfall {
+    display: block;
+    color: #b42318;
+    white-space: normal;
+    min-width: 145px;
+    margin-top: 4px;
+}
 .stock-page { padding: 4px 0 28px; }
 .file-tools button, .pagination button { background: #fff; border: 1px solid #d8e0eb; border-radius: 8px; color: #35435b; cursor: pointer; font-size: 11px; font-weight: 750; min-height: 38px; padding: 8px 14px; }
 .product-image { align-items: center; background: #edf2ff; border-radius: 9px; display: inline-flex; height: 42px; justify-content: center; overflow: hidden; width: 42px; }

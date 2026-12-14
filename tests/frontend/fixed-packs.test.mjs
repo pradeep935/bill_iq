@@ -1,8 +1,30 @@
+import { hasFixedPackPricing, stockPackOptions } from '../../resources/js/Support/packRates.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { allowsFraction, applyPackRate, isFixedPack, packProfit, selectFixedPack, syncFixedPack } from '../../resources/js/Support/packRates.js';
 import { saleLine, saleSums } from '../../resources/js/Support/saleTotals.js';
+
+test('fixed packs draw from one bulk balance and ignore quantity rates', () => {
+    const packs = [0.25, 0.5, 1].map(quantity => ({ fixed: true, quantity }));
+    packs.push({ quantity: 2 });
+    const counts = stock => stockPackOptions(packs, stock, 'KG').map(row => row.count);
+    assert.deepEqual(counts(30), [120, 60, 30]);
+    assert.deepEqual(counts(29.5), [118, 59, 29]);
+    assert.deepEqual(counts(0), [0, 0, 0]);
+});
+
+test('a new product can omit its base price when all fixed packs have prices', () => {
+    const packs = [
+        { fixed: true, quantity: '0.5', label: '500GM', pack_price: '85', mrp: 110, pack_cost: 71.5 },
+        { fixed: true, quantity: 1, label: '1KG', pack_price: 160, mrp: 210, pack_cost: 141 },
+    ];
+    assert.equal(hasFixedPackPricing(packs), true);
+    assert.equal(hasFixedPackPricing([]), false);
+    assert.equal(hasFixedPackPricing([...packs, { quantity: 2 }]), false);
+    assert.equal(hasFixedPackPricing([packs[0], { ...packs[1], pack_price: '' }]), false);
+    assert.equal(hasFixedPackPricing([{ ...packs[0], quantity: 0 }]), false);
+});
 
 const halfLitre = { quantity: 0.5, label: '500 ml', pack_price: 215, pack_cost: 160 };
 const litre = { quantity: 1, label: '1 L', pack_price: 400 };
@@ -75,6 +97,9 @@ test('POS keeps pack sizes on separate lines and checks their combined stock', (
         syncFixedPack, (message) => messages.push(message), (message) => messages.push(message), () => {},
         { value: '' }, { setTimeout() {} });
 
+    first.sale_packs = [halfLitre, litre];
+    assert.equal(validateCartStock(), false);
+    assert.match(messages.shift(), /Select a pack/);
     setPackQty({ item: first, pack: halfLitre });
     setPackQty({ item: first, pack: litre });
     assert.deepEqual(form.items.map((item) => [item.pack_snapshot.price, item.quantity]), [[215, 0.5], [400, 1]]);
@@ -86,4 +111,6 @@ test('POS keeps pack sizes on separate lines and checks their combined stock', (
     assert.equal(first.pack_snapshot.count, 2);
     assert.equal(validateCartStock(), false);
     assert.match(messages[0], /1.5 available, 2 needed/);
+    setPackQty({ item: first, pack: { ...halfLitre, label: '500ML Refill', pack_price: 200 } });
+    assert.deepEqual(form.items.map(item => item.pack_snapshot.price), [215, 400, 200]);
 });

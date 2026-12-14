@@ -234,7 +234,7 @@ const save = async (status) => {
                                 <select v-if="item.batches?.length" v-model="item.batch_id" aria-label="Batch"><option v-for="b in item.batches" :key="b.id" :value="b.id">{{ b.batch_no || b.batch_number }} ({{ b.available_stock }})</option></select>
                                 <small>{{ item.tax_inclusive ? 'rate with tax' : 'rate without tax' }}</small>
                                 <div v-if="item.sale_packs?.length && !item.serial_required && priceType() === 'retail'" class="ei-packs" role="group" aria-label="Packing variants">
-                                    <button v-for="pack in item.sale_packs" :key="`${isFixedPack(pack)}-${pack.quantity}`" type="button" class="secondary" @click="choosePack(item, pack)">{{ packName(pack, item.unit) }}</button>
+                                    <button v-for="(pack, packIndex) in item.sale_packs" :key="packIndex" type="button" class="secondary" @click="choosePack(item, pack)">{{ packName(pack, item.unit) }}</button>
                                 </div>
                                 <select v-if="item.variants?.length" v-model="item.product_variant_id" aria-label="Variant">
                                     <option :value="null">Choose variant</option>

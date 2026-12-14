@@ -29,6 +29,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PublicInvoiceController;
 use App\Http\Controllers\NetworkController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseImportController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\SalesController;
@@ -335,6 +336,21 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::prefix('purchase')->name('purchase.')->group(function () {
+            Route::prefix('imports')->controller(PurchaseImportController::class)->group(function () {
+                Route::get('/', 'index')->name('imports.index');
+                Route::post('/', 'upload')->name('imports.upload')->middleware('throttle:30,1');
+                Route::get('/export', 'export')->name('imports.export');
+                Route::get('/usage', 'usage')->name('imports.usage');
+                Route::post('/settings', 'settings')->name('imports.settings');
+                Route::post('/pricing', 'pricing')->name('imports.pricing');
+                Route::post('/payment', 'payment')->name('imports.payment')->middleware('throttle:20,1');
+                Route::get('/receipts/{id}', 'receipt')->name('imports.receipt')->whereUuid('id');
+                Route::get('/{id}', 'show')->name('imports.show')->whereNumber('id');
+                Route::get('/{id}/files/{page}', 'file')->name('imports.file')->whereNumber(['id','page']);
+                Route::post('/{id}/retry', 'retry')->name('imports.retry')->whereNumber('id');
+                Route::post('/{id}/preview', 'preview')->name('imports.preview')->whereNumber('id');
+                Route::post('/{id}/submit', 'submit')->name('imports.submit')->whereNumber('id');
+            });
             Route::get('/bills', [PurchaseController::class, 'bills'])->name('bills');
             Route::get('/packs', [PurchaseController::class, 'packs'])->name('packs');
             Route::get('/bills/list', [PurchaseController::class, 'list'])->name('bills.list');

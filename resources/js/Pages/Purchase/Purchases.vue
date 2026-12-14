@@ -9,9 +9,11 @@ import RowActionMenu from '../../Components/Common/RowActionMenu.vue';
 import SearchSelect from '../../Components/Common/SearchSelect.vue';
 import PurchaseItemsGrid from './PurchaseItemsGrid.vue';
 import NetworkImport from './NetworkImport.vue';
+import PurchaseImports from './PurchaseImports.vue';
 import { gstTypes, gstTypeForGstin } from '../../Components/Form/gstTypes';
 
-const props = defineProps({ page: { type: String, default: 'purchases' }, title: { type: String, default: 'Purchases' }, role_id: { type: [Number, String], default: 3 } });
+const props = defineProps({ page: { type: String, default: 'purchases' }, title: { type: String, default: 'Purchases' }, role_id: { type: [Number, String], default: 3 }, importsEnabled: Boolean });
+const showImports = ref(false);
 // Reversed and cancelled bills can be edited by an admin; "-R1" rows are old versions kept for the record.
 const isAdmin = computed(() => [1, 2].includes(Number(props.role_id)));
 const canEditClosed = (purchase) => isAdmin.value && ['reversed', 'cancelled'].includes(purchase.status) && !/-R\d+$/.test(purchase.voucher_number || '');
@@ -627,6 +629,7 @@ onMounted(async () => {
             <div class="bill-page-title"><span>PURCHASE MANAGEMENT</span><h1>Purchase Vouchers</h1><p>Draft purchases and post confirmed stock into the stock ledger.</p></div>
         </template>
         <div class="purchase-page">
+            <PurchaseImports v-if="importsEnabled && showImports" :references="references" @close="showImports = false" @submitted="loadReferences();loadPurchases(1)" />
             <NetworkImport v-if="importing" :source="importing.source" :suppliers="references.suppliers" @close="importing = null" @ready="useImportedBill" />
             <div v-if="showPurchaseDrawer" class="drawer-backdrop" @click.self="closePurchaseDrawer">
                 <aside class="drawer-panel">
@@ -735,6 +738,7 @@ onMounted(async () => {
                     <button type="submit">Search</button>
                     <button type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters">Filters<b v-if="extraFilters">{{ extraFilters }}</b></button>
                     <button type="button" class="secondary-action bill-import-btn" @click="openBillImport()">From Supplier Bill</button>
+                    <button v-if="importsEnabled" type="button" @click="showImports = true">Smart Import</button>
                     <button type="button" class="primary" @click="openPurchaseCreate">New Purchase</button>
                 </form>
                 <div class="bq-chips">

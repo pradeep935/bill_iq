@@ -451,7 +451,7 @@ class PurchaseService
             });
     }
 
-    private function businessStateId(int $businessId): ?int
+    public function businessStateId(int $businessId): ?int
     {
         if (!Schema::hasTable('companies') || !Schema::hasTable('states') || !Schema::hasColumn('companies', 'state')) {
             return null;

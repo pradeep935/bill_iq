@@ -84,6 +84,7 @@ const initialForm = () => ({
     invoice_description: '',
 
     cost_price: '',
+    packing_cost: '',
     selling_price: '0',
     mrp: '',
     wholesale_price: '',
@@ -252,9 +253,12 @@ const sellingTax = computed(() => (form.tax_inclusive
     ? Number(form.selling_price || 0) - sellingWithoutTax.value
     : sellingWithoutTax.value * taxRate.value / 100));
 const customerPays = computed(() => sellingWithoutTax.value + sellingTax.value);
-const profitAmount = computed(() => sellingWithoutTax.value - Number(form.cost_price || 0));
+// Packing cost (bottle, pouch, label...) is kept apart from cost price, which purchases take as their rate.
+// Profit = selling price without GST - (cost price + packing cost).
+const totalCost = computed(() => Number(form.cost_price || 0) + Number(form.packing_cost || 0));
+const profitAmount = computed(() => sellingWithoutTax.value - totalCost.value);
 const profitPercent = computed(() => {
-    const cost = Number(form.cost_price || 0);
+    const cost = totalCost.value;
     return cost > 0 ? (profitAmount.value / cost) * 100 : 0;
 });
 const marginPercent = computed(() => {
@@ -322,10 +326,11 @@ const pricingWarnings = computed(() => {
     const warnings = [];
     const mrp = Number(form.mrp || 0);
 
-    if (numericSellingPrice.value > 0 && numericCostPrice.value > 0 && sellingWithoutTax.value < numericCostPrice.value - 0.005) {
+    if (numericSellingPrice.value > 0 && totalCost.value > 0 && sellingWithoutTax.value < totalCost.value - 0.005) {
+        const below = Number(form.packing_cost || 0) > 0 ? 'cost price + packing cost' : 'cost price';
         warnings.push(form.tax_inclusive && taxRate.value > 0
-            ? 'Selling price without GST is below cost price.'
-            : 'Selling price is below cost price.');
+            ? `Selling price without GST is below ${below}.`
+            : `Selling price is below ${below}.`);
     }
 
     if (!form.tax_inclusive && taxRate.value > 0 && mrp > 0 && numericSellingPrice.value <= mrp && customerPays.value > mrp + 0.005) {
@@ -843,6 +848,7 @@ const fillForm = (product = {}) => {
             product?.invoice_description || '',
 
         cost_price: product?.cost_price ?? '',
+        packing_cost: Number(product?.packing_cost || 0) ? product.packing_cost : '',
         selling_price: product?.selling_price ?? '',
         mrp: product?.mrp ?? '',
         wholesale_price: product?.wholesale_price ?? '',
@@ -1520,6 +1526,7 @@ const saveProduct = () => {
         subcategory: form.subcategory || selectedOption(subCategoryOptions.value, form.sub_category_id)?.label || null,
         brand: form.brand || selectedOption(brandOptions.value, form.brand_id)?.label || null,
         cost_price: form.cost_price || 0,
+        packing_cost: form.packing_cost || 0,
         selling_price: form.is_packing_material ? 0 : form.selling_price || 0,
         ...(canManagePacking.value ? {} : { is_packing_material: undefined, packing_size: undefined }),
         mrp: form.mrp || null,
@@ -2267,8 +2274,20 @@ const saveProduct = () => {
                                         placeholder="Enter Cost Price"
                                         cls="product-field"
                                         left_box_text="₹"
-                                        hint="Purchase or landing cost without GST. Profit and margin are calculated from this value."
+                                        hint="Purchase or landing cost without GST. Purchase entries take this as the rate."
                                         :req="true"
+                                    />
+
+                                    <FormInput
+                                        v-if="!form.is_packing_material"
+                                        v-model="form.packing_cost"
+                                        name="packing_cost"
+                                        type="number"
+                                        label="Packing Cost"
+                                        placeholder="0"
+                                        cls="product-field"
+                                        left_box_text="₹"
+                                        hint="Bottle, pouch, label etc. per unit, without GST. Added to cost price only for profit; not part of the purchase rate."
                                     />
 
                                     <FormInput
@@ -2456,6 +2475,18 @@ const saveProduct = () => {
                                             <span>Cost Price (without GST)</span>
                                             <strong>₹{{ formatMoney(numericCostPrice) }}</strong>
                                         </div>
+
+                                        <template v-if="Number(form.packing_cost || 0) > 0">
+                                            <div class="pricing-summary-row">
+                                                <span>Packing Cost</span>
+                                                <strong>₹{{ formatMoney(form.packing_cost) }}</strong>
+                                            </div>
+
+                                            <div class="pricing-summary-row">
+                                                <span>Total Cost</span>
+                                                <strong>₹{{ formatMoney(totalCost) }}</strong>
+                                            </div>
+                                        </template>
 
                                         <div class="pricing-summary-row">
                                             <span>Selling Price<template v-if="taxRate > 0"> ({{ form.tax_inclusive ? 'with GST' : 'without GST' }})</template></span>

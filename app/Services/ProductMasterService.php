@@ -308,6 +308,7 @@ class ProductMasterService
             'is_packing_material' => (bool) $product->is_packing_material,
             'packing_size' => $product->packing_size,
             'cost_price' => (float) ($product->cost_price ?: $product->purchase_price ?: $product->default_purchase_price),
+            'packing_cost' => (float) ($product->packing_cost ?: 0),
             'selling_price' => (float) ($product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
             'mrp' => $product->mrp !== null ? (float) $product->mrp : null,
             'wholesale_price' => (float) ($product->wholesale_price ?: 0),
@@ -531,6 +532,10 @@ class ProductMasterService
         $this->setProductColumn($product, 'purchase_price', $data['cost_price'] ?? 0);
         $this->setProductColumn($product, 'default_purchase_price', $data['cost_price'] ?? 0);
         $this->setProductColumn($product, 'cost_price', $data['cost_price'] ?? 0);
+        // Only touched when the form sends it, so other callers keep the saved packing cost.
+        if (array_key_exists('packing_cost', $data)) {
+            $this->setProductColumn($product, 'packing_cost', $data['packing_cost'] ?: 0);
+        }
         $this->setProductColumn($product, 'sale_price', $data['selling_price']);
         $this->setProductColumn($product, 'default_selling_price', $data['selling_price']);
         $this->setProductColumn($product, 'selling_price', $data['selling_price']);

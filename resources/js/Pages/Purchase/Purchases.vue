@@ -741,7 +741,7 @@ onMounted(async () => {
                     <button v-for="chip in chips" :key="chip.key" type="button" :class="{ active: activeChip === chip.key }" :aria-pressed="activeChip === chip.key" @click="quickFilter(chip.key)">{{ chip.label }}</button>
                 </div>
                 <div v-if="showFilters" class="bq-filters">
-                    <SearchSelect v-model="filters.supplier_id" label="Supplier" :options="references.suppliers" option-value-key="id" option-label-key="supplier_name" select-placeholder="All Suppliers" @selected="loadPurchases(1)" />
+                    <SearchSelect v-model="filters.supplier_id" label="Supplier" :options="references.filter_suppliers || references.suppliers" option-value-key="id" option-label-key="supplier_name" option-subtext-key="picker_note" select-placeholder="All Suppliers" @selected="loadPurchases(1)" />
                     <SearchSelect v-model="filters.status" label="Status" :options="statusFilters" option-value-key="value" option-label-key="label" select-placeholder="All Status" @selected="loadPurchases(1)" />
                     <SearchSelect v-model="filters.payment_status" label="Payment" :options="paymentFilters" option-value-key="value" option-label-key="label" select-placeholder="All Payment" @selected="loadPurchases(1)" />
                     <label class="filter-field">From<input v-model="filters.date_from" type="date" @change="loadPurchases(1)" /></label>

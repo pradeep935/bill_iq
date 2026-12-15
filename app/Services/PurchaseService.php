@@ -55,9 +55,23 @@ class PurchaseService
             ->when(($filters['status'] ?? '') !== 'reversed', fn (Builder $q) => $q->where('voucher_number', 'not like', '%-R_%'))
             ->when(!empty($filters['q']), function (Builder $q) use ($filters) {
                 $term = '%' . trim($filters['q']) . '%';
-                // The supplier's name, mobile number or GSTIN also finds the bill.
+                // The name is matched word by word, ignoring dots and commas: "DR RAM JI" finds "Dr. Ram Ji".
+                $words = preg_split('/[^\p{L}\p{N}]+/u', trim($filters['q']), -1, PREG_SPLIT_NO_EMPTY);
+                $nameHasWords = function (Builder $n, string $column) use ($words) {
+                    $n->where(function (Builder $all) use ($words, $column) {
+                        foreach ($words as $word) {
+                            $all->where($column, 'like', '%' . $word . '%');
+                        }
+                    });
+                };
+                // The supplier's name, code, mobile number or GSTIN also finds the bill.
                 $q->where(fn (Builder $w) => $w->where('voucher_number', 'like', $term)->orWhere('supplier_invoice_number', 'like', $term)
-                    ->orWhereHas('supplier', fn (Builder $s) => $s->where('supplier_name', 'like', $term)->orWhere('mobile', 'like', $term)->orWhere('gstin', 'like', $term)));
+                    ->orWhereHas('supplier', fn (Builder $s) => $s->where(function (Builder $n) use ($term, $words, $nameHasWords) {
+                        $n->where('supplier_code', 'like', $term)->orWhere('mobile', 'like', $term)->orWhere('gstin', 'like', $term);
+                        if ($words) {
+                            $n->orWhere(fn (Builder $x) => $nameHasWords($x, 'supplier_name'))->orWhere(fn (Builder $x) => $nameHasWords($x, 'name'));
+                        }
+                    })));
             })
             ->latest('id')
             ->paginate($perPage);
@@ -426,12 +440,32 @@ class PurchaseService
 
         return [
             'suppliers' => $this->suppliersWithDue($businessId),
+            'filter_suppliers' => $this->filterSuppliers($businessId),
             'business_state_id' => $this->businessStateId($businessId),
             'branches' => Branch::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
             'warehouses' => Warehouse::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'branch_id', 'name', 'code']),
             'states' => $this->states(),
             'cities' => $this->cities(),
         ];
+    }
+
+    /**
+     * Suppliers for the list's filter: every active supplier, plus any inactive one that still has bills,
+     * so old bills can be found by their supplier. The code tells two suppliers of the same name apart.
+     */
+    private function filterSuppliers(int $businessId)
+    {
+        return Supplier::query()->where('business_id', $businessId)
+            ->where(fn (Builder $q) => $q->where('status', 'active')
+                ->orWhereIn('id', PurchaseVoucher::query()->where('business_id', $businessId)->whereNotNull('supplier_id')->select('supplier_id')))
+            ->get(['id', 'supplier_code', 'supplier_name', 'name', 'status'])
+            ->map(fn (Supplier $supplier) => [
+                'id' => $supplier->id,
+                'supplier_name' => trim((string) ($supplier->supplier_name ?: $supplier->name)) ?: ('Supplier #' . $supplier->id),
+                'picker_note' => trim(($supplier->supplier_code ?: '') . ($supplier->status !== 'active' ? '  •  inactive' : '')),
+            ])
+            ->sortBy('supplier_name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     /** Active suppliers with what is still to be paid on their posted bills (shown while picking the supplier). */

@@ -25,7 +25,8 @@ export const stockPackOptions = (packs, available, unit) => {
     const stock = Math.max(0, Math.round(available * 1000));
     return packs.flatMap(pack => {
         const factor = Math.round(Number(pack.quantity) * 1000);
-        if (!pack.fixed || !Number.isFinite(factor) || factor <= 0) return [];
+        // Fixed packs and quantity rates (500ML, 1LTR...) both take stock, so every size is listed.
+        if (!Number.isFinite(factor) || factor <= 0) return [];
         return [{ name: packName(pack, unit), deduction: factor / 1000, count: Math.floor(stock / factor) }];
     });
 };

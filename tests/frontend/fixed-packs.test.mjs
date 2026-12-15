@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import { allowsFraction, applyPackRate, isFixedPack, packProfit, selectFixedPack, syncFixedPack } from '../../resources/js/Support/packRates.js';
 import { saleLine, saleSums } from '../../resources/js/Support/saleTotals.js';
 
-test('fixed packs draw from one bulk balance and ignore quantity rates', () => {
+test('fixed packs and quantity rates all draw from one bulk balance', () => {
     const packs = [0.25, 0.5, 1].map(quantity => ({ fixed: true, quantity }));
-    packs.push({ quantity: 2 });
+    packs.push({ quantity: 2 }, { quantity: 0 });
     const counts = stock => stockPackOptions(packs, stock, 'KG').map(row => row.count);
-    assert.deepEqual(counts(30), [120, 60, 30]);
-    assert.deepEqual(counts(29.5), [118, 59, 29]);
-    assert.deepEqual(counts(0), [0, 0, 0]);
+    assert.deepEqual(counts(30), [120, 60, 30, 15]);
+    assert.deepEqual(counts(29.5), [118, 59, 29, 14]);
+    assert.deepEqual(counts(0), [0, 0, 0, 0]);
 });
 
 test('a new product can omit its base price when all fixed packs have prices', () => {

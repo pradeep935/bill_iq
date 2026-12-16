@@ -75,7 +75,8 @@ class TallyDayBookImporter
         return $vouchers;
     }
 
-    public function prepare(int $bid, array $vouchers): void
+    /** @param array<string,int> $same Tally item name => product id, for items renamed in BillIQ since. */
+    public function prepare(int $bid, array $vouchers, array $same = []): void
     {
         $this->bid = $bid;
         $this->branchId = (int) Branch::where('business_id', $bid)->orderBy('id')->value('id');
@@ -87,6 +88,12 @@ class TallyDayBookImporter
         foreach (Customer::where('business_id', $bid)->get() as $c) $this->customers[$this->key($c->customer_name)] = $c;
         foreach (Supplier::where('business_id', $bid)->get() as $s) $this->suppliers[$this->key($s->supplier_name)] = $s;
         foreach (Account::where('business_id', $bid)->get() as $a) $this->accounts[$this->key($a->account_name)] = $a;
+
+        foreach ($same as $name => $id) {
+            $product = Product::where('business_id', $bid)->find($id);
+            if (!$product) throw new \RuntimeException("Product id {$id} given for '{$name}' is not in this company.");
+            $this->products[$this->key($name)] = $product;
+        }
 
         // Tally was run with negative stock allowed (verified: sales exceed recorded stock).
         Product::where('business_id', $bid)->update(['allow_negative_stock' => true]);

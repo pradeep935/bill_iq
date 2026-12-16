@@ -21,6 +21,7 @@ class ImportTallyDayBook extends Command
         {--limit= : Max vouchers per run}
         {--rows= : Only vouchers whose Day Book header row is in this comma list}
         {--user=1}
+        {--same= : CSV of "Tally item name,product id" for items renamed in BillIQ}
         {--failures= : Write failed vouchers to this CSV file}
         {--commit : Persist. Without it everything is rolled back (simulation)}';
 
@@ -49,7 +50,7 @@ class ImportTallyDayBook extends Command
 
         DB::beginTransaction();
         try {
-            $importer->prepare($company->id, $vouchers);
+            $importer->prepare($company->id, $vouchers, $this->sameProducts());
             $importer->run($vouchers, $types, $limit);
             $this->report($importer, $company->id);
             $commit ? DB::commit() : DB::rollBack();
@@ -61,6 +62,19 @@ class ImportTallyDayBook extends Command
         $this->info($commit ? 'COMMITTED.' : 'SIMULATION ONLY: everything was rolled back.');
         if ($path = $this->option('failures')) $this->writeCsv($path, $importer->failures);
         return self::SUCCESS;
+    }
+
+    private function sameProducts(): array
+    {
+        $path = $this->option('same');
+        if (!$path) return [];
+        if (!is_file($path)) throw new \RuntimeException("File not found: {$path}");
+        $same = [];
+        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+            [$name, $id] = array_pad(str_getcsv($line), 2, null);
+            if (trim((string) $name) !== '' && (int) $id > 0) $same[trim($name)] = (int) $id;
+        }
+        return $same;
     }
 
     private function report(TallyDayBookImporter $i, int $bid): void

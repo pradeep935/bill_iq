@@ -66,6 +66,9 @@ class ImportTallyDayBook extends Command
     private function report(TallyDayBookImporter $i, int $bid): void
     {
         $this->table(['Stat', 'Value'], collect($i->stats)->map(fn ($v, $k) => [$k, $v])->values()->all());
+        foreach ($i->created as $what => $names) {
+            if ($names) $this->line("NEW {$what}: " . implode(' ; ', $names));
+        }
         if ($i->skipped) {
             $this->warn('SKIPPED (no effect on Tally books): ' . count($i->skipped));
             foreach ($i->skipped as $r) $this->line("   row {$r['row']} {$r['date']} {$r['type']} #{$r['no']} {$r['party']} amount {$r['amount']} - {$r['reason']}");

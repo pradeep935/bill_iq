@@ -31,6 +31,8 @@ class TallyDayBookImporter
     public array $stats = [];
     public array $notes = [];
     public array $skipped = [];
+    public array $created = ['products' => [], 'customers' => []];
+    private array $inactive = []; // product id => the status to put back
 
     private int $bid;
     private int $branchId;
@@ -91,6 +93,25 @@ class TallyDayBookImporter
 
         $this->ensureMasters($vouchers);
         $this->learnRates($vouchers);
+        $this->openInactiveProducts($vouchers);
+    }
+
+    /**
+     * A product switched off today may well have been sold on the day being imported. It is switched on
+     * for the import only; run() puts it back.
+     */
+    private function openInactiveProducts(array $vouchers): void
+    {
+        foreach ($vouchers as $v) {
+            foreach ($v['items'] as $i) {
+                $p = $this->products[$this->key($i['name'])] ?? null;
+                if ($p && $p->status !== 'active') {
+                    $this->inactive[$p->id] ??= $p->status;
+                    Product::whereKey($p->id)->update(['status' => 'active']);
+                }
+            }
+        }
+        if ($this->inactive) $this->stats['inactive_products_used'] = count($this->inactive);
     }
 
     /** Create missing counterpart/stock masters up front so a failed voucher never leaves stale cached models. */
@@ -156,6 +177,7 @@ class TallyDayBookImporter
             'opening_stock' => 0, 'current_stock' => 0, 'status' => 'active', 'created_by' => Auth::id(),
         ]);
         $this->stats['products_created_from_vouchers'] = ($this->stats['products_created_from_vouchers'] ?? 0) + 1;
+        $this->created['products'][] = $name;
         return $this->products[$k] = $p;
     }
 
@@ -180,6 +202,7 @@ class TallyDayBookImporter
             'mobile' => preg_match('/\((\d{10})\)\s*$/', $name, $m) ? $m[1] : null, 'gstin' => $sup->gstin, 'state_id' => $sup->state_id,
             'opening_balance' => 0, 'opening_balance_type' => 'debit', 'status' => 'active', 'whatsapp_same_as_mobile' => false, 'created_by' => Auth::id(),
         ]);
+        $this->created['customers'][] = $c->customer_name;
         $this->stats['customers_created_for_dual_role_party'] = ($this->stats['customers_created_for_dual_role_party'] ?? 0) + 1;
         return $this->customers[$k] = $c;
     }
@@ -247,6 +270,7 @@ class TallyDayBookImporter
                 $this->failures[$kind][] = ['row' => $v['row'], 'no' => $v['number'], 'date' => $v['date'], 'party' => $v['party'], 'error' => substr($msg, 0, 220)];
             }
         }
+        foreach ($this->inactive as $id => $status) Product::whereKey($id)->update(['status' => $status]);
     }
 
     private function alreadyThere(array $v, string $kind): bool
@@ -404,7 +428,8 @@ class TallyDayBookImporter
             $method = $paidBy === 'online' ? (PaymentMethod::where('name', 'like', '%UPI%')->value('id') ?: $this->cashMethodId) : $this->cashMethodId;
             $data['payments'] = [['payment_method_id' => $method, 'amount' => $totals['grand_total'], 'payment_date' => $v['date']]];
         }
-        $voucher = $this->sales->create($data);
+        // These bills were already made and given in Tally, so today's credit limit does not stop them.
+        $voucher = $this->sales->create($data, null, PHP_FLOAT_MAX);
         // Keep the Tally voucher number as the visible invoice number when it is free.
         if (!SalesVoucher::where('business_id', $this->bid)->where('invoice_number', $v['number'])->where('id', '!=', $voucher->id)->exists()) {
             $voucher->update(['invoice_number' => $v['number']]);

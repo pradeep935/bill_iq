@@ -28,7 +28,8 @@ class TallyDayBookParser
         $vouchers = [];
         $current = null;
         for ($i = 8, $n = count($rows); $i < $n; $i++) {
-            $r = $rows[$i];
+            // Newer Tally exports write empty cells as "" rather than leaving them out.
+            $r = array_map(fn ($cell) => $cell === '' ? null : $cell, $rows[$i]);
             $rowNo = $i + 1;
             if ($this->isHeader($r)) {
                 if ($current) $vouchers[] = $current;

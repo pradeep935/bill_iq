@@ -7,7 +7,7 @@ import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
 import PackingSelection from '@/Components/Billing/PackingSelection.vue';
 import SalesApi from './SalesApi';
-import { applyPackRate, isFixedPack, packFields, packName, selectFixedPack, syncFixedPack } from '../../Support/packRates.js';
+import { applyBillRate, applyPackRate, isFixedPack, packFields, packName, selectFixedPack, syncFixedPack } from '../../Support/packRates.js';
 import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
 
 // Direct edit of a saved sales invoice. A posted invoice keeps its number; the server corrects stock and accounts.
@@ -54,6 +54,7 @@ watch(() => totals.value.grand, (grand, old) => {
     if (form.sale_type === 'cash' && form.payments.length === 1 && Math.abs(number(form.payments[0].amount) - old) < 0.005) form.payments[0].amount = grand;
 });
 watch(() => form.invoice_type, (type) => {
+    form.items.forEach((item) => applyBillRate(item, type));
     if (type === 'bill_of_supply') form.tax_type = 'exempt';
     else if (form.tax_type === 'exempt') form.tax_type = 'intrastate';
 });
@@ -107,6 +108,7 @@ const addProduct = (product) => {
         variants: product.variants || [],
     });
     applyPackRate(form.items[form.items.length - 1]);
+    applyBillRate(form.items[form.items.length - 1], form.invoice_type);
     return true;
 };
 
@@ -150,7 +152,7 @@ const preview = async () => {
         await axios.put(`/app/sales/invoices/${props.sale.id}`, {
             ...form, status: 'draft',
             voucher_discount_type: form.voucher_discount_type || null,
-            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, retail_rate, wholesale_rate, bulk_rate, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         const url = SalesApi.printUrl(props.sale.id, 'a4');
@@ -177,7 +179,7 @@ const save = async (status) => {
             ...form, status,
             packing_override_reason: canOverridePacking.value && packingShortage.value ? form.packing_override_reason?.trim() || null : null,
             voucher_discount_type: form.voucher_discount_type || null,
-            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
+            items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, retail_rate, wholesale_rate, bulk_rate, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
         });
         emit('saved', response.data);

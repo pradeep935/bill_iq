@@ -110,7 +110,7 @@ class SalesService
             if ($creditAllowance === null || $balance > $creditAllowance + 0.004) {
                 $this->validateCreditLimit($businessId, $data, array_merge($totals, ['balance_amount' => $balance]));
             }
-            $numbers ??= $this->numbers->next($businessId, $data['branch_id'] ?? null);
+            $numbers ??= $this->numbers->next($businessId, $data['branch_id'] ?? null, $data['invoice_date'] ?? null);
             $status = $data['status'];
 
             $voucher = SalesVoucher::query()->create($this->voucherAttributes($businessId, $data, $totals, array_merge($numbers, [
@@ -1353,6 +1353,7 @@ class SalesService
             'unit' => \App\Support\ProductUnit::name($product),
             'hsn_code' => $product->hsn_code ?: $product->hsn,
             'selling_rate' => (float) ($product->{$priceField} ?: $product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
+            'wholesale_rate' => (float) $product->wholesale_price ?: null,
             'mrp' => $product->mrp !== null ? (float) $product->mrp : null,
             'sale_packs' => \App\Support\SalePacks::forBilling($product->sale_packs),
             'packing_options' => app(PackingService::class)->options($product),

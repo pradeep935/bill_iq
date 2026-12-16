@@ -111,6 +111,7 @@ class PosOfflineCatalog
             'unit' => ProductUnit::name($product),
             'hsn_code' => $product->hsn_code ?: $product->hsn,
             'selling_rate' => (float) ($product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
+            'wholesale_rate' => (float) $product->wholesale_price ?: null,
             'prices' => [
                 'wholesale' => (float) ($product->wholesale_price ?: $product->selling_price ?: $product->sale_price ?: $product->default_selling_price),
                 'dealer' => (float) ($product->dealer_price ?: $product->selling_price ?: $product->sale_price ?: $product->default_selling_price),

@@ -43,7 +43,6 @@ class TallyDayBookImporter
     private array $accounts = [];   // name => Account
     private array $rates = [];      // product id => gst rate
     private array $billRefs = [];   // party key => [bill ref / invoice no => sales voucher id]
-    private int $seq = 0;
 
     public function __construct(
         private SalesService $sales,
@@ -98,7 +97,7 @@ class TallyDayBookImporter
     private function ensureMasters(array $vouchers): void
     {
         foreach ($vouchers as $v) {
-            if ($v['type'] === 'Sales' && !isset($this->accounts[$this->key($v['party'])])) $this->customer($v['party']);
+            if ($v['type'] === 'Sales' && !isset($this->accounts[$this->key($v['party'])])) $this->customer($v['party'], true);
             if ($v['type'] === 'Purchase') $this->supplier($v['party']);
             if (in_array($v['type'], ['Stock Journal', 'Delivery Note'], true)) {
                 $this->product($v['party']);
@@ -161,17 +160,24 @@ class TallyDayBookImporter
     }
 
     /** Parties can be Sundry Debtors or Creditors in Tally; create the missing counterpart master on demand. */
-    private function customer(string $name): ?Customer
+    private function customer(string $name, bool $create = false): ?Customer
     {
         $k = $this->key($name);
         if (isset($this->customers[$k])) return $this->customers[$k];
         $sup = $this->suppliers[$k] ?? null;
         $acc = $this->accounts[$k] ?? null;
-        if (!$sup && !$acc) return null;
-        $sup ??= (object) ['supplier_name' => $acc->account_name, 'gstin' => null, 'state_id' => null];
+        // The same person typed a little differently ("... ji(ex b.h.e.l)") is found by the mobile in the Tally name.
+        if (!$sup && !$acc && $create && preg_match('/\((\d{10})\)\s*$/', $name, $m)) {
+            $same = Customer::where('business_id', $this->bid)->where(fn ($q) => $q->where('mobile', $m[1])->orWhere('customer_name', 'like', '%(' . $m[1] . ')'))->limit(2)->get();
+            if ($same->count() === 1) return $this->customers[$k] = $same->first();
+        }
+        if (!$sup && !$acc && !$create) return null;
+        $sup ??= (object) ['supplier_name' => $acc->account_name ?? $name, 'gstin' => null, 'state_id' => null];
         $c = Customer::create([
             'business_id' => $this->bid, 'company_id' => $this->bid, 'customer_code' => 'CUS-' . str_pad((string) (Customer::withTrashed()->where('business_id', $this->bid)->count() + 1), 5, '0', STR_PAD_LEFT),
-            'customer_name' => $sup->supplier_name, 'name' => $sup->supplier_name, 'customer_type' => 'retail', 'gstin' => $sup->gstin, 'state_id' => $sup->state_id,
+            'customer_name' => $sup->supplier_name, 'name' => $sup->supplier_name, 'customer_type' => 'retail',
+            // Tally keeps the mobile inside the party name: "Sh Ashish Ji(7985314956)".
+            'mobile' => preg_match('/\((\d{10})\)\s*$/', $name, $m) ? $m[1] : null, 'gstin' => $sup->gstin, 'state_id' => $sup->state_id,
             'opening_balance' => 0, 'opening_balance_type' => 'debit', 'status' => 'active', 'whatsapp_same_as_mobile' => false, 'created_by' => Auth::id(),
         ]);
         $this->stats['customers_created_for_dual_role_party'] = ($this->stats['customers_created_for_dual_role_party'] ?? 0) + 1;
@@ -214,6 +220,11 @@ class TallyDayBookImporter
                 $this->skipped[] = ['row' => $v['row'], 'no' => $v['number'], 'date' => $v['date'], 'party' => $v['party'], 'type' => $v['type'], 'amount' => max($v['debit'], $v['credit']), 'reason' => $reason];
                 continue;
             }
+            // Safe to run again, and safe beside bills already typed into BillIQ: those are left as they are.
+            if ($this->alreadyThere($v, $kind)) {
+                $this->skipped[] = ['row' => $v['row'], 'no' => $v['number'], 'date' => $v['date'], 'party' => $v['party'], 'type' => $v['type'], 'amount' => max($v['debit'], $v['credit']), 'reason' => 'already in BillIQ'];
+                continue;
+            }
             if ($limit !== null && $done >= $limit) break;
             $done++;
             try {
@@ -236,6 +247,33 @@ class TallyDayBookImporter
                 $this->failures[$kind][] = ['row' => $v['row'], 'no' => $v['number'], 'date' => $v['date'], 'party' => $v['party'], 'error' => substr($msg, 0, 220)];
             }
         }
+    }
+
+    private function alreadyThere(array $v, string $kind): bool
+    {
+        return match ($kind) {
+            'sales' => SalesVoucher::where('business_id', $this->bid)->where('invoice_number', $v['number'])->exists(),
+            'purchase' => isset($this->suppliers[$this->key($v['party'])]) && PurchaseVoucher::where('business_id', $this->bid)
+                ->where('supplier_id', $this->suppliers[$this->key($v['party'])]->id)
+                ->where('supplier_invoice_number', ($v['refs'][0]['name'] ?? '') ?: $v['number'])->exists(),
+            'stock_journal' => $this->imported(StockAdjustmentVoucher::class, 'adjustment_date', 'Tally Stock Journal ', $v),
+            'delivery_note' => $this->imported(DeliveryChallan::class, 'challan_date', 'Tally Delivery Note ', $v),
+            default => false,
+        };
+    }
+
+    private function imported(string $model, string $dateColumn, string $prefix, array $v): bool
+    {
+        return $model::where('business_id', $this->bid)->whereDate($dateColumn, $v['date'])
+            ->where(fn ($q) => $q->where('remarks', $prefix . $v['number'])->orWhere('remarks', 'like', $prefix . $v['number'] . ' |%'))->exists();
+    }
+
+    /** The next free number of an imported series, so a later run does not repeat TSJ-00001. */
+    private function nextImportNumber(string $model, string $column, string $prefix): string
+    {
+        $last = $model::where('business_id', $this->bid)->where($column, 'like', $prefix . '%')->orderByDesc($column)->value($column);
+
+        return $prefix . str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 5, '0', STR_PAD_LEFT);
     }
 
     private function kind(string $type): string
@@ -341,13 +379,16 @@ class TallyDayBookImporter
         $customer = $cashParty ? null : $this->customer($v['party']);
         if (!$cashParty && !$customer) throw new \RuntimeException("Customer '{$v['party']}' is not imported.");
 
+        // The narration says how it was settled: "BILL NO;2185; ... PAID ONLINE".
+        $paidBy = preg_match('/\bpaid\b[^|]*?\b(cash|online)\b|\b(cash|online)\b\s+paid\b/i', implode(' | ', $v['text']), $m) ? strtolower($m[1] ?: $m[2]) : null;
+
         foreach ([false, true] as $tryUniform) {
             [$items, $effective] = $this->itemsFor($v, $parts, 'selling_rate');
             if ($tryUniform) foreach ($items as &$it) $it['gst_rate'] = $effective;
             unset($it);
             $data = [
                 'branch_id' => $this->branchId, 'warehouse_id' => $this->warehouseId, 'invoice_date' => $v['date'],
-                'sale_type' => $cashParty ? 'cash' : 'credit', 'invoice_type' => 'tax_invoice',
+                'sale_type' => $cashParty || $paidBy ? 'cash' : 'credit', 'invoice_type' => 'tax_invoice',
                 'tax_type' => $parts['igst'] > 0 ? 'interstate' : 'intrastate',
                 'place_of_supply_state_id' => $parts['igst'] > 0 ? ($customer->state_id ?? null) : $this->stateId,
                 'items' => $items, 'reference_number' => $v['number'], 'status' => 'approved',
@@ -359,15 +400,16 @@ class TallyDayBookImporter
             if ($this->taxClose($totals, $parts) || $tryUniform) break;
         }
         $residual = $this->checkResidual('sales', $expected, $totals, $parts);
-        if ($cashParty) {
-            $data['payments'] = [['payment_method_id' => $this->cashMethodId, 'amount' => $totals['grand_total'], 'payment_date' => $v['date']]];
+        if ($cashParty || $paidBy) {
+            $method = $paidBy === 'online' ? (PaymentMethod::where('name', 'like', '%UPI%')->value('id') ?: $this->cashMethodId) : $this->cashMethodId;
+            $data['payments'] = [['payment_method_id' => $method, 'amount' => $totals['grand_total'], 'payment_date' => $v['date']]];
         }
         $voucher = $this->sales->create($data);
         // Keep the Tally voucher number as the visible invoice number when it is free.
         if (!SalesVoucher::where('business_id', $this->bid)->where('invoice_number', $v['number'])->where('id', '!=', $voucher->id)->exists()) {
             $voucher->update(['invoice_number' => $v['number']]);
         }
-        $this->postExtras('sales', $v, $parts, $residual, $customer?->id, $cashParty);
+        $this->postExtras('sales', $v, $parts, $residual, $customer?->id, $cashParty || $paidBy);
         if ($customer) {
             $pk = $this->key($v['party']);
             $this->billRefs[$pk][$v['number']] = $voucher->id;
@@ -550,7 +592,7 @@ class TallyDayBookImporter
 
         $voucher = StockAdjustmentVoucher::create([
             'business_id' => $this->bid, 'branch_id' => $this->branchId, 'warehouse_id' => $this->warehouseId,
-            'voucher_number' => 'TSJ-' . str_pad((string) ++$this->seq, 5, '0', STR_PAD_LEFT), 'adjustment_date' => $v['date'],
+            'voucher_number' => $this->nextImportNumber(StockAdjustmentVoucher::class, 'voucher_number', 'TSJ-'), 'adjustment_date' => $v['date'],
             'adjustment_type' => 'stock_journal', 'source' => 'tally_import', 'status' => 'posted',
             'remarks' => 'Tally Stock Journal ' . $v['number'] . ($v['text'] ? ' | ' . implode(' | ', array_slice($v['text'], 0, 2)) : ''),
             'created_by' => Auth::id(), 'approved_by' => Auth::id(), 'approved_at' => now(),
@@ -595,7 +637,7 @@ class TallyDayBookImporter
         }
         $challan = DeliveryChallan::create([
             'business_id' => $this->bid, 'branch_id' => $this->branchId, 'warehouse_id' => $this->warehouseId,
-            'challan_number' => 'TDN-' . str_pad((string) ++$this->seq, 5, '0', STR_PAD_LEFT), 'challan_date' => $v['date'], 'customer_id' => $customer->id,
+            'challan_number' => $this->nextImportNumber(DeliveryChallan::class, 'challan_number', 'TDN-'), 'challan_date' => $v['date'], 'customer_id' => $customer->id,
             'status' => 'dispatched', 'remarks' => 'Tally Delivery Note ' . $v['number'] . ($v['text'] ? ' | ' . implode(' | ', array_slice($v['text'], 0, 3)) : ''),
             'created_by' => Auth::id(), 'dispatched_by' => Auth::id(), 'dispatched_at' => $v['date'] . ' 00:00:00',
         ]);

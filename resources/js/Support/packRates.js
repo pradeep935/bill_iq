@@ -95,5 +95,26 @@ export const applyPackRate = (item, rateKey = 'selling_rate') => {
 
 export const packFields = (product, priceType = 'retail') => {
     const packs = priceType === 'retail' ? (product.sale_packs || []) : [];
-    return { sale_packs: packs, usual_rate: number(product.selling_rate), usual_mrp: product.mrp || '', rate_auto: packs.length > 0 };
+    // The wholesale rate matters only on the normal price list; other lists already have their own rate.
+    const bulk = priceType === 'retail' && number(product.wholesale_rate) > 0
+        ? { retail_rate: number(product.selling_rate), wholesale_rate: number(product.wholesale_rate) } : {};
+    return { sale_packs: packs, usual_rate: number(product.selling_rate), usual_mrp: product.mrp || '', rate_auto: packs.length > 0, ...bulk };
+};
+
+// A B2B bill takes the wholesale rate, a retail bill the normal one. A rate typed by hand is left alone,
+// and so is a fixed packet, which has its own price.
+export const applyBillRate = (item, invoiceType) => {
+    if (!item.wholesale_rate || item.pack_snapshot) return;
+    if (invoiceType === 'tax_invoice') {
+        if (!item.rate_auto && number(item.selling_rate) !== item.retail_rate) return;
+        item.selling_rate = item.wholesale_rate;
+        item.rate_auto = false;
+        item.bulk_rate = true;
+    } else if (item.bulk_rate) {
+        item.bulk_rate = false;
+        if (number(item.selling_rate) !== item.wholesale_rate) return;
+        item.selling_rate = item.retail_rate;
+        item.rate_auto = (item.sale_packs?.length || 0) > 0;
+        applyPackRate(item);
+    }
 };

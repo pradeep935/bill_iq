@@ -4,7 +4,7 @@ import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
-import { allowsFraction, applyPackRate, fixedPackOf, hasAmbiguousPackSize, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
+import { allowsFraction, applyBillRate, applyPackRate, fixedPackOf, hasAmbiguousPackSize, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -809,6 +809,7 @@ const addProduct = async (product, fromScan = false) => {
             // Less than one unit left of something sold loose: start with what is there.
             if (allowsFraction(touched) && !allowNegative && touched.available_stock !== null && touched.available_stock < 1) touched.quantity = touched.available_stock;
             applyPackRate(touched);
+            applyBillRate(touched, form.invoice_type);
         }
         form.items.push(touched);
         touched = form.items[form.items.length - 1];
@@ -1317,6 +1318,8 @@ watch(() => form.customer_id, () => {
     loadCustomerInsight();
 });
 watch(() => form.invoice_type, (type) => {
+    form.items.forEach((item) => applyBillRate(item, type));
+    syncPaymentAmount();
     if (type === 'bill_of_supply') {
         form.tax_type = 'exempt';
         return;

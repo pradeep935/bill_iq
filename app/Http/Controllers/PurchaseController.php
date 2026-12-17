@@ -65,6 +65,9 @@ class PurchaseController extends Controller
         return Inertia::render('Purchase/Purchases', [
             'page' => 'purchases',
             'title' => 'Purchases',
+            'importsEnabled' => config('purchase_imports.enabled') && \Illuminate\Support\Facades\Schema::hasTable('purchase_imports')
+                && (auth()->user()->isAdmin() || auth()->user()->isSuperAdmin()
+                    || in_array('history', \App\Models\PurchaseImport::options(AppController::businessId())['permissions'], true)),
             'role_id' => AppController::roleId(),
         ]);
     }

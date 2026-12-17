@@ -4,6 +4,9 @@ use App\Http\Controllers\TallyIntegrationController;
 use App\Http\Controllers\HsnSacController;
 use App\Http\Controllers\WebsiteSignupController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\PurchaseImportController;
+
+Route::post('/purchase-credits/webhook', [PurchaseImportController::class, 'webhook'])->middleware('throttle:90,1');
 
 Route::middleware('auth:sanctum')->get('/user', function ($request) {
     return $request->user();

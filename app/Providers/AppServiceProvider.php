@@ -34,7 +34,8 @@ class AppServiceProvider extends ServiceProvider
         foreach (File::files(app_path('Models')) as $file) {
             $class = 'App\\Models\\'.$file->getFilenameWithoutExtension();
 
-            if (!class_exists($class) || $class === AuditLog::class || !is_subclass_of($class, Model::class)) {
+            // Imports record scoped events explicitly. Never copy raw invoices into generic field logs.
+            if (!class_exists($class) || in_array($class, [AuditLog::class, \App\Models\PurchaseImport::class], true) || !is_subclass_of($class, Model::class)) {
                 continue;
             }
 

@@ -29,6 +29,12 @@ return [
     */
 
     'disks' => [
+        'purchase_archive' => [
+            'driver' => 'local',
+            'root' => env('PURCHASE_ARCHIVE_PATH', storage_path('app/archives')),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
 
         'local' => [
             'driver' => 'local',

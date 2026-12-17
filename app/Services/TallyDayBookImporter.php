@@ -258,6 +258,7 @@ class TallyDayBookImporter
             foreach ($v['items'] as &$item) {
                 $factor = empty($item['value_only']) ? $this->factor($item['name']) : 1.0;
                 if ($factor === 1.0) continue;
+                $item['converted'] = true;
                 $item['qty'] = round($item['qty'] * $factor, 6);
                 if ($item['rate'] !== null) $item['rate'] = round($item['rate'] / $factor, 6);
             }
@@ -384,6 +385,8 @@ class TallyDayBookImporter
                 'product_id' => $p->id, 'unit_id' => $p->unit_id, 'quantity' => $it['qty'], $rateKey => $it['rate'],
                 'gst_rate' => $this->rates[$p->id] ?? ($p->gst_rate ?: $effective), 'tax_inclusive' => false,
             ];
+            // The product's MRP is for its own unit, not for a rate worked back from a pack already billed.
+            if (!empty($it['converted'])) $row['mrp'] = 0;
             // Tally shows the list rate; the line amount is net of its trade discount.
             $gross = round($it['qty'] * $it['rate'], 2);
             if ($it['amount'] !== null && abs($gross - $it['amount']) > 0.01) {

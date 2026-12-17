@@ -21,7 +21,7 @@ class ImportTallyDayBook extends Command
         {--limit= : Max vouchers per run}
         {--rows= : Only vouchers whose Day Book header row is in this comma list}
         {--user=1}
-        {--same= : CSV of "Tally item name,product id" for items renamed in BillIQ}
+        {--same= : CSV of "Tally item name,product id[,factor]" for items renamed in BillIQ; factor 0.1 = 100gm of a KG product}
         {--failures= : Write failed vouchers to this CSV file}
         {--commit : Persist. Without it everything is rolled back (simulation)}';
 
@@ -71,8 +71,8 @@ class ImportTallyDayBook extends Command
         if (!is_file($path)) throw new \RuntimeException("File not found: {$path}");
         $same = [];
         foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-            [$name, $id] = array_pad(str_getcsv($line), 2, null);
-            if (trim((string) $name) !== '' && (int) $id > 0) $same[trim($name)] = (int) $id;
+            [$name, $id, $factor] = array_pad(str_getcsv($line, ',', '"', ''), 3, null);
+            if (trim((string) $name) !== '' && (int) $id > 0) $same[trim($name)] = [(int) $id, trim((string) $factor) === '' ? 1.0 : (float) $factor];
         }
         return $same;
     }

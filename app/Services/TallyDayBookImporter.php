@@ -40,6 +40,7 @@ class TallyDayBookImporter
     private int $stateId;
     private int $cashMethodId;
     private array $products = [];   // name => Product
+    private array $factors = [];
     private array $customers = [];  // name => Customer
     private array $suppliers = [];  // name => Supplier
     private array $accounts = [];   // name => Account
@@ -89,7 +90,12 @@ class TallyDayBookImporter
         foreach (Supplier::where('business_id', $bid)->get() as $s) $this->suppliers[$this->key($s->supplier_name)] = $s;
         foreach (Account::where('business_id', $bid)->get() as $a) $this->accounts[$this->key($a->account_name)] = $a;
 
-        foreach ($same as $name => $id) {
+        // $same: Tally name => product id, or [id, factor] when one Tally unit is that fraction of the
+        // product's unit: "Haldi Powder 100gm" sold from a product kept in KG has factor 0.1.
+        foreach ($same as $name => $target) {
+            [$id, $factor] = array_pad((array) $target, 2, 1);
+            if ($factor <= 0) throw new \RuntimeException("Factor for '{$name}' must be above zero.");
+            $this->factors[$this->key($name)] = (float) $factor;
             $product = Product::where('business_id', $bid)->find($id);
             if (!$product) throw new \RuntimeException("Product id {$id} given for '{$name}' is not in this company.");
             $this->products[$this->key($name)] = $product;
@@ -171,6 +177,11 @@ class TallyDayBookImporter
         return mb_strtolower(preg_replace('/\s+/u', '', $name));
     }
 
+    private function factor(string $name): float
+    {
+        return $this->factors[$this->key($name)] ?? 1.0;
+    }
+
     private function product(string $name, ?string $unit = null): Product
     {
         $k = $this->key($name);
@@ -244,6 +255,13 @@ class TallyDayBookImporter
         $done = 0;
         foreach ($vouchers as $v) {
             $kind = $this->kind($v['type']);
+            foreach ($v['items'] as &$item) {
+                $factor = empty($item['value_only']) ? $this->factor($item['name']) : 1.0;
+                if ($factor === 1.0) continue;
+                $item['qty'] = round($item['qty'] * $factor, 6);
+                if ($item['rate'] !== null) $item['rate'] = round($item['rate'] / $factor, 6);
+            }
+            unset($item);
             if (!in_array($kind, $types, true)) continue;
             if (str_starts_with($v['number'], '(Optional)') || strcasecmp($v['party'], '(cancelled)') === 0) {
                 $reason = str_starts_with($v['number'], '(Optional)') ? 'optional (memorandum) voucher' : 'cancelled voucher';
@@ -618,7 +636,7 @@ class TallyDayBookImporter
     {
         $moves = [];
         $headerQty = $v['debit'] > 0 ? $v['debit'] : $v['credit'];
-        if ($headerQty > 0) $moves[] = ['name' => $v['party'], 'qty' => $headerQty, 'dir' => $v['debit'] > 0 ? 'in' : 'out', 'unit' => null];
+        if ($headerQty > 0) $moves[] = ['name' => $v['party'], 'qty' => $headerQty * $this->factor($v['party']), 'dir' => $v['debit'] > 0 ? 'in' : 'out', 'unit' => null];
         foreach ($v['items'] as $i) $moves[] = ['name' => $i['name'], 'qty' => $i['qty'], 'dir' => $i['dir'] ?? 'out', 'unit' => $i['unit']];
         if (!$moves) throw new \RuntimeException('Stock journal has no movements.');
 
@@ -658,7 +676,7 @@ class TallyDayBookImporter
     {
         $moves = [];
         $headerQty = $v['credit'] > 0 ? $v['credit'] : $v['debit'];
-        if ($headerQty > 0) $moves[] = ['name' => $v['party'], 'qty' => $headerQty, 'unit' => null];
+        if ($headerQty > 0) $moves[] = ['name' => $v['party'], 'qty' => $headerQty * $this->factor($v['party']), 'unit' => null];
         foreach ($v['items'] as $i) $moves[] = ['name' => $i['name'], 'qty' => $i['qty'], 'unit' => $i['unit']];
         if (!$moves) throw new \RuntimeException('Delivery note has no items.');
         $customerName = $v['text'][0] ?? null;

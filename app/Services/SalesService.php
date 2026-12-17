@@ -78,8 +78,12 @@ class SalesService
             $query->where('branch_id', $filters['branch_id']);
         }
 
+        // Newest bill date first, then the highest number: bills brought in later keep their own place.
         return $query
-            ->latest('id')
+            ->orderByDesc('invoice_date')
+            ->orderByRaw('LENGTH(invoice_number) DESC')
+            ->orderByDesc('invoice_number')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 

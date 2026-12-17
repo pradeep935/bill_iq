@@ -313,8 +313,8 @@ const pricingErrors = computed(() => {
 
     if (form.sale_packs.some((pack) => pack.fixed && (!isFixedPack(pack) || Number(pack.quantity) < 0.001 || !Number.isFinite(Number(pack.quantity))))) {
         errors.sale_packs = 'Enter a conversion factor and final price for every fixed pack.';
-    } else if (form.sale_packs.some((pack) => Number(pack.pack_cost) < 0 || Number(pack.pack_cost) > 100000000)) {
-        errors.sale_packs = 'Enter a packing cost between 0 and 100,000,000.';
+    } else if (form.sale_packs.some((pack) => [pack.pack_cost, pack.packing_cost].some((cost) => Number(cost) < 0 || Number(cost) > 100000000))) {
+        errors.sale_packs = 'Enter a pack cost and packing cost between 0 and 100,000,000.';
     } else if (form.sale_packs.some((pack) => Number(pack.mrp) > 0 && Number(pack.fixed ? pack.pack_price : pack.rate || form.selling_price || 0) > Number(pack.mrp))) {
         errors.sale_packs = 'A packing rate cannot exceed its MRP.';
     }
@@ -377,6 +377,13 @@ const formatMoney = (value) => {
     return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
 };
 
+// A pack's cost is its goods cost plus its own packing cost (pouch, jar, label...). Empty when neither is entered.
+const packTotalCost = (pack) => {
+    const blank = (value) => value === '' || value === null || value === undefined;
+    if (blank(pack.pack_cost) && blank(pack.packing_cost)) return null;
+    return Number(pack.pack_cost || 0) + Number(pack.packing_cost || 0);
+};
+
 const variantPrices = computed(() => form.sale_packs.flatMap(pack => {
     const quantity = Number(pack.quantity);
     const rate = Number(pack.rate) > 0 ? Number(pack.rate) : Number(form.selling_price);
@@ -385,10 +392,11 @@ const variantPrices = computed(() => form.sale_packs.flatMap(pack => {
 
     const net = form.tax_inclusive ? price / (1 + taxRate.value / 100) : price;
     const tax = form.tax_inclusive ? price - net : net * taxRate.value / 100;
-    const cost = pack.pack_cost == null || pack.pack_cost === '' ? null : Number(pack.pack_cost);
+    const cost = packTotalCost(pack);
+    const packing = Number(pack.packing_cost || 0);
     const { profit, margin } = packProfit(net, cost);
     return [{
-        name: packName(pack, form.unit), net, tax, total: net + tax, cost,
+        name: packName(pack, form.unit), net, tax, total: net + tax, cost, packing,
         profit: cost === null ? null : profit,
         percentage: cost > 0 ? profit / cost * 100 : null,
         margin: cost === null ? null : margin,
@@ -410,7 +418,7 @@ const packSummary = (pack) => {
     if (!(quantity > 0)) return { text: '', bad: false };
     if (pack.fixed) {
         if (!isFixedPack(pack)) return { text: '', bad: false };
-        const estimate = packProfitSummary(Number(pack.pack_price), pack.pack_cost);
+        const estimate = packProfitSummary(Number(pack.pack_price), packTotalCost(pack));
         return { text: `1 pack = ${quantity} ${form.unit || 'unit'} · ₹${formatMoney(pack.pack_price)} per pack${estimate}`, bad: false };
     }
 
@@ -419,7 +427,7 @@ const packSummary = (pack) => {
     const paid = sellingPrice * (form.tax_inclusive ? 1 : 1 + taxRate.value / 100);
     const mrp = quantity * Number(pack.mrp || form.mrp || 0);
     const name = packName(pack, form.unit);
-    const estimate = packProfitSummary(sellingPrice, pack.pack_cost);
+    const estimate = packProfitSummary(sellingPrice, packTotalCost(pack));
     if (!mrp) return { text: `${name}: customer pays ₹${formatMoney(paid)}${estimate}`, bad: false };
     if (paid > mrp + 0.005) return { text: `${name}: customer pays ₹${formatMoney(paid)}, which is above the MRP ₹${formatMoney(mrp)}${estimate}`, bad: true };
     const saving = mrp - paid;
@@ -854,7 +862,7 @@ const fillForm = (product = {}) => {
         wholesale_price: product?.wholesale_price ?? '',
         pack_unit: product?.pack_unit || '',
         pack_size: product?.pack_size ?? '',
-        sale_packs: (product?.sale_packs || []).map((pack) => ({ ...pack, fixed: isFixedPack(pack), label: pack.label || '', rate: pack.rate ?? '', mrp: pack.mrp ?? '', pack_price: pack.pack_price ?? '', pack_cost: pack.pack_cost ?? '' })),
+        sale_packs: (product?.sale_packs || []).map((pack) => ({ ...pack, fixed: isFixedPack(pack), label: pack.label || '', rate: pack.rate ?? '', mrp: pack.mrp ?? '', pack_price: pack.pack_price ?? '', pack_cost: pack.pack_cost ?? '', packing_cost: Number(pack.packing_cost || 0) ? pack.packing_cost : '' })),
         dealer_price: product?.dealer_price ?? '',
         online_price: product?.online_price ?? '',
 
@@ -1513,9 +1521,10 @@ const saveProduct = () => {
     ];
     emit('save', {
         ...form,
-        sale_packs: form.sale_packs.map(({ fixed, pack_price, pack_cost, ...pack }) => ({
+        sale_packs: form.sale_packs.map(({ fixed, pack_price, pack_cost, packing_cost, ...pack }) => ({
             ...pack,
             pack_cost,
+            packing_cost,
             ...(fixed ? { pack_price } : {}),
         })),
 
@@ -2396,7 +2405,7 @@ const saveProduct = () => {
 
                                 <div class="pack-rates">
                                     <h4>Small quantity / packing rates (optional)</h4>
-                                    <p>A fixed pack has its own POS price and converts to the product's stock unit. A quantity rate applies per {{ form.unit || 'unit' }} up to its quantity limit. Enter the total cost without GST for the pack or the quantity shown to estimate profit. Actual sales cost comes from inventory valuation.</p>
+                                    <p>A fixed pack has its own POS price and converts to the product's stock unit. A quantity rate applies per {{ form.unit || 'unit' }} up to its quantity limit. Enter the goods cost without GST for the pack or the quantity shown, and its packing cost (pouch, jar, label) separately, to estimate profit on their total. Actual sales cost comes from inventory valuation.</p>
                                     <div v-for="(pack, index) in form.sale_packs" :key="index" class="pack-row pack-row-sale">
                                         <label>{{ pack.fixed ? 'Stock units per pack' : 'Up to quantity' }} ({{ form.unit || 'unit' }})<input v-model="pack.quantity" type="number" min="0" step="any" placeholder="0.5" /></label>
                                         <label>{{ pack.fixed ? 'Pack name' : 'Button name' }}<input v-model="pack.label" maxlength="40" :placeholder="Number(pack.quantity) > 0 ? packName({ quantity: pack.quantity }, form.unit) : '500 g'" /></label>
@@ -2404,12 +2413,13 @@ const saveProduct = () => {
                                         <label v-else>Rate per {{ form.unit || 'unit' }}<input v-model="pack.rate" type="number" min="0" step="any" :placeholder="`Selling Price ${form.selling_price || 0}`" /></label>
                                         <label>MRP per {{ pack.fixed ? 'pack' : form.unit || 'unit' }}<input v-model="pack.mrp" type="number" min="0" step="any" :placeholder="Number(form.mrp) > 0 ? `MRP ${form.mrp}` : 'Optional'" /></label>
                                         <label>Cost for {{ pack.fixed ? 'one pack' : 'this quantity' }}<input v-model="pack.pack_cost" type="number" min="0" step="0.01" placeholder="Optional" /></label>
+                                        <label>Packing cost {{ pack.fixed ? 'per pack' : 'for this quantity' }}<input v-model="pack.packing_cost" type="number" min="0" step="0.01" placeholder="Pouch, jar, label" /></label>
                                         <span class="pack-amount" :class="{ bad: packSummary(pack).bad }">{{ packSummary(pack).text }}</span>
                                         <button type="button" :aria-label="`Remove packing line ${index + 1}`" @click="form.sale_packs.splice(index, 1)">×</button>
                                     </div>
                                     <div v-if="pricingErrors.sale_packs || fieldError('sale_packs')" class="field-error">{{ pricingErrors.sale_packs || fieldError('sale_packs') }}</div>
-                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '', mrp: '', pack_cost: '' })">+ Add quantity rate</button>
-                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ fixed: true, quantity: '', label: '', pack_price: '', pack_cost: '', mrp: '' })">+ Add fixed pack</button>
+                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ quantity: '', label: '', rate: '', mrp: '', pack_cost: '', packing_cost: '' })">+ Add quantity rate</button>
+                                    <button type="button" class="pack-add" @click="form.sale_packs.push({ fixed: true, quantity: '', label: '', pack_price: '', pack_cost: '', packing_cost: '', mrp: '' })">+ Add fixed pack</button>
                                 </div>
 
                                 <div class="pricing-panel">
@@ -2424,7 +2434,7 @@ const saveProduct = () => {
                                             <table class="variant-prices">
                                                 <thead>
                                                     <tr>
-                                                        <th>Variant</th><th>Cost excl. GST</th><th>Sale excl. GST</th>
+                                                        <th>Variant</th><th>Cost excl. GST</th><th v-if="variantPrices.some(row => row.packing > 0)">Packing cost</th><th v-if="variantPrices.some(row => row.packing > 0)">Total cost</th><th>Sale excl. GST</th>
                                                         <th v-if="taxRate > 0">GST{{ Number(form.cess_rate) > 0 ? ' + Cess' : '' }} ({{ taxRate }}%)</th>
                                                         <th>Customer pays</th><th>Profit</th><th>Profit %</th><th>Margin %</th>
                                                     </tr>
@@ -2432,7 +2442,11 @@ const saveProduct = () => {
                                                 <tbody>
                                                     <tr v-for="(row, index) in variantPrices" :key="index">
                                                         <th scope="row">{{ row.name }}</th>
-                                                        <td>{{ row.cost === null ? '—' : '₹' + formatMoney(row.cost) }}</td>
+                                                        <td>{{ row.cost === null ? '—' : '₹' + formatMoney(row.cost - row.packing) }}</td>
+                                                        <template v-if="variantPrices.some(item => item.packing > 0)">
+                                                            <td>{{ row.packing > 0 ? '₹' + formatMoney(row.packing) : '—' }}</td>
+                                                            <td>{{ row.cost === null ? '—' : '₹' + formatMoney(row.cost) }}</td>
+                                                        </template>
                                                         <td>₹{{ formatMoney(row.net) }}</td>
                                                         <td v-if="taxRate > 0">₹{{ formatMoney(row.tax) }}</td>
                                                         <td>₹{{ formatMoney(row.total) }}</td>
@@ -4201,7 +4215,7 @@ const saveProduct = () => {
 .pack-rates h4{margin:0 0 4px;color:#142139;font-size:14px}
 .pack-rates p{margin:0 0 10px;color:#667085;font-size:12px}
 .pack-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 40px;gap:10px;align-items:end;margin-bottom:8px}
-.pack-row-sale{grid-template-columns:repeat(5,minmax(0,1fr)) 40px}
+.pack-row-sale{grid-template-columns:repeat(6,minmax(0,1fr)) 40px}
 .pack-add + .pack-add{margin-inline-start:8px}
 .pack-row .pack-amount:not(.pack-hint){grid-column:1/-1;grid-row:2}
 .pack-row .pack-amount:empty{display:none}

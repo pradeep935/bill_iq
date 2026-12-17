@@ -399,7 +399,7 @@ class PosOfflineSyncTest extends TestCase
     public function test_catalog_keeps_pack_cost_and_packing_materials_away_from_the_counter(): void
     {
         [$device, , $product] = $this->counter();
-        $product->update(['sale_packs' => [['quantity' => 0.15, 'label' => '150 g jar', 'pack_price' => 100, 'pack_cost' => 60]]]);
+        $product->update(['sale_packs' => [['quantity' => 0.15, 'label' => '150 g jar', 'pack_price' => 100, 'pack_cost' => 60, 'packing_cost' => 4]]]);
         Product::query()->create([
             'business_id' => $device['business_id'], 'company_id' => $device['business_id'], 'name' => 'Empty jar', 'sku' => 'JAR',
             'status' => 'active', 'is_packing_material' => true,
@@ -408,7 +408,8 @@ class PosOfflineSyncTest extends TestCase
 
         $this->getJson('/app/sales/pos/offline-catalog?'.http_build_query($scope + ['section' => 'products']))->assertOk()
             ->assertJsonCount(1, 'items')->assertJsonPath('items.0.sale_packs.0.pack_price', 100)
-            ->assertJsonMissingPath('items.0.sale_packs.0.pack_cost')->assertJsonPath('items.0.requires_packing_selection', false);
+            ->assertJsonMissingPath('items.0.sale_packs.0.pack_cost')
+            ->assertJsonMissingPath('items.0.sale_packs.0.packing_cost')->assertJsonPath('items.0.requires_packing_selection', false);
     }
 
     private function receiveStock(array $scope, Product $product, ?int $variant = null): void

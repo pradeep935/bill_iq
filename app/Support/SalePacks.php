@@ -14,7 +14,7 @@ class SalePacks
     /** Packs as sent to a billing screen: what a pack costs the business stays on the server. */
     public static function forBilling(mixed $rows): array
     {
-        return array_map(fn (array $pack) => array_diff_key($pack, ['pack_cost' => true]), self::clean($rows));
+        return array_map(fn (array $pack) => array_diff_key($pack, ['pack_cost' => true, 'packing_cost' => true]), self::clean($rows));
     }
 
     public static function clean(mixed $rows): array
@@ -42,6 +42,10 @@ class SalePacks
                 + ($fixed ? ['pack_price' => round((float) $row['pack_price'], 2)] : [])
                 + (isset($row['pack_cost']) && is_numeric($row['pack_cost'])
                     ? ['pack_cost' => round((float) $row['pack_cost'], 2)]
+                    : [])
+                // Packing material (pouch, jar, label) for this pack, kept apart from its goods cost.
+                + ((float) ($row['packing_cost'] ?? 0) > 0
+                    ? ['packing_cost' => round((float) $row['packing_cost'], 2)]
                     : []);
         }
 

@@ -29,6 +29,8 @@ class SalesService
 
     private array $heldByEdit = [];
     private bool $editing = false;
+    /** While a posted bill is re-saved: its own products and customer, allowed even if made inactive since (e.g. Tally-imported bills). */
+    private array $keptByEdit = ['products' => [], 'customer' => null];
 
     public function __construct(SalesCalculationService $calculator, SalesInvoiceNumberService $numbers, StockService $stock, CustomerService $customers)
     {
@@ -257,7 +259,12 @@ class SalesService
                 'public_token' => null, 'public_share_enabled' => false,
             ])->save();
 
-            $new = $this->create(array_merge($data, ['status' => 'draft']), $numbers, $wasPosted ? (float) $before->balance_amount : null, $settled);
+            $this->keptByEdit = ['products' => $oldItems->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->all(), 'customer' => $before->customer_id];
+            try {
+                $new = $this->create(array_merge($data, ['status' => 'draft']), $numbers, $wasPosted ? (float) $before->balance_amount : null, $settled);
+            } finally {
+                $this->keptByEdit = ['products' => [], 'customer' => null];
+            }
             $new->forceFill($share + ['created_by' => $before->created_by])->save();
             // The goods left at their old cost; editing the bill must not change past profit.
             foreach ($new->items as $item) {
@@ -1215,9 +1222,23 @@ class SalesService
         Branch::query()->where('business_id', $businessId)->where('id', $data['branch_id'])->firstOrFail();
         Warehouse::query()->where('business_id', $businessId)->where('id', $data['warehouse_id'])->firstOrFail();
 
+        // A bill being edited keeps its own products and customer even if they were made inactive after it was made.
+        $keptProducts = $this->keptByEdit['products'];
+        $keptCustomer = $this->keptByEdit['customer'];
+        if ($currentVoucherId) {
+            $current = SalesVoucher::query()->whereKey($currentVoucherId)->first(['id', 'customer_id']);
+            $keptProducts = array_merge($keptProducts, $current?->items()->pluck('product_id')->map(fn ($id) => (int) $id)->all() ?? []);
+            $keptCustomer ??= $current?->customer_id;
+        }
+
         $customer = null;
         if (!empty($data['customer_id'])) {
-            $customer = Customer::query()->where('business_id', $businessId)->where('status', 'active')->where('id', $data['customer_id'])->firstOrFail();
+            $customer = Customer::query()->where('business_id', $businessId)->where('id', $data['customer_id'])->first();
+            if (!$customer || ($customer->status !== 'active' && (int) $customer->id !== (int) $keptCustomer)) {
+                throw ValidationException::withMessages(['customer_id' => $customer
+                    ? "Customer {$customer->customer_name} is inactive. Make the customer active in Customers, or choose another customer."
+                    : 'This customer was not found. Choose the customer again.']);
+            }
         }
 
         if (($data['sale_type'] ?? 'cash') === 'credit' && $customer && $customer->customer_type === 'walk_in') {
@@ -1230,12 +1251,18 @@ class SalesService
         foreach ($data['items'] as $index => $item) {
             $product = Product::query()
                 ->with(['variantItems', 'batches'])
-                ->where('status', 'active')
-                ->where('id', $item['product_id'])
+                ->where('id', $item['product_id'] ?? null)
                 ->where(function (Builder $q) use ($businessId) {
                     $q->where('business_id', $businessId)->orWhere('company_id', $businessId);
                 })
-                ->firstOrFail();
+                ->first();
+            $line = 'Item ' . ($index + 1) . (empty($item['product_name']) ? '' : " ({$item['product_name']})");
+            if (!$product) {
+                throw ValidationException::withMessages(["items.$index.product_id" => "$line: this product was deleted or is not in this company. Remove the line and add the product again."]);
+            }
+            if ($product->status !== 'active' && !in_array((int) $product->id, $keptProducts, true)) {
+                throw ValidationException::withMessages(["items.$index.product_id" => "$line: {$product->name} is inactive. Make it active in Product Master, or remove the line."]);
+            }
 
             if ($product->is_packing_material) {
                 throw ValidationException::withMessages(["items.$index.product_id" => 'Packing materials are for internal use.']);

@@ -69,10 +69,13 @@ class SalePackTest extends TestCase
         $id = $this->postJson("$url/save", $payload)->assertCreated()->json('product.id');
         $payload['id'] = $id;
         $payload['sale_packs'][0]['pack_price'] = 107;
+        $payload['sale_packs'][0]['packing_cost'] = 8.5;
         $this->postJson("$url/save", $payload)->assertSuccessful();
         $this->getJson("$url/$id")->assertOk()->assertJsonCount(6, 'product.sale_packs')
             ->assertJsonPath('product.sale_packs.0.pack_price', 107)
             ->assertJsonPath('product.sale_packs.1.pack_price', 120)
+            ->assertJsonPath('product.sale_packs.0.packing_cost', 8.5)
+            ->assertJsonMissingPath('product.sale_packs.1.packing_cost')
             ->assertJsonPath('product.stock_summary.available', 0);
     }
 
@@ -84,7 +87,7 @@ class SalePackTest extends TestCase
         Auth::login($user);
         session(['business_id' => $businessId]);
         Product::query()->create(['business_id' => $businessId, 'company_id' => $businessId, 'name' => 'Sugar Loose', 'sku' => 'SUG-1', 'product_type' => 'goods', 'item_type' => 'stock', 'status' => 'active', 'unit' => 'KG', 'selling_price' => 50,
-            'sale_packs' => json_encode([['quantity' => 0.5, 'label' => '500 g', 'rate' => 55, 'pack_cost' => 20]])]);
+            'sale_packs' => json_encode([['quantity' => 0.5, 'label' => '500 g', 'rate' => 55, 'pack_cost' => 20, 'packing_cost' => 3]])]);
         Product::query()->create(['business_id' => $businessId, 'company_id' => $businessId, 'name' => 'Sugar Pouch', 'sku' => 'POUCH-1', 'product_type' => 'goods', 'item_type' => 'stock', 'status' => 'active', 'unit' => 'PCS', 'selling_price' => 0, 'is_packing_material' => true]);
 
         // A packing material is not sold, so it is not a product waiting for its price.

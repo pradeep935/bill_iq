@@ -20,6 +20,8 @@ class MatchTallyBillNumbers extends Command
         {--gstin=05AWGPV0859A1ZM : Company is looked up by GSTIN}
         {--from= : First bill date (Y-m-d)}
         {--to= : Last bill date (Y-m-d)}
+        {--pair= : Same bill whose amount differs, as "BillIQ no=Tally no", comma separated}
+        {--others-from= : Move bills that are only in BillIQ to this serial number onwards}
         {--commit : Save the new numbers. Without it this only previews}';
 
     protected $description = 'Renumber BillIQ bills to match the same bills in a Tally Day Book (preview by default)';
@@ -37,12 +39,23 @@ class MatchTallyBillNumbers extends Command
         $tally = collect((new TallyDayBookParser())->parse($this->option('file')))
             ->filter(fn ($v) => strcasecmp($v['type'], 'Sales') === 0 && $v['date'] >= $from && $v['date'] <= $to && strcasecmp($v['party'], '(cancelled)') !== 0)
             ->values();
-        $bills = SalesVoucher::with('customer')->where('business_id', $company->id)->where('status', '!=', 'cancelled')
+        $bills = SalesVoucher::with('customer')->where('business_id', $company->id)->whereNotIn('status', ['cancelled', 'reversed'])
             ->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to)->orderBy('invoice_date')->orderBy('id')->get();
 
         // Strictest rule first, so a repeated customer and amount pairs with the right day.
         $matches = [];
         $used = [];
+        foreach (array_filter(explode(',', (string) $this->option('pair'))) as $pair) {
+            [$old, $new] = array_pad(array_map('trim', explode('=', $pair, 2)), 2, '');
+            $bill = $bills->firstWhere('invoice_number', $old);
+            $i = $tally->search(fn ($v) => $v['number'] === $new);
+            if (!$bill || $i === false || isset($used[$i])) {
+                $this->error("Cannot pair {$pair}: check both numbers.");
+                return self::FAILURE;
+            }
+            $matches[$bill->id] = $tally[$i] + ['by_amount_only' => false, 'paired' => true];
+            $used[$i] = true;
+        }
         foreach ([[0, true], [3, true], [0, false]] as [$days, $sameParty]) {
             foreach ($bills as $bill) {
                 if (isset($matches[$bill->id])) continue;
@@ -62,12 +75,25 @@ class MatchTallyBillNumbers extends Command
 
         $rows = [];
         $changes = [];
+        $next = (int) $this->option('others-from');
+        $last = (int) $tally->map(fn ($v) => (int) (explode('/', $v['number'])[1] ?? 0))->max();
+        if ($next && $next <= $last) {
+            $this->error("--others-from must be more than {$last}, the last Tally number.");
+            return self::FAILURE;
+        }
+        $others = [];
         foreach ($bills as $bill) {
             $v = $matches[$bill->id] ?? null;
             if ($v && $v['number'] !== $bill->invoice_number) $changes[$bill->id] = [$bill->invoice_number, $v['number']];
+            if (!$v && $next && preg_match('~^([^/]+/)\d+(/.+)$~', $bill->invoice_number, $m)) {
+                $others[$bill->id] = $m[1] . $next++ . $m[2];
+                $changes[$bill->id] = [$bill->invoice_number, $others[$bill->id]];
+            }
+            $note = !$v ? (isset($others[$bill->id]) ? 'only in BillIQ' : 'check') : ($v['by_amount_only'] ? 'check name: ' . $v['party'] : '');
+            if (!empty($v['paired'])) $note = 'paired, Tally amount ' . max($v['debit'], $v['credit']);
             $rows[] = [
                 $bill->invoice_date->format('d-m'), $bill->customer?->customer_name ?? 'Cash', (float) $bill->grand_total, $bill->invoice_number,
-                $v['number'] ?? 'NOT IN TALLY', !$v ? 'check' : ($v['by_amount_only'] ? 'check name: ' . $v['party'] : ''),
+                $v['number'] ?? ($others[$bill->id] ?? 'NOT IN TALLY'), $note,
             ];
         }
         $this->info("{$company->name}: {$bills->count()} BillIQ bills and {$tally->count()} Tally bills from {$from} to {$to}");
@@ -77,7 +103,7 @@ class MatchTallyBillNumbers extends Command
         $this->info("In Tally but not in BillIQ: {$missing->count()} (import these afterwards)");
         foreach ($missing as $v) $this->line("   {$v['number']}  {$v['date']}  {$v['party']}  " . max($v['debit'], $v['credit']));
 
-        $unmatched = $bills->count() - count($matches);
+        $unmatched = $bills->count() - count($matches) - count($others);
         $taken = SalesVoucher::where('business_id', $company->id)->whereIn('invoice_number', array_column($changes, 1))
             ->whereNotIn('id', array_keys($changes))->pluck('invoice_number');
         $this->info(count($changes) . ' bills need a new number.');

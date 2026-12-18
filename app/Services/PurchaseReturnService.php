@@ -15,6 +15,7 @@ use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class PurchaseReturnService
@@ -197,6 +198,9 @@ class PurchaseReturnService
             }
 
             $this->stock->reverseTransaction(PurchaseReturnVoucher::class, $voucher->id, $remarks ?: 'Purchase return reversal');
+            if (Schema::hasTable('journal_vouchers')) {
+                app(AccountingPostingService::class)->reverseSourceJournals(PurchaseReturnVoucher::class, $voucher->id, $remarks ?: 'Purchase return reversal');
+            }
             $voucher->update(['status' => 'reversed']);
 
             return $this->fresh($voucher);

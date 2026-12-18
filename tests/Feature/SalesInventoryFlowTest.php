@@ -191,6 +191,19 @@ class SalesInventoryFlowTest extends TestCase
         $this->assertSame(300.0, (float) $row['received_amount']);
     }
 
+    public function test_reversing_a_return_also_reverses_its_accounting_entry(): void
+    {
+        [, , $sale] = $this->partlyPaidInvoice();
+        $return = $this->postReturn($sale, 6);
+        $journals = fn () => \App\Models\JournalVoucher::query()->where('reference_type', SalesReturnVoucher::class)->where('reference_id', $return->id);
+        $this->assertSame(1, $journals()->count());
+
+        app(SalesReturnService::class)->reverse($return, 'Entered by mistake');
+
+        $this->assertSame('reversed', $journals()->first()->status);
+        $this->assertNotNull($journals()->first()->reversed_by_id);
+    }
+
     public function test_draft_customer_credit_and_reversed_returns_do_not_reduce_invoice_outstanding(): void
     {
         [, $customer, $sale] = $this->partlyPaidInvoice();

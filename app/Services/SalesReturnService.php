@@ -334,6 +334,9 @@ public function reverse(SalesReturnVoucher $voucher, ?string $remarks = null): S
         }
 
         $this->stock->reverseTransaction(SalesReturnVoucher::class, $voucher->id, $remarks ?: 'Sales return reversal');
+        if (Schema::hasTable('journal_vouchers')) {
+            app(AccountingPostingService::class)->reverseSourceJournals(SalesReturnVoucher::class, $voucher->id, $remarks ?: 'Sales return reversal');
+        }
         $voucher->update(['status' => 'reversed']);
         $this->restoreInvoiceAdjustment($voucher);
 

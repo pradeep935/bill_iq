@@ -20,7 +20,7 @@
 
     <div v-else class="product-list">
       <article
-        v-for="(item, index) in items"
+        v-for="{ item, index } in newestFirst"
         :key="`${item.product_id}-${item.product_variant_id || 0}-${item.batch_id || 0}-${index}`"
         class="product-card"
         :class="{
@@ -417,6 +417,7 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import { formatDate } from '../../Support/dateFormat.js';
 import { allowsFraction, isFixedPack, packName, smallUnit } from '../../Support/packRates.js';
 const props = defineProps({
@@ -440,6 +441,10 @@ const props = defineProps({
     default: ''
   }
 });
+
+// Last added on top, so its quantity is changed without scrolling. Only the screen order:
+// the bill is saved and printed in entry order, and index stays the position in items.
+const newestFirst = computed(() => props.items.map((item, index) => ({ item, index })).reverse());
 
 const emit = defineEmits([
   'increment',

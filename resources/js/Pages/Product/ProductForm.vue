@@ -412,6 +412,27 @@ const packProfitSummary = (sellingPrice, cost) => {
     return ` · Estimated profit ₹${formatMoney(profit)}${profitPercent}${margin === null ? '' : `, margin ${formatMoney(margin)}%`}`;
 };
 
+// A row that sells below its cost is flagged, but can still be saved.
+const packLoss = (pack, sellingPrice) => {
+    const cost = packTotalCost(pack);
+    if (cost === null) return '';
+
+    const netOf = (price) => form.tax_inclusive ? price / (1 + taxRate.value / 100) : price;
+    const loss = cost - netOf(sellingPrice);
+    if (loss < 0.005) return '';
+
+    let text = `LOSS of ₹${formatMoney(loss)}: sells at ₹${formatMoney(netOf(sellingPrice))} without GST, cost is ₹${formatMoney(cost)}.`;
+    // The pack price typed as the per-unit rate is the usual mistake on a quantity below 1.
+    const quantity = Number(pack.quantity);
+    const rate = Number(pack.rate);
+    if (!pack.fixed && quantity < 1 && rate > 0 && netOf(rate) >= cost) {
+        const unit = form.unit || 'unit';
+        text += ` If ₹${formatMoney(rate)} is the price of ${packName(pack, form.unit)}, enter Rate per ${unit} as ${Math.round(rate / quantity * 100) / 100} (MRP is also per ${unit}).`;
+    }
+
+    return text;
+};
+
 // MRP includes GST and is compared with what the customer pays.
 const packSummary = (pack) => {
     const quantity = Number(pack.quantity);
@@ -419,7 +440,8 @@ const packSummary = (pack) => {
     if (pack.fixed) {
         if (!isFixedPack(pack)) return { text: '', bad: false };
         const estimate = packProfitSummary(Number(pack.pack_price), packTotalCost(pack));
-        return { text: `1 pack = ${quantity} ${form.unit || 'unit'} · ₹${formatMoney(pack.pack_price)} per pack${estimate}`, bad: false };
+        const loss = packLoss(pack, Number(pack.pack_price));
+        return { text: `${loss ? `${loss} ` : ''}1 pack = ${quantity} ${form.unit || 'unit'} · ₹${formatMoney(pack.pack_price)} per pack${estimate}`, bad: Boolean(loss) };
     }
 
     const rate = Number(pack.rate) > 0 ? Number(pack.rate) : Number(form.selling_price || 0);
@@ -428,10 +450,12 @@ const packSummary = (pack) => {
     const mrp = quantity * Number(pack.mrp || form.mrp || 0);
     const name = packName(pack, form.unit);
     const estimate = packProfitSummary(sellingPrice, packTotalCost(pack));
-    if (!mrp) return { text: `${name}: customer pays ₹${formatMoney(paid)}${estimate}`, bad: false };
-    if (paid > mrp + 0.005) return { text: `${name}: customer pays ₹${formatMoney(paid)}, which is above the MRP ₹${formatMoney(mrp)}${estimate}`, bad: true };
+    const loss = packLoss(pack, sellingPrice);
+    const warning = loss ? `${loss} ` : '';
+    if (!mrp) return { text: `${warning}${name}: customer pays ₹${formatMoney(paid)}${estimate}`, bad: Boolean(loss) };
+    if (paid > mrp + 0.005) return { text: `${warning}${name}: customer pays ₹${formatMoney(paid)}, which is above the MRP ₹${formatMoney(mrp)}${estimate}`, bad: true };
     const saving = mrp - paid;
-    return { text: `${name}: MRP ₹${formatMoney(mrp)}, customer pays ₹${formatMoney(paid)}${saving >= 0.005 ? `, saves ₹${formatMoney(saving)}` : ''}${estimate}`, bad: false };
+    return { text: `${warning}${name}: MRP ₹${formatMoney(mrp)}, customer pays ₹${formatMoney(paid)}${saving >= 0.005 ? `, saves ₹${formatMoney(saving)}` : ''}${estimate}`, bad: Boolean(loss) };
 };
 
 const fieldError = (field) => {
@@ -2440,7 +2464,7 @@ const saveProduct = () => {
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    <tr v-for="(row, index) in variantPrices" :key="index">
+                                                    <tr v-for="(row, index) in variantPrices" :key="index" :class="{ loss: row.profit !== null && row.profit < -0.005 }">
                                                         <th scope="row">{{ row.name }}</th>
                                                         <td>{{ row.cost === null ? '—' : '₹' + formatMoney(row.cost - row.packing) }}</td>
                                                         <template v-if="variantPrices.some(item => item.packing > 0)">
@@ -4220,6 +4244,7 @@ const saveProduct = () => {
 .pack-row .pack-amount:not(.pack-hint){grid-column:1/-1;grid-row:2}
 .pack-row .pack-amount:empty{display:none}
 .pack-amount.bad{color:#c2410c}
+.variant-prices tr.loss th,.variant-prices tr.loss td{color:#c2410c;background:#fff7ed}
 .pack-row label{display:grid;gap:4px;color:#667085;font-size:11px;font-weight:800}
 .pack-row input{width:100%;min-width:0;min-height:38px;padding:7px 10px;border:1px solid #d8e0eb;border-radius:8px}
 .pack-amount{align-self:center;color:#168757;font-size:12px;font-weight:800}

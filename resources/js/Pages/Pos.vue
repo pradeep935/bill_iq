@@ -4,7 +4,7 @@ import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
-import { allowsFraction, applyBillRate, applyPackRate, fixedPackOf, hasAmbiguousPackSize, isFixedPack, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
+import { allowsFraction, applyBillRate, applyPackRate, fixedPackOf, fixedPacksOfSize, hasAmbiguousPackSize, isFixedPack, packName, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
@@ -265,7 +265,9 @@ const productLineDetails = (item) => {
         saving: lineSaving(item, detail),
     };
 };
+let lastToast = '';
 const showToast = (text, tone = 'info') => {
+    lastToast = text;
     if (toastTimer) clearTimeout(toastTimer);
     message.value = text;
     messageTone.value = tone;
@@ -739,11 +741,13 @@ const addProduct = async (product, fromScan = false) => {
     const available = Number(batch?.available_stock ?? product.available_stock ?? 0);
     const allowNegative = Boolean(product.allow_negative_stock) && !(batch?.id || product.batch_id);
     // A packet's own label was scanned: the line is that packet, not one loose unit.
-    if (product.scanned_pack && hasAmbiguousPackSize(product.sale_packs, product.scanned_pack)) {
-        showToast(`Multiple packs of ${product.name} share this size. Search the product and select the pack by name.`, 'error');
+    // A bottle and its refill of one size print the same label: ask which one this is.
+    if (product.scanned_pack && !product.scanned_pack_label && hasAmbiguousPackSize(product.sale_packs, product.scanned_pack)) {
+        packChoice.value = { product, packs: fixedPacksOfSize(product.sale_packs, product.scanned_pack), unit: product.unit || 'PCS' };
+        showToast(`Which pack of ${product.name} is this? Choose one.`, 'info');
         return false;
     }
-    const pack = product.scanned_pack ? fixedPackOf(product.sale_packs, product.scanned_pack) : null;
+    const pack = product.scanned_pack ? fixedPackOf(product.sale_packs, product.scanned_pack, product.scanned_pack_label, product.unit || 'PCS') : null;
     if (product.scanned_pack && (!pack || priceType.value !== 'retail')) {
         showToast(`Packet labels work at the retail price. Search ${product.name} and type the quantity.`, 'error');
         return false;
@@ -755,7 +759,7 @@ const addProduct = async (product, fromScan = false) => {
     }
     const variantId = product.product_variant_id || '';
     const batchId = batch?.id || product.batch_id || '';
-    const existing = form.items.find((item) => (pack ? item.pack_snapshot?.factor === needed : !item.pack_snapshot) && Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
+    const existing = form.items.find((item) => (pack ? item.pack_snapshot?.factor === needed && item.pack_snapshot?.label === packName(pack, product.unit || 'PCS') : !item.pack_snapshot) && Number(item.product_id) === Number(product.id) && Number(item.product_variant_id || 0) === Number(variantId || 0) && Number(item.batch_id || 0) === Number(batchId || 0));
     let touched = existing;
     if (existing) {
         if (isStockItem(existing) && cartStockQuantity(existing) + needed > Number(existing.available_stock || 0)) {
@@ -832,8 +836,15 @@ const addProduct = async (product, fromScan = false) => {
 };
 
 // The scan box passes nothing (or its key event); the camera passes the barcode it read.
+const packChoice = ref(null);
+const choosePack = (pack) => {
+    const { product, unit } = packChoice.value;
+    packChoice.value = null;
+    return addProduct({ ...product, scanned_pack_label: packName(pack, unit) }, true);
+};
 const scan = async (code) => {
     const barcode = (typeof code === 'string' ? code : search.value).trim();
+    if (packChoice.value) return { ok: false, text: 'Choose the pack on the screen first.' };
     if (!barcode || scanning.value) return { ok: false, text: 'Please scan again.' };
     ensureDefaultCounterScope();
     if (!form.branch_id || !form.warehouse_id) {
@@ -852,8 +863,10 @@ const scan = async (code) => {
         });
         if (!product) throw new Error('Product not found in the offline catalog.');
         if (localMode.value && unsupportedOfflineInventory(product, product.batch_id)) throw new Error('This item requires online batch or serial validation.');
+        lastToast = '';
         const added = await addProduct(product, true);
-        return added ? { ok: true, text: `Added: ${product.name}` } : { ok: false, text: `Not enough stock of ${product.name}. Add its stock first.` };
+        if (packChoice.value) return { ok: true, text: `Choose which pack of ${product.name} this is.` };
+        return added ? { ok: true, text: `Added: ${product.name}` } : { ok: false, text: lastToast || `Could not add ${product.name}.` };
     } catch (error) {
         const serverMessage = error.response?.data?.message || Object.values(error.response?.data?.errors || {})?.[0]?.[0] || '';
         const problem = serverMessage || (localMode.value ? error.message : 'Product not found');
@@ -1562,6 +1575,16 @@ onUnmounted(() => {
                             </div>
                         </label>
                         <CameraScanner v-if="cameraOpen" :on-code="scan" @close="cameraOpen = false" />
+                        <div v-if="packChoice" class="pos-pack-choice" role="dialog" aria-modal="true" aria-label="Choose the pack">
+                            <div>
+                                <strong>{{ packChoice.product.name }}</strong>
+                                <p>These packs are the same size and share one label. Which one is this?</p>
+                                <button v-for="pack in packChoice.packs" :key="packName(pack, packChoice.unit)" type="button" @click="choosePack(pack)">
+                                    <span>{{ packName(pack, packChoice.unit) }}</span><b>{{ formatMoney(pack.pack_price) }}</b>
+                                </button>
+                                <button type="button" class="cancel" @click="packChoice = null">Cancel</button>
+                            </div>
+                        </div>
                         <div v-if="!localMode" class="pos-recent-products">
                             <button v-for="product in recentProducts" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
                                 <span class="pos-product-thumb">
@@ -1723,6 +1746,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.pos-pack-choice { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: rgba(15, 23, 42, .55); }
+.pos-pack-choice > div { display: grid; gap: 8px; width: min(380px, 100%); padding: 18px; background: #fff; border-radius: 12px; }
+.pos-pack-choice p { margin: 0 0 4px; color: #5f6d82; font-size: 13px; }
+.pos-pack-choice button { display: flex; justify-content: space-between; gap: 10px; min-height: 48px; padding: 10px 14px; border: 1px solid #b9cbf5; border-radius: 10px; background: #f3f7ff; color: #142139; font-size: 15px; font-weight: 700; }
+.pos-pack-choice button.cancel { justify-content: center; border-color: #d8e0eb; background: #fff; color: #64748b; font-weight: 600; }
 .pos-mobile-counter,
 .pos-action.pos-mobile-more,
 .pos-action.pos-mobile-payment { display: none; }

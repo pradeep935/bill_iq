@@ -120,3 +120,14 @@ test('POS keeps pack sizes on separate lines and checks their combined stock', (
     setPackQty({ item: first, pack: { ...halfLitre, label: '500ML Refill', pack_price: 200 } });
     assert.deepEqual(form.items.map(item => item.pack_snapshot.price), [215, 400, 200]);
 });
+
+test('a bottle and its refill of one size are told apart by name', async () => {
+    const { fixedPackOf, fixedPacksOfSize } = await import('../../resources/js/Support/packRates.js');
+    const packs = [{ ...halfLitre, quantity: 0.25, label: '250ML', pack_price: 125 }, { ...halfLitre, quantity: 0.25, label: '250ML(REFILL)', pack_price: 110 }, litre];
+    assert.equal(fixedPacksOfSize(packs, 0.25).length, 2);
+    assert.equal(fixedPackOf(packs, 0.25, '250ML(REFILL)', 'LTR').pack_price, 110);
+    assert.equal(fixedPackOf(packs, 0.25, '250ML', 'LTR').pack_price, 125);
+    assert.equal(fixedPackOf(packs, 0.25).pack_price, 125);
+    assert.equal(fixedPackOf(packs, 0.25, 'Nope', 'LTR'), null);
+    assert.equal(fixedPackOf(packs, 1).label, '1 L');
+});

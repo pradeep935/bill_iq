@@ -70,7 +70,13 @@ export const readPackBarcode = (code) => {
 export const hasAmbiguousPackSize = (packs, quantity) =>
     (packs || []).filter(pack => isFixedPack(pack) && number(pack.quantity) === number(quantity)).length > 1;
 
-export const fixedPackOf = (packs, quantity) => (packs || []).find((pack) => isFixedPack(pack) && number(pack.quantity) === number(quantity)) || null;
+// Packs of one size (a bottle and its refill) share a label barcode; their name tells them apart.
+export const fixedPacksOfSize = (packs, quantity) => (packs || []).filter((pack) => isFixedPack(pack) && number(pack.quantity) === number(quantity));
+
+export const fixedPackOf = (packs, quantity, label = '', unit = '') => {
+    const same = fixedPacksOfSize(packs, quantity);
+    return (label ? same.find((pack) => packName(pack, unit) === label) : same[0]) || null;
+};
 
 export const rateFor = (packs, quantity, usualRate) => {
     const amount = number(quantity);

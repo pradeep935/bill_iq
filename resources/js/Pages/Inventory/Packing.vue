@@ -180,7 +180,7 @@ const editUrl = (id) => '/app/inventory/products?' + new URLSearchParams({
         </section>
 
         <section ref="history" class="panel">
-            <div class="section-heading"><h2>Stock movement history</h2><button v-if="form.history" type="button" @click="filter({ history: undefined })">Show All Materials</button></div>
+            <div class="section-heading"><h2>Stock movement history</h2><button v-if="form.history" type="button" @click="filter({ history: undefined })">Show All Materials</button><button type="button" :aria-pressed="Boolean(filters.edits)" @click="filter({ edits: filters.edits ? undefined : 1 })">{{ filters.edits ? 'Hide edited entries' : 'Show edited entries' }}</button></div>
             <div class="table-wrap">
                 <table class="bq-table bq-labeled">
                     <thead><tr><th>Material</th><th>Movement</th><th class="num">Quantity</th><th>Voucher</th><th>Transaction date</th><th>Recorded at</th><th>Recorded by</th></tr></thead>

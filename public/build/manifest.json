@@ -192,8 +192,8 @@
     "file": "assets/Pos-Q2Svgron.css",
     "src": "_Pos-Q2Svgron.css"
   },
-  "_ProductForm-DEFB3cS8.js": {
-    "file": "assets/ProductForm-DEFB3cS8.js",
+  "_ProductForm-DWIi3Sna.js": {
+    "file": "assets/ProductForm-DWIi3Sna.js",
     "name": "ProductForm",
     "isDynamicEntry": true,
     "imports": [
@@ -385,7 +385,7 @@
     ]
   },
   "resources/js/Pages/Accounting/Expenses.vue": {
-    "file": "assets/Expenses-C4EU2O7y.js",
+    "file": "assets/Expenses-BiM9gIM7.js",
     "name": "Expenses",
     "src": "resources/js/Pages/Accounting/Expenses.vue",
     "isDynamicEntry": true,
@@ -583,7 +583,7 @@
     ]
   },
   "resources/js/Pages/Inventory/BatchExpiry.vue": {
-    "file": "assets/BatchExpiry-gTyZtMWF.js",
+    "file": "assets/BatchExpiry-CYHoN-M2.js",
     "name": "BatchExpiry",
     "src": "resources/js/Pages/Inventory/BatchExpiry.vue",
     "isDynamicEntry": true,
@@ -674,7 +674,7 @@
     ]
   },
   "resources/js/Pages/Inventory/Packing.vue": {
-    "file": "assets/Packing-DolrT8sj.js",
+    "file": "assets/Packing-B1DpHk7r.js",
     "name": "Packing",
     "src": "resources/js/Pages/Inventory/Packing.vue",
     "isDynamicEntry": true,
@@ -683,7 +683,7 @@
       "resources/js/Pages/Layout.vue"
     ],
     "css": [
-      "assets/Packing-oMyyk_5m.css"
+      "assets/Packing-DsLGGZfZ.css"
     ]
   },
   "resources/js/Pages/Inventory/SerialNumbers.vue": {
@@ -909,7 +909,7 @@
     ]
   },
   "resources/js/Pages/Product/Index.vue": {
-    "file": "assets/Index-BHTkIGkb.js",
+    "file": "assets/Index-BAQ5Ckf0.js",
     "name": "Index",
     "src": "resources/js/Pages/Product/Index.vue",
     "isDynamicEntry": true,
@@ -917,7 +917,7 @@
       "_dateFormat-C0immVHW.js",
       "_AppLoadingState-C2vvJbz4.js",
       "resources/js/Pages/Layout.vue",
-      "_ProductForm-DEFB3cS8.js",
+      "_ProductForm-DWIi3Sna.js",
       "resources/js/Pages/Product/LabelModal.vue",
       "_CrudTable-Ca7ds64w.js",
       "_RowActionMenu-CmntCCNd.js",
@@ -1441,7 +1441,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-lK5Kkzj3.js",
+    "file": "assets/app-xWlz_zzY.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -1486,7 +1486,7 @@
       "resources/js/Pages/Product/HsnMaster.vue",
       "resources/js/Pages/Product/Index.vue",
       "resources/js/Pages/Product/LabelModal.vue",
-      "_ProductForm-DEFB3cS8.js",
+      "_ProductForm-DWIi3Sna.js",
       "resources/js/Pages/Profile/Edit.vue",
       "resources/js/Pages/Purchase/ImportReview.vue",
       "resources/js/Pages/Purchase/ImportSettings.vue",

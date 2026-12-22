@@ -95,6 +95,32 @@ class PackingManagementTest extends TestCase
             ->has('movements.data', 8));
     }
 
+    public function test_history_hides_the_old_version_of_an_edited_purchase_unless_asked(): void
+    {
+        $pouch = $this->material('Edit Pouch', 'EDITP');
+        $supplier = DB::table('suppliers')->insertGetId(['business_id' => $this->business, 'name' => 'Edit Vendor', 'supplier_name' => 'Edit Vendor', 'status' => 'active']);
+        $bill = fn (int $quantity) => [
+            'branch_id' => $this->branch, 'warehouse_id' => $this->warehouse, 'supplier_id' => $supplier,
+            'purchase_date' => now()->toDateString(), 'purchase_type' => 'credit', 'tax_type' => 'intrastate', 'status' => 'approved',
+            'items' => [['product_id' => $pouch->id, 'quantity' => $quantity, 'purchase_rate' => 2, 'gst_rate' => 18]],
+        ];
+        $id = $this->postJson('/app/purchase/bills', $bill(1))->assertCreated()->json('purchase.id');
+        $this->putJson("/app/purchase/bills/$id", $bill(1000))->assertOk();
+
+        $this->assertSame(3, StockLedger::query()->where('product_id', $pouch->id)->count());
+        $this->assertSame(1000.0, $this->stock($pouch));
+
+        $this->get('/app/inventory/packing')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('movements.data', 1)->where('movements.data.0.quantity', 1000)->where('movements.data.0.type', 'purchase'));
+        $this->get('/app/inventory/packing?edits=1')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('movements.data', 3));
+
+        // A purchase that is simply reversed still shows both lines: nothing replaced it.
+        $this->postJson("/app/purchase/bills/{$this->postJson('/app/purchase/bills', $bill(5))->assertCreated()->json('purchase.id')}/reverse", ['remarks' => 'Wrong supplier'])->assertOk();
+        $this->get('/app/inventory/packing')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('movements.data', 3));
+    }
+
     public function test_variable_sizes_use_the_selected_variant_and_block_invalid_or_short_plans(): void
     {
         $small = $this->material('500g Pouch', 'SMALL');

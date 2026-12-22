@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\PurchaseVoucher;
 use App\Models\SalesVoucher;
 use App\Models\StockLedger;
 use App\Services\StockService;
@@ -24,6 +25,7 @@ class PackingController extends Controller
             'status' => ['nullable', Rule::in(['active', 'inactive', 'low'])],
             'sort' => ['nullable', Rule::in(['name', 'available', 'consumed'])],
             'history' => ['nullable', 'integer', 'min:1'],
+            'edits' => ['nullable', 'boolean'],
         ]);
         $business = AppController::businessId();
         $scope = $this->products()->where('is_packing_material', true);
@@ -77,6 +79,16 @@ class PackingController extends Controller
         $movements = StockLedger::query()->where('business_id', $business)
             ->whereIn('product_id', (clone $scope)->select('products.id'))
             ->when($filters['history'] ?? null, fn ($q, $id) => $q->where('product_id', $id))
+            // Editing a purchase reverses the old version ("<no>-R1") and posts it again. Those old lines cancel each
+            // other out, so they are left out unless asked for.
+            ->unless($filters['edits'] ?? false, fn ($q) => $q->whereNotExists(fn ($old) => $old->selectRaw('1')
+                ->from('purchase_vouchers as edited')
+                ->whereColumn('edited.id', 'stock_ledgers.reference_id')
+                ->where('stock_ledgers.reference_type', PurchaseVoucher::class)
+                ->where('edited.voucher_number', 'like', '%-R_%')
+                ->whereRaw('(SELECT ABS(SUM(pair.quantity_in - pair.quantity_out)) FROM stock_ledgers AS pair
+                    WHERE pair.reference_type = stock_ledgers.reference_type AND pair.reference_id = stock_ledgers.reference_id
+                    AND pair.product_id = stock_ledgers.product_id) < 0.0005')))
             ->whereIn('transaction_type', ['purchase', 'purchase_reversal', 'goods_receipt', 'goods_receipt_reversal',
                 'purchase_return', 'purchase_return_reversal', 'packing_consumption', 'packing_consumption_reversal'])
             ->with(['product:id,name', 'creator:id,name'])->latest('id')->paginate(20, ['*'], 'movement_page')->withQueryString();

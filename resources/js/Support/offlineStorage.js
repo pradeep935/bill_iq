@@ -17,7 +17,7 @@ async function clearGeneration(db, scope, generation) {
     }
 }
 
-export async function catalogRequest(endpoint, params, signal) {
+async function catalogAttempt(endpoint, params, signal, timeout) {
     const url = new URL(endpoint, window.location.origin);
     url.search = new URLSearchParams(params);
     const response = await fetch(url, {
@@ -25,7 +25,7 @@ export async function catalogRequest(endpoint, params, signal) {
         credentials: 'same-origin',
         redirect: 'error',
         cache: 'no-store',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(15000)].filter(Boolean)),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)].filter(Boolean)),
     });
     if (!response.ok) {
         const error = new Error(`Catalog request failed (${response.status}).`);
@@ -34,6 +34,20 @@ export async function catalogRequest(endpoint, params, signal) {
         throw error;
     }
     return response.json();
+}
+
+// The catalog is many small pages, and one slow answer from a busy server used to fail the whole download.
+// A page that timed out, was throttled or hit a server error is asked for again; a refusal (401, 403, 404, 409) is not.
+export async function catalogRequest(endpoint, params, signal, { timeout = 15000, retries = 0, delay = 1500 } = {}) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await catalogAttempt(endpoint, params, signal, timeout);
+        } catch (error) {
+            const temporary = !error.status || error.status === 429 || error.status >= 500;
+            if (signal?.aborted || !temporary || attempt >= retries) throw error;
+            await new Promise((resolve) => setTimeout(resolve, delay * (attempt + 1)));
+        }
+    }
 }
 
 export async function revokeOfflineAuthorization(db, context) {
@@ -48,7 +62,7 @@ export async function downloadCatalog(db, endpoint, context, signal) {
     // to be reflected in every page of the server stock snapshot.
     const stockSyncThrough = (await db.syncLogs.orderBy('id').last())?.id ?? 0;
     const download = async (section, after) => {
-        const page = await catalogRequest(endpoint, { ...context, section, after, limit: 50 }, signal);
+        const page = await catalogRequest(endpoint, { ...context, section, after, limit: 50 }, signal, { timeout: 30000, retries: 3 });
         if (!page.scope || offlineScopeKey(page.scope) !== scope) throw new Error('POS catalog scope changed.');
         return page;
     };

@@ -58,7 +58,7 @@ class NoteDocumentRenderer
             'date' => $return->return_date, 'business_id' => $return->business_id, 'branch_id' => $return->branch_id,
             'party_label' => 'Supplier',
             'party' => [
-                'name' => $supplier->supplier_name ?? $supplier->name ?? '-', 'address' => $supplier->billing_address ?? '',
+                'name' => $supplier->supplier_name ?? $supplier->name ?? '-', 'address' => $this->withCityAndPin((string) ($supplier->billing_address ?? ''), $supplier->city ?? null, $supplier->pincode ?? null),
                 'gstin' => $supplier->gstin ?? '', 'state' => $state ?: ($supplier->state ?? ''),
             ],
             'reference' => array_filter([
@@ -92,7 +92,7 @@ class NoteDocumentRenderer
 
         return [
             'name' => optional($customer)->customer_name ?: optional($sale)->customer_name_snapshot ?: '-',
-            'address' => optional($sale)->billing_address_snapshot ?: optional($customer)->billing_address ?: '',
+            'address' => $this->withCityAndPin((string) (optional($sale)->billing_address_snapshot ?: optional($customer)->billing_address ?: ''), optional($customer)->city, optional($customer)->pincode),
             'gstin' => optional($sale)->customer_gstin_snapshot ?: optional($customer)->gstin ?: '',
             'state' => $state ?: '',
         ];
@@ -188,5 +188,14 @@ class NoteDocumentRenderer
         }
 
         return implode(' ', $parts);
+    }
+
+    /** Adds "City - PIN" after the address; a part the address already has is left out. */
+    private function withCityAndPin(string $address, $city, $pin): string
+    {
+        $address = trim($address);
+        $parts = array_filter([trim((string) $city), trim((string) $pin)], fn ($part) => $part !== '' && stripos($address, $part) === false);
+
+        return trim($address . ($address !== '' && $parts ? ', ' : '') . implode(' - ', $parts));
     }
 }

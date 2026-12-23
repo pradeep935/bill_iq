@@ -116,6 +116,22 @@ class DispatchEwayBillTest extends TestCase
         $this->assertStringContainsString('below Rs. 50,000', implode(' ', $result['warnings']));
     }
 
+    public function test_bill_to_prints_customer_city_pin_and_own_state(): void
+    {
+        DB::table('customers')->where('id', $this->customer)->update(['billing_address' => 'Shop 4, Sector 18']);
+        $id = $this->postJson('/app/sales/invoices', $this->invoice())->assertCreated()->json('sale.id');
+
+        $print = $this->get("/app/sales/invoices/{$id}/print")->assertOk()->getContent();
+        $this->assertStringContainsString('<p>Shop 4, Sector 18</p><p>Noida - 201301</p>', $print);
+        $state = DB::table('states')->where('lgd_code', 9)->value('name');
+        $this->assertStringContainsString('<p>State: ' . e($state) . '</p>', $print);
+
+        // A part already written in the address is not printed twice.
+        DB::table('customers')->where('id', $this->customer)->update(['billing_address' => 'Sector 18, Noida']);
+        $id = $this->postJson('/app/sales/invoices', $this->invoice())->assertCreated()->json('sale.id');
+        $this->assertStringContainsString('<p>Sector 18, Noida</p><p>201301</p>', $this->get("/app/sales/invoices/{$id}/print")->getContent());
+    }
+
     public function test_a_pin_code_written_in_the_address_is_used(): void
     {
         DB::table('customers')->where('id', $this->customer)->update(['pincode' => null, 'billing_address' => 'Sector 18, Noida, UP - 201 301']);

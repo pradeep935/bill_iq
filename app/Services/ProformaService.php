@@ -389,6 +389,8 @@ class ProformaService
             'customer' => $customer?->customer_name,
             'customer_mobile' => $customer?->whatsapp_number ?: $customer?->mobile,
             'customer_gstin' => $customer?->gstin,
+            'customer_city' => $customer?->city,
+            'customer_pincode' => $customer?->pincode,
             'customer_state' => $customer?->state_id ? DB::table('states')->where('id', $customer->state_id)->value('name') : null,
             'billing_address' => $quotation->billing_address_snapshot ?: $customer?->billing_address,
             'shipping_address' => $quotation->shipping_address_snapshot ?: $customer?->shipping_address,

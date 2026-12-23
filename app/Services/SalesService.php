@@ -935,6 +935,7 @@ class SalesService
             'remarks' => $voucher->remarks,
             'terms_and_conditions' => $voucher->terms_and_conditions,
             ...$this->presentDispatch($voucher),
+            ...$this->presentCustomerPlace($voucher),
             'items' => $voucher->items->map(function ($item) use ($includeCost) {
                 $productName = trim((string) $item->product_name_snapshot);
                 $inventoryName = trim((string) ($item->product?->name ?? ''));
@@ -1001,6 +1002,23 @@ class SalesService
                 'payment_date' => optional($payment->payment_date)->format('Y-m-d'),
                 'notes' => $payment->notes,
             ])->values(),
+        ];
+    }
+
+    /** City, PIN and state of the customer for the printed "Bill To", from the customer master. */
+    private function presentCustomerPlace(SalesVoucher $voucher): array
+    {
+        $customer = $voucher->customer;
+        $stateId = $customer?->state_id ?: $voucher->place_of_supply_state_id;
+        static $states = [];
+        if ($stateId && !array_key_exists($stateId, $states)) {
+            $states[$stateId] = Schema::hasTable('states') ? DB::table('states')->where('id', $stateId)->value('name') : null;
+        }
+
+        return [
+            'customer_city' => $customer?->city,
+            'customer_pincode' => $customer?->pincode,
+            'customer_state' => $stateId ? $states[$stateId] : null,
         ];
     }
 

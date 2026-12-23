@@ -81,6 +81,7 @@ class InvoiceDocumentRenderer
             : '';
         $printAction = '<div class="no-print action-bar"><button onclick="window.print()">Print / Save PDF</button></div>';
         $billToAddress = $sale['billing_address'] ?: $sale['shipping_address'] ?: '-';
+        $billToPlace = $this->cityAndPin($sale, $billToAddress);
         $received = (float) ($sale['paid_amount'] ?? 0);
         $balance = (float) ($sale['balance_amount'] ?? 0);
         $totalTax = (float) ($sale['cgst_amount'] ?? 0) + (float) ($sale['sgst_amount'] ?? 0) + (float) ($sale['igst_amount'] ?? 0) + (float) ($sale['cess_amount'] ?? 0);
@@ -93,7 +94,7 @@ class InvoiceDocumentRenderer
             ? '<section class="invoice-head"><div class="seller">' . $logo . '<h2>' . e($business['name']) . '</h2><p>' . e($this->oneLine($business['address'])) . '</p><p>Phone no.: ' . e($business['phone'] ?: '-') . ' &nbsp;|&nbsp; Email: ' . e($business['email'] ?: '-') . '</p><p>GSTIN: ' . e($business['gstin'] ?: '-') . ' &nbsp;|&nbsp; State: ' . e($business['state'] ?: '-') . '</p></div>' . $meta . '</section>'
             : '<section class="invoice-head"><div class="seller"><h2>' . e($title) . '</h2></div>' . $meta . '</section>';
         $billTo = $a4Options['show_customer_info']
-            ? '<section class="bill-to"><span>Bill To</span><h3>' . e($sale['customer'] ?: 'Walk-in Customer') . '</h3><p>' . e($billToAddress) . '</p><p>Contact No.: ' . e($sale['customer_mobile'] ?: '-') . '</p><p>GSTIN: ' . e($sale['customer_gstin'] ?: '-') . '</p><p>State: ' . e(($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-')) . '</p></section>'
+            ? '<section class="bill-to"><span>Bill To</span><h3>' . e($sale['customer'] ?: 'Walk-in Customer') . '</h3><p>' . e($billToAddress) . '</p>' . ($billToPlace !== '' ? '<p>' . e($billToPlace) . '</p>' : '') . '<p>Contact No.: ' . e($sale['customer_mobile'] ?: '-') . '</p><p>GSTIN: ' . e($sale['customer_gstin'] ?: '-') . '</p><p>State: ' . e(($sale['customer_state'] ?? null) ?: ($business['state'] ?: '-')) . '</p></section>'
             : '';
         $dispatchRows = $this->dispatchRows($sale);
         $dispatch = $dispatchRows
@@ -296,7 +297,7 @@ class InvoiceDocumentRenderer
         $meta = '<table class="join"><tr>' . implode('', array_map(fn ($cell) => '<td style="width:' . round(100 / count($cells), 2) . '%">' . $cell . '</td>', $cells)) . '</tr></table>';
 
         $billTo = $options['show_customer_info']
-            ? '<table class="join"><tr><td><span class="label">Bill To</span><br><strong class="party">' . e($sale['customer'] ?: 'Walk-in Customer') . '</strong><br>' . e(($sale['billing_address'] ?? null) ?: (($sale['shipping_address'] ?? null) ?: '-')) . '<br>Contact No.: ' . e(($sale['customer_mobile'] ?? null) ?: '-') . '<br>GSTIN: ' . e(($sale['customer_gstin'] ?? null) ?: '-') . '<br>State: ' . e($state) . '</td></tr></table>'
+            ? '<table class="join"><tr><td><span class="label">Bill To</span><br><strong class="party">' . e($sale['customer'] ?: 'Walk-in Customer') . '</strong><br>' . e($pdfAddress = (($sale['billing_address'] ?? null) ?: (($sale['shipping_address'] ?? null) ?: '-'))) . (($pdfPlace = $this->cityAndPin($sale, $pdfAddress)) !== '' ? '<br>' . e($pdfPlace) : '') . '<br>Contact No.: ' . e(($sale['customer_mobile'] ?? null) ?: '-') . '<br>GSTIN: ' . e(($sale['customer_gstin'] ?? null) ?: '-') . '<br>State: ' . e($state) . '</td></tr></table>'
             : '';
 
         $dispatchRows = $this->dispatchRows($sale);
@@ -341,6 +342,18 @@ class InvoiceDocumentRenderer
 
     /** An address typed on several lines is printed as one line. */
     /** Tally's Dispatch Details box on a tax invoice: only what was filled in. */
+    /**
+     * "City - PIN" of the customer for the Bill To block; a part already written in the address is left out.
+     */
+    private function cityAndPin(array $sale, string $address): string
+    {
+        $inAddress = fn (string $part): bool => $part !== '' && stripos($address, $part) !== false;
+        $city = trim((string) ($sale['customer_city'] ?? ''));
+        $pin = trim((string) ($sale['customer_pincode'] ?? ''));
+
+        return implode(' - ', array_filter([$inAddress($city) ? '' : $city, $inAddress($pin) ? '' : $pin], fn ($part) => $part !== ''));
+    }
+
     private function dispatchRows(array $sale): array
     {
         $lr = trim((string) ($sale['lr_rr_no'] ?? ''));

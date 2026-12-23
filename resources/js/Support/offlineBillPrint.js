@@ -91,6 +91,15 @@ export function offlineBillHtml(bill, profile, format) {
     const payload = bill.payload || {};
     const party = (thermal ? options.show_customer : options.show_customer_info) !== false
         ? `<section class="party" aria-label="Customer"><strong>${escape(customer)}</strong>${field('GSTIN', bill.customer?.gstin)}</section>` : '';
+    // Dispatch details of a B2B bill, printed on A4 only (as on the server's invoice).
+    const dispatchRows = thermal ? '' : [
+        ['Delivery Note No(s)', payload.delivery_note_no], ['Dispatch Doc No.', payload.dispatch_doc_no],
+        ['Dispatched through', payload.dispatched_through], ['Destination', payload.destination],
+        ['Carrier Name/Agent', payload.carrier_name], ['Transporter ID', payload.transporter_id],
+        ['Bill of Lading/LR-RR No.', [payload.lr_rr_no, payload.lr_rr_date ? `dt. ${payload.lr_rr_date}` : ''].filter(Boolean).join(' ')],
+        ['Motor Vehicle No.', payload.vehicle_no], ['Distance', Number(payload.transport_distance_km) ? `${payload.transport_distance_km} km` : ''],
+    ].map(([label, value]) => field(label, String(value || '').trim())).join('');
+    const dispatch = dispatchRows ? `<section class="party" aria-label="Dispatch details"><strong>Dispatch Details</strong>${dispatchRows}</section>` : '';
     const company = options.show_business_info !== false ? `<div class="seller">
         ${logo ? `<img alt="Company logo" src="${escape(info.logo_data)}">` : ''}
         <h1>${escape(seller)}</h1>
@@ -142,7 +151,7 @@ export function offlineBillHtml(bill, profile, format) {
     const payment = field('Payment', bill.payment_method) + amount('Amount paid', totals.paid_amount)
         + (showPayment ? (cash ? amount('Cash received', cash.amount) : '')
             + optionalAmount('Change returned', totals.change_returned) + optionalAmount('Balance due', totals.balance_amount) : '');
-    const terms = payload.terms_and_conditions || info.terms;
+    const terms = payload.terms_and_conditions || (payload.invoice_type === 'tax_invoice' && info.b2b_terms) || info.terms;
     const footer = thermal && info.thermal_footer_text !== undefined
         ? `<footer>${escape(info.thermal_footer_text || 'Thank You')}</footer>`
         : (!thermal && options.show_terms !== false && terms ? `<p class="terms notes">${escape(terms)}</p>` : '');
@@ -161,7 +170,7 @@ export function offlineBillHtml(bill, profile, format) {
             ${field('Saved at', timeText(bill.created_at, bill.print_time_zone))}
             ${field('Branch', [bill.branch?.name, bill.branch?.code, bill.branch?.city, bill.branch?.state].filter(Boolean).join(' · '))}
         </header>
-        ${party}${itemSection}
+        ${party}${dispatch}${itemSection}
         <section class="totals" aria-label="Totals">
             ${thermal ? '' : `<p class="totals-reference">Totals for ${official ? `invoice ${escape(official)} · ` : ''}OFF reference ${escape(bill.temporary_reference)}</p>`}
             ${amount('Subtotal', totals.subtotal)}

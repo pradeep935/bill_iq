@@ -74,14 +74,34 @@ class GstReturnService
                 'sgst' => round((float) $r->sgst_amount, 2), 'igst' => round((float) $r->igst_amount, 2), 'cess' => round((float) $r->cess_amount, 2),
                 'pos' => str_pad((string) ($states[$r->place_of_supply_state_id] ?? substr((string) $r->gstin, 0, 2) ?: $homeState), 2, '0', STR_PAD_LEFT),
                 'rates' => $this->returnRates((int) $r->id),
+                'type' => 'C',
             ])->values();
+
+        // Debit notes on customers: GSTR-1 lists them with credit notes (note type D); they add to output tax.
+        $debit = Schema::hasTable('sales_debit_notes') ? DB::table('sales_debit_notes as n')
+            ->leftJoin('customers as c', 'c.id', '=', 'n.customer_id')->leftJoin('sales_vouchers as v', 'v.id', '=', 'n.sales_voucher_id')
+            ->where('n.business_id', $businessId)->where('n.status', 'approved')->whereBetween('n.note_date', [$from, $to])
+            ->get(['n.id', 'n.place_of_supply_state_id', 'n.debit_note_number', 'n.note_date', 'n.grand_total', 'n.taxable_amount', 'n.cgst_amount', 'n.sgst_amount', 'n.igst_amount', 'n.cess_amount', 'c.customer_name', 'v.customer_gstin_snapshot', 'c.gstin'])
+            ->map(function ($n) use ($states, $homeState) {
+                $gstin = strtoupper(trim((string) ($n->customer_gstin_snapshot ?: $n->gstin)));
+
+                return [
+                    'note_number' => $n->debit_note_number, 'note_date' => $n->note_date, 'customer' => $n->customer_name, 'gstin' => $gstin,
+                    'value' => round((float) $n->grand_total, 2), 'taxable' => round((float) $n->taxable_amount, 2), 'cgst' => round((float) $n->cgst_amount, 2),
+                    'sgst' => round((float) $n->sgst_amount, 2), 'igst' => round((float) $n->igst_amount, 2), 'cess' => round((float) $n->cess_amount, 2),
+                    'pos' => str_pad((string) ($states[$n->place_of_supply_state_id] ?? substr($gstin, 0, 2) ?: $homeState), 2, '0', STR_PAD_LEFT),
+                    'rates' => $this->byRate(DB::table('sales_debit_note_items')->where('sales_debit_note_id', $n->id)->get(['taxable_amount', 'gst_rate', 'cgst_amount', 'sgst_amount', 'igst_amount', 'cess_amount'])),
+                    'type' => 'D',
+                ];
+            })->values() : collect();
 
         $purchase = DB::table('purchase_vouchers')->where('business_id', $businessId)->where('status', 'approved')->whereBetween('purchase_date', [$from, $to])
             ->selectRaw('COALESCE(SUM(taxable_amount),0) taxable, COALESCE(SUM(cgst_amount),0) cgst, COALESCE(SUM(sgst_amount),0) sgst, COALESCE(SUM(igst_amount),0) igst, COALESCE(SUM(cess_amount),0) cess')->first();
 
         $out = $this->sum($items->map(fn ($r) => ['taxable' => $r->taxable_amount, 'cgst' => $r->cgst_amount, 'sgst' => $r->sgst_amount, 'igst' => $r->igst_amount, 'cess' => $r->cess_amount]));
         $cn = ['taxable' => $credit->sum('taxable'), 'cgst' => $credit->sum('cgst'), 'sgst' => $credit->sum('sgst'), 'igst' => $credit->sum('igst'), 'cess' => $credit->sum('cess')];
-        $net = array_map(fn ($k) => round($out[$k] - $cn[$k], 2), array_combine(['taxable', 'cgst', 'sgst', 'igst', 'cess'], ['taxable', 'cgst', 'sgst', 'igst', 'cess']));
+        $dn = ['taxable' => $debit->sum('taxable'), 'cgst' => $debit->sum('cgst'), 'sgst' => $debit->sum('sgst'), 'igst' => $debit->sum('igst'), 'cess' => $debit->sum('cess')];
+        $net = array_map(fn ($k) => round($out[$k] - $cn[$k] + $dn[$k], 2), array_combine(['taxable', 'cgst', 'sgst', 'igst', 'cess'], ['taxable', 'cgst', 'sgst', 'igst', 'cess']));
         $itc = array_map(fn ($v) => round((float) $v, 2), (array) $purchase);
         $payable = [];
         foreach (['igst', 'cgst', 'sgst', 'cess'] as $k) $payable[$k] = round($net[$k] - $itc[$k], 2);
@@ -90,13 +110,13 @@ class GstReturnService
             'business' => ['name' => $company->name ?? '', 'gstin' => $company->gstin ?? ''],
             'period' => ['from' => $from, 'to' => $to],
             'gstr1' => [
-                'b2b' => $b2b, 'b2cl' => $b2cl, 'b2cs' => $b2cs, 'cdn' => $credit, 'hsn' => $hsn,
-                'counts' => ['invoices' => $invoices->count(), 'b2b' => $b2b->count(), 'b2cl' => $b2cl->count(), 'b2cs_rows' => $b2cs->count(), 'credit_notes' => $credit->count()],
+                'b2b' => $b2b, 'b2cl' => $b2cl, 'b2cs' => $b2cs, 'cdn' => $credit->concat($debit)->values(), 'hsn' => $hsn,
+                'counts' => ['invoices' => $invoices->count(), 'b2b' => $b2b->count(), 'b2cl' => $b2cl->count(), 'b2cs_rows' => $b2cs->count(), 'credit_notes' => $credit->count(), 'debit_notes' => $debit->count()],
                 'docs' => $this->documentSeries($businessId, $from, $to),
                 'missing_hsn' => $items->filter(fn ($r) => !$r->hsn)->pluck('vid')->unique()->count(),
                 'odd_rates' => $items->pluck('gst_rate')->map(fn ($r) => (float) $r)->unique()->reject(fn ($r) => in_array($r, [0.0, 0.1, 0.25, 1.5, 3.0, 5.0, 6.0, 7.5, 12.0, 18.0, 28.0, 40.0], true))->sort()->values()->all(),
             ],
-            'gstr3b' => ['outward' => $out, 'credit_notes' => $cn, 'net_outward' => $net, 'itc' => $itc, 'net_payable' => $payable],
+            'gstr3b' => ['outward' => $out, 'credit_notes' => $cn, 'debit_notes' => array_map(fn ($v) => round((float) $v, 2), $dn), 'net_outward' => $net, 'itc' => $itc, 'net_payable' => $payable],
         ];
     }
 
@@ -171,6 +191,12 @@ class GstReturnService
         }
         $cn = DB::table('sales_return_vouchers')->where('business_id', $businessId)->where('status', 'approved')->whereBetween('return_date', [$from, $to])
             ->get(['credit_note_number', 'voucher_number'])->map(fn ($r) => $r->credit_note_number ?: $r->voucher_number);
+        // Portal document types: 4 = debit note, 5 = credit note.
+        $dn = Schema::hasTable('sales_debit_notes') ? DB::table('sales_debit_notes')->where('business_id', $businessId)->where('status', 'approved')
+            ->whereBetween('note_date', [$from, $to])->pluck('debit_note_number') : collect();
+        if ($dn->isNotEmpty()) {
+            $docs[] = ['doc_num' => 4, 'docs' => $series($dn)];
+        }
         if ($cn->isNotEmpty()) {
             $docs[] = ['doc_num' => 5, 'docs' => $series($cn)];
         }
@@ -199,7 +225,7 @@ class GstReturnService
             'b2b' => $b2b,
             'b2cs' => collect($g['b2cs'])->map(fn ($r) => ['sply_ty' => $r['supply'], 'rt' => $r['rate'], 'typ' => 'OE', 'pos' => $r['pos'], 'txval' => $r['taxable'], 'iamt' => $r['igst'], 'camt' => $r['cgst'], 'samt' => $r['sgst'], 'csamt' => $r['cess']])->all(),
             'cdnr' => collect($g['cdn'])->filter(fn ($n) => $n['gstin'] !== '')->groupBy('gstin')->map(fn ($notes, $ctin) => ['ctin' => $ctin, 'nt' => $notes->map(fn ($n) => [
-                'ntty' => 'C', 'nt_num' => $n['note_number'], 'nt_dt' => date('d-m-Y', strtotime($n['note_date'])), 'val' => $n['value'], 'pos' => $n['pos'], 'rchrg' => 'N', 'inv_typ' => 'R',
+                'ntty' => $n['type'] ?? 'C', 'nt_num' => $n['note_number'], 'nt_dt' => date('d-m-Y', strtotime($n['note_date'])), 'val' => $n['value'], 'pos' => $n['pos'], 'rchrg' => 'N', 'inv_typ' => 'R',
                 'itms' => collect($n['rates'])->values()->map(fn ($r, $k) => $itm($r, $k + 1))->all(),
             ])->values()->all()])->values()->all(),
             'hsn' => array_filter([

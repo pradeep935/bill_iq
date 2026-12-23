@@ -217,6 +217,7 @@ export const buttonGuides = {
             ['View', 'Shows the invoice.', ''],
             ['Print A4 / Print 80mm', 'Prints on normal or receipt paper.', ''],
             ['Send on BillIQ', 'Sends the bill to a connected business.', 'If your customer also uses BillIQ.'],
+            ['Dispatch / e-Way Bill', 'Vehicle no., transporter, destination and LR-RR no. printed on the B2B invoice; makes the e-Way Bill JSON for the GST portal and keeps the e-Way Bill number. Stock and accounts do not change.', 'When goods go by vehicle or transport, or the bill needs an e-Way Bill.'],
             ['Edit', 'Opens the invoice for changes; the number stays the same.', 'To correct a mistake.'],
             ['Post', 'Completes a draft or held bill.', 'Stock reduces at this time.'],
             ['Copy', 'Makes a new draft with the same items.', 'For a repeat order.'],

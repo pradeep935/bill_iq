@@ -294,6 +294,24 @@ class AccountingPostingService
         });
     }
 
+    /** A debit note on a customer: they owe more; it is income with output GST, like the sale it adds to. */
+    public function postSalesDebitNote(\App\Models\SalesDebitNote $note): ?JournalVoucher
+    {
+        return DB::transaction(function () use ($note) {
+            if ($this->alreadyPosted(\App\Models\SalesDebitNote::class, $note->id)) return null;
+            $s = $this->settings($note->business_id);
+            $entries = [];
+            $this->addDebitEntry($entries, $s->accounts_receivable_id, (float) $note->grand_total, ['customer_id' => $note->customer_id]);
+            $this->addCreditEntry($entries, $s->sales_account_id, (float) $note->taxable_amount);
+            $this->addCreditEntry($entries, $s->output_cgst_account_id, (float) $note->cgst_amount);
+            $this->addCreditEntry($entries, $s->output_sgst_account_id, (float) $note->sgst_amount);
+            $this->addCreditEntry($entries, $s->output_igst_account_id, (float) $note->igst_amount);
+            $this->addCreditEntry($entries, $s->output_cess_account_id, (float) $note->cess_amount);
+            $this->round($entries, $s->round_off_account_id, (float) $note->round_off);
+            return $this->sourceVoucher('sales_debit_note', $note, $note->note_date, $note->debit_note_number, $entries);
+        });
+    }
+
     public function postPurchaseReturn(PurchaseReturnVoucher $return): ?JournalVoucher
     {
         return DB::transaction(function () use ($return) {

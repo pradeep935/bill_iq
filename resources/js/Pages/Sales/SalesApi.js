@@ -167,6 +167,16 @@ const SalesApi = {
         return response.data;
     },
 
+    async updateDispatch(id, payload) {
+        const response = await axios.patch(withId('dispatch', '/invoices/__ID__/dispatch', id), payload);
+        return response.data;
+    },
+
+    async ewayBill(id) {
+        const response = await axios.get(withId('ewayBill', '/invoices/__ID__/eway-bill', id));
+        return response.data;
+    },
+
     printUrl(id, format = 'a4') {
         const target = new URL(withId('print', '/invoices/__ID__/print', id), window.location.origin);
         if (format && format !== 'a4') target.searchParams.set('format', format);

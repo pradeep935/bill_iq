@@ -15,6 +15,8 @@ import FilterCard from '@/Components/Billing/FilterCard.vue';
 import PaymentPanel from '@/Components/Billing/PaymentPanel.vue';
 import SerialAssignment from '../Components/Common/SerialAssignment.vue';
 import PackingSelection from '@/Components/Billing/PackingSelection.vue';
+import DispatchDetailsFields from '@/Components/Billing/DispatchDetailsFields.vue';
+import { blankDispatch, dispatchFrom } from '../Support/dispatchDetails.js';
 import ProductTable from '@/Components/Billing/ProductTable.vue';
 import SummaryCard from '@/Components/Billing/SummaryCard.vue';
 import AppToast from '@/Components/Common/AppToast.vue';
@@ -153,6 +155,7 @@ const form = reactive({
     remarks: '',
     reference_number: '',
     terms_and_conditions: '',
+    ...blankDispatch(),
     items: [],
     payments: [],
 });
@@ -1021,6 +1024,7 @@ const newBill = (options = {}) => {
         remarks: '',
         reference_number: '',
         terms_and_conditions: '',
+        ...blankDispatch(),
         items: [],
         payments: [],
     });
@@ -1063,6 +1067,7 @@ const recallBill = async (bill) => {
         form.remarks = sale.remarks || '';
         form.reference_number = sale.reference_number || '';
         form.terms_and_conditions = sale.terms_and_conditions || '';
+        Object.assign(form, dispatchFrom(sale));
         form.items = (sale.items || []).map((item) => ({
             product_id: item.product_id,
             serials: item.serials || [],
@@ -1114,6 +1119,8 @@ const payload = (status) => ({
     branch_id: form.branch_id || null,
     warehouse_id: form.warehouse_id || null,
     customer_id: form.customer_id || null,
+    // Dispatch details belong to a B2B invoice; a B2C or bill-of-supply bill sends them blank.
+    ...(form.invoice_type === 'tax_invoice' ? {} : blankDispatch()),
     // A held or draft bill has received nothing yet.
     payments: paymentMode.value === 'credit' || !['confirmed', 'approved'].includes(status) ? [] : form.payments.filter((payment) => payment.payment_method_id && Number(payment.amount || 0) > 0),
 });
@@ -1557,6 +1564,7 @@ onUnmounted(() => {
                             <label class="wide"><span>Address</span><input v-model="quickCustomer.billing_address" placeholder="Billing address" /></label>
                             <button type="button" @click="quickCreateCustomer">Create & Select</button>
                         </div>
+                        <DispatchDetailsFields v-if="invoicePartyType === 'B2B'" :form="form" class="pos-dispatch" />
                     </FilterCard>
 
 	                    <FilterCard class="pos-product-entry">
@@ -1906,6 +1914,7 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
 
 .pos-customer-lookup,
 .pos-customer-insight,
+.pos-dispatch { grid-column: 1 / -1; }
 .pos-quick-customer {
     grid-column: 1 / -1;
     border: 1px solid var(--bill-line);

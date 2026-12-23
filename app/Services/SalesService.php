@@ -13,6 +13,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesReturnVoucher;
 use App\Models\SalesVoucher;
 use App\Models\Warehouse;
+use App\Support\DispatchDetails;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -265,7 +266,8 @@ class SalesService
             } finally {
                 $this->keptByEdit = ['products' => [], 'customer' => null];
             }
-            $new->forceFill($share + ['created_by' => $before->created_by])->save();
+            // The e-Way Bill made for this invoice stays with the corrected invoice.
+            $new->forceFill($share + ['created_by' => $before->created_by] + $before->only(DispatchDetails::EWAY_FIELDS))->save();
             // The goods left at their old cost; editing the bill must not change past profit.
             foreach ($new->items as $item) {
                 $old = $oldItems->first(fn ($o) => $o->product_id === $item->product_id && $o->product_variant_id === $item->product_variant_id && $o->batch_id === $item->batch_id);
@@ -293,6 +295,26 @@ class SalesService
             ]);
 
             return $this->fresh($new);
+        });
+    }
+
+    /** Dispatch details and e-Way Bill number only; the invoice's amounts, stock and accounts are not touched. */
+    public function updateDispatch(SalesVoucher $voucher, array $data): SalesVoucher
+    {
+        return DB::transaction(function () use ($voucher, $data) {
+            $this->assertBusiness($voucher);
+            $voucher = SalesVoucher::query()->whereKey($voucher->id)->lockForUpdate()->firstOrFail();
+            if ($voucher->status === 'cancelled' || preg_match('/-R\d+$/', (string) $voucher->voucher_number)) {
+                throw ValidationException::withMessages(['status' => 'This invoice is cancelled or an old version; its dispatch details cannot change.']);
+            }
+            $voucher->forceFill(DispatchDetails::clean($data, [...DispatchDetails::FIELDS, ...DispatchDetails::EWAY_FIELDS]))->save();
+
+            AuditLogger::record([
+                'module_name' => 'Sales', 'record_id' => $voucher->id, 'action_type' => 'Update', 'business_id' => $voucher->business_id,
+                'summary' => 'Dispatch details' . ($voucher->eway_bill_no ? ' / e-Way Bill ' . $voucher->eway_bill_no : '') . ' saved for ' . $voucher->invoice_number,
+            ]);
+
+            return $this->fresh($voucher);
         });
     }
 
@@ -347,6 +369,9 @@ class SalesService
                 'sale_type' => $walkIn ? 'cash' : 'credit', 'invoice_type' => $customer?->gstin ? 'tax_invoice' : 'retail_invoice',
                 'tax_type' => $stateId && $customer?->state_id && (int) $customer->state_id !== (int) $stateId ? 'interstate' : 'intrastate',
                 'status' => 'draft', 'remarks' => 'Delivery challan ' . $challan->challan_number,
+                // The goods went on this challan; its transport details go on the invoice.
+                'delivery_note_no' => $challan->challan_number, 'dispatch_doc_no' => mb_substr((string) $challan->dispatch_reference, 0, 100),
+                'carrier_name' => mb_substr((string) $challan->transporter_name, 0, 120), 'vehicle_no' => mb_substr((string) $challan->vehicle_number, 0, 20),
                 'items' => $challan->items->map(fn ($item) => [
                     'product_id' => $item->product_id, 'product_variant_id' => $item->product_variant_id, 'batch_id' => $item->batch_id,
                     'quantity' => (float) $item->dispatch_quantity,
@@ -374,6 +399,10 @@ class SalesService
             $copy->submission_key = null;
             $copy->completion_key = null;
             $copy->packing_override_reason = null;
+            // A copy is a new consignment: it needs its own e-Way Bill.
+            foreach (DispatchDetails::EWAY_FIELDS as $field) {
+                $copy->{$field} = null;
+            }
             $copy->paid_amount = 0;
             $copy->balance_amount = $voucher->grand_total;
             $copy->change_returned = 0;
@@ -386,7 +415,8 @@ class SalesService
             $copy->save();
 
             foreach ($voucher->items as $item) {
-                $copy->items()->create($item->replicate()->toArray());
+                // Without the loaded product/batch: they are not columns of sales_items.
+                $copy->items()->create($item->withoutRelations()->replicate()->toArray());
             }
 
             return $this->fresh($copy);
@@ -904,6 +934,7 @@ class SalesService
             'reference_number' => $voucher->reference_number,
             'remarks' => $voucher->remarks,
             'terms_and_conditions' => $voucher->terms_and_conditions,
+            ...$this->presentDispatch($voucher),
             'items' => $voucher->items->map(function ($item) use ($includeCost) {
                 $productName = trim((string) $item->product_name_snapshot);
                 $inventoryName = trim((string) ($item->product?->name ?? ''));
@@ -971,6 +1002,22 @@ class SalesService
                 'notes' => $payment->notes,
             ])->values(),
         ];
+    }
+
+    private function presentDispatch(SalesVoucher $voucher): array
+    {
+        $date = fn ($value, string $format) => $value ? \Illuminate\Support\Carbon::parse($value)->format($format) : null;
+        $row = [];
+        foreach (DispatchDetails::FIELDS as $field) {
+            $row[$field] = $voucher->{$field};
+        }
+        $row['lr_rr_date'] = $date($voucher->lr_rr_date, 'Y-m-d');
+        $row['transport_distance_km'] = $voucher->transport_distance_km !== null ? (int) $voucher->transport_distance_km : null;
+        $row['eway_bill_no'] = $voucher->eway_bill_no;
+        $row['eway_bill_date'] = $date($voucher->eway_bill_date, 'Y-m-d H:i');
+        $row['eway_bill_valid_until'] = $date($voucher->eway_bill_valid_until, 'Y-m-d H:i');
+
+        return $row;
     }
 
     /** The MRP saved on the line, else the product's MRP when it is not below the price charged. */
@@ -1086,7 +1133,7 @@ class SalesService
             'salesperson_id' => $data['salesperson_id'] ?? null,
             'remarks' => $data['remarks'] ?? null,
             'terms_and_conditions' => $data['terms_and_conditions'] ?? null,
-        ], $extra);
+        ], DispatchDetails::clean($data), $extra);
     }
 
     private function syncItems(SalesVoucher $voucher, array $items): void

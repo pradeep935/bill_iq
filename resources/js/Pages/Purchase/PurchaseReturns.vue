@@ -343,6 +343,7 @@ onMounted(async () => { await loadReferences(); await loadReturns(); });
                                 <td class="bq-actions">
                                     <div class="row-actions">
                                         <button v-if="row.status === 'draft'" type="button" class="bq-quick" @click="simpleAction(PurchaseApi.approvePurchaseReturn, row, 'Post return?')">Post</button>
+                                        <a v-else-if="['approved','confirmed'].includes(row.status)" class="bq-quick" :href="`/app/purchase/returns/${row.id}/print`" target="_blank" rel="noopener" title="Debit note to send to the supplier">Debit Note</a>
                                         <RowActionMenu v-if="['draft','approved','confirmed'].includes(row.status)" :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Purchase return actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu">
                                             <button v-if="row.status === 'draft'" type="button" @click="editReturn(row); closeActionMenu()">Edit</button>
                                             <button v-if="row.status === 'draft'" type="button" class="danger" @click="simpleAction(PurchaseApi.cancelPurchaseReturn, row, 'Cancel draft?'); closeActionMenu()">Cancel draft</button>

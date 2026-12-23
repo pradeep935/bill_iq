@@ -32,6 +32,16 @@ class SalesInvoiceNumberService
         ];
     }
 
+    public function nextDebitNote(int $businessId): string
+    {
+        $prefix = 'DN-' . date('Y') . '-';
+        $last = \App\Models\SalesDebitNote::query()->where('business_id', $businessId)
+            ->where('debit_note_number', 'like', $prefix . '%')->lockForUpdate()->orderByDesc('id')->value('debit_note_number');
+        $next = $last ? ((int) substr($last, strlen($prefix)) + 1) : 1;
+
+        return $prefix . str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+    }
+
     /**
      * A business that brought its own series (HSJE/867/26-27) keeps counting in it,
      * starting again from 1 each April. Null when it has no such series.

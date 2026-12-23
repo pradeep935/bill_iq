@@ -30,6 +30,8 @@ const profileForm = reactive({
     state: props.businessProfile.state || '',
     financial_year: props.businessProfile.financial_year || '',
     address: props.businessProfile.address || '',
+    city: props.businessProfile.city || '',
+    pincode: props.businessProfile.pincode || '',
     logo_path: props.businessProfile.logo_path || '',
     logo_url: props.businessProfile.logo_url || '',
     show_logo_on_invoice: props.businessProfile.show_logo_on_invoice ?? true,
@@ -41,6 +43,7 @@ const profileForm = reactive({
     bank_account_holder: props.businessProfile.bank_account_holder || '',
     upi_id: props.businessProfile.upi_id || '',
     invoice_terms: props.businessProfile.invoice_terms || '',
+    b2b_invoice_terms: props.businessProfile.b2b_invoice_terms || '',
     default_print_format: props.businessProfile.default_print_format || 'a4',
     thermal_paper_width: props.businessProfile.thermal_paper_width || '80mm',
     auto_print_after_payment: props.businessProfile.auto_print_after_payment ?? false,
@@ -356,6 +359,8 @@ const removeLogo = () => {
                 <label><span>Phone</span><input v-model="profileForm.phone" placeholder="Phone number" /></label>
                 <label><span>Email</span><input v-model="profileForm.email" type="email" placeholder="Email address" /></label>
                 <label class="span-2"><span>Address</span><textarea v-model="profileForm.address" placeholder="Business address printed on invoice"></textarea></label>
+                <label><span>City</span><input v-model="profileForm.city" placeholder="City (for e-Way Bill)" /></label>
+                <label><span>PIN Code</span><input v-model="profileForm.pincode" inputmode="numeric" maxlength="6" placeholder="6-digit PIN (for e-Way Bill)" /></label>
                 <label><span>Bank Name</span><input v-model="profileForm.bank_name" placeholder="Bank name" /></label>
                 <label><span>Account Number</span><input v-model="profileForm.bank_account_number" placeholder="Account number" /></label>
                 <label><span>IFSC Code</span><input v-model="profileForm.bank_ifsc" placeholder="IFSC code" /></label>
@@ -365,6 +370,7 @@ const removeLogo = () => {
                 <label><span>Invoice Paper Size</span><select v-model="profileForm.a4_print_options.paper_size"><option value="A4">A4</option><option value="A5">A5</option></select></label>
                 <label class="check-field"><input v-model="profileForm.show_logo_on_invoice" type="checkbox" /><span>Show logo on invoice</span></label>
                 <label class="span-2"><span>Terms & Conditions</span><textarea v-model="profileForm.invoice_terms" placeholder="Terms shown at invoice footer"></textarea></label>
+                <label class="span-2"><span>B2B Declaration (only on B2B Tax Invoice)</span><textarea v-model="profileForm.b2b_invoice_terms" rows="5" placeholder="1. Shipping charge will be extra.&#10;2. Delivery Terms: 15 days from the date of confirmed order and advance payment.&#10;3. Payment Terms: 100% advance with order.&#10;Subject to Haridwar jurisdiction."></textarea><small>Left blank: B2B invoices print the Terms &amp; Conditions above.</small></label>
                 <div class="print-option-card span-2">
                     <div class="print-option-head">
                         <strong>Full Invoice Print</strong>

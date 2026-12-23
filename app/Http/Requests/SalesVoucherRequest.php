@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Services\PackingService;
+use App\Support\DispatchDetails;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -33,6 +34,7 @@ class SalesVoucherRequest extends FormRequest
             'salesperson_id' => ['nullable', 'integer'],
             'remarks' => ['nullable', 'string', 'max:2000'],
             'terms_and_conditions' => ['nullable', 'string', 'max:3000'],
+            ...DispatchDetails::rules(),
             'status' => ['required', Rule::in(['draft', 'hold', 'confirmed', 'approved'])],
             'items' => ['required', 'array', 'min:1'],
             'items.*.serials' => ['sometimes', 'array', 'max:10000'],
@@ -67,6 +69,11 @@ class SalesVoucherRequest extends FormRequest
             'payments.*.payment_date' => ['nullable', 'date'],
             'payments.*.notes' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    public function messages(): array
+    {
+        return DispatchDetails::messages();
     }
 
     public function withValidator($validator): void

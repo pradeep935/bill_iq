@@ -140,6 +140,10 @@ class SalesReturnService
         $voucher->setRelation('sale', $sale);
 
         foreach ($voucher->items as $item) {
+            // An amount-only credit note (rate difference, later discount) moves no goods.
+            if ($voucher->return_type === SalesAdjustmentNoteService::VALUE_CREDIT) {
+                continue;
+            }
             if (VoucherSerialService::tracked($item->product)) {
                 throw ValidationException::withMessages(['serials' => 'Serial-tracked returns require serial-specific stock and history handling; this return workflow does not yet support them.']);
             }
@@ -615,6 +619,9 @@ private function returnQuery(array $filters = []): Builder
 public function printHtml(SalesReturnVoucher $voucher): string
 {
     $voucher = $this->fresh($voucher);
+    if ($voucher->return_type === SalesAdjustmentNoteService::VALUE_CREDIT) {
+        return app(NoteDocumentRenderer::class)->salesCredit($voucher);
+    }
     $company = Schema::hasTable('companies') ? DB::table('companies')->where('id', $voucher->business_id)->first() : null;
     $money = fn ($value) => '&#8377;' . number_format((float) $value, 2, '.', ',');
 
@@ -720,6 +727,17 @@ private function calculateTotals(array $data, ?int $currentReturnId = null): arr
         $igst += $line['igst_amount'];
         $cess += $line['cess_amount'];
         $items[] = array_merge($item, $line);
+    }
+
+    // Goods returned and amount-only credit notes together cannot credit more than the invoice line (plus any debit note on it).
+    $lineCredit = collect($items)->groupBy('sales_item_id')->map(fn ($rows) => (float) $rows->sum('taxable_amount'));
+    $earlier = SalesAdjustmentNoteService::creditedByLine($lineCredit->keys()->all(), $currentReturnId);
+    $debited = SalesAdjustmentNoteService::debitedByLine($lineCredit->keys()->all());
+    foreach ($lineCredit as $salesItemId => $credit) {
+        $line = SalesItem::query()->find($salesItemId);
+        if ($line && ($earlier[$salesItemId] ?? 0) + $credit > (float) $line->taxable_amount + ($debited[$salesItemId] ?? 0) + 0.05) {
+            throw ValidationException::withMessages(['items' => "{$line->product_name_snapshot}: a credit note already covers part of this line's value, so this return would credit more than was billed."]);
+        }
     }
 
     $grand = round($taxable + $cgst + $sgst + $igst + $cess, 2);

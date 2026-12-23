@@ -8,6 +8,7 @@ import RowActionMenu from '../../Components/Common/RowActionMenu.vue';
 import SendOnBillIQ from './SendOnBillIQ.vue';
 import EditInvoice from './EditInvoice.vue';
 import ReceivePayment from './ReceivePayment.vue';
+import DispatchEwayBill from './DispatchEwayBill.vue';
 
 const props = defineProps({ page: { type: String, default: 'sales' }, title: { type: String, default: 'Sales Invoices' }, endpoints: { type: Object, default: () => ({}) }, role_id: { type: [Number, String], default: 3 } });
 SalesApi.configure(props.endpoints);
@@ -26,6 +27,10 @@ const viewingSale = ref(null);
 const sendingSale = ref(null);
 const editingSale = ref(null);
 const payingSale = ref(null);
+const dispatchSale = ref(null);
+// Dispatch details and e-Way Bill: any invoice that is not cancelled and not an old "-R" version.
+const canDispatch = (row) => row.status !== 'cancelled' && !/-R\d+$/.test(row.voucher_number || '');
+const dispatchSaved = (message) => { dispatchSale.value = null; alert(message); };
 // Reversed and cancelled invoices can be edited by an admin; "-R1" rows are old versions kept for the record.
 const isAdmin = computed(() => [1, 2].includes(Number(props.role_id)));
 const canEdit = (row) => !/-R\d+$/.test(row.voucher_number || '') && (['draft', 'hold', 'approved', 'confirmed'].includes(row.status) || (isAdmin.value && ['reversed', 'cancelled'].includes(row.status)));
@@ -226,12 +231,13 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
                         <button v-if="['draft','hold'].includes(row.status)" type="button" class="primary si-quick" title="Open this bill in POS to finish it" @click="completeInPos(row)">Complete</button>
                         <button v-else-if="['approved','confirmed'].includes(row.status)" type="button" class="si-quick" @click="printSale(row)">Print</button>
                         <button v-if="canReceive(row)" type="button" class="si-receive" @click="closeActionMenu(); payingSale = row">Receive Payment</button>
-                        <RowActionMenu :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Invoice actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="viewSale(row); closeActionMenu()">View</button><button type="button" @click="printSale(row); closeActionMenu()">Preview / Print A4</button><button type="button" @click="printSale(row, 'thermal'); closeActionMenu()">Print 80mm</button><button v-if="['approved','confirmed'].includes(row.status)" type="button" @click="sendingSale = row; closeActionMenu()">Send on BillIQ</button><button v-if="canEdit(row)" type="button" @click="editSale(row)">Edit</button><button v-if="['draft','hold'].includes(row.status)" type="button" @click="simpleAction(SalesApi.approveSale,row,'Post invoice?'); closeActionMenu()">Post</button><button type="button" @click="simpleAction(SalesApi.duplicateSale,row); closeActionMenu()">Copy</button><button v-if="['draft','hold'].includes(row.status)" type="button" class="danger" @click="simpleAction(SalesApi.cancelSale,row,'Cancel invoice?'); closeActionMenu()">Cancel</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="closeActionMenu(); removeDuplicate(row)">Remove duplicate</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="reverseSale(row); closeActionMenu()">Reverse</button></RowActionMenu>
+                        <RowActionMenu :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Invoice actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="viewSale(row); closeActionMenu()">View</button><button type="button" @click="printSale(row); closeActionMenu()">Preview / Print A4</button><button type="button" @click="printSale(row, 'thermal'); closeActionMenu()">Print 80mm</button><button v-if="['approved','confirmed'].includes(row.status)" type="button" @click="sendingSale = row; closeActionMenu()">Send on BillIQ</button><button v-if="canEdit(row)" type="button" @click="editSale(row)">Edit</button><button v-if="canDispatch(row)" type="button" @click="dispatchSale = row; closeActionMenu()">Dispatch / e-Way Bill</button><button v-if="['draft','hold'].includes(row.status)" type="button" @click="simpleAction(SalesApi.approveSale,row,'Post invoice?'); closeActionMenu()">Post</button><button type="button" @click="simpleAction(SalesApi.duplicateSale,row); closeActionMenu()">Copy</button><button v-if="['draft','hold'].includes(row.status)" type="button" class="danger" @click="simpleAction(SalesApi.cancelSale,row,'Cancel invoice?'); closeActionMenu()">Cancel</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="closeActionMenu(); removeDuplicate(row)">Remove duplicate</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="reverseSale(row); closeActionMenu()">Reverse</button></RowActionMenu>
                     </div></td>
                 </tr><tr v-if="!sales.length && !loading"><td colspan="11" class="empty">No bills found. <button v-if="activeChip !== 'all'" type="button" class="si-number" @click="clearFilters">Show all bills</button></td></tr></tbody></table></div>
                 <div class="pagination"><button :disabled="pagination.current_page <= 1 || loading" @click="loadSales(pagination.current_page - 1)">Previous</button><span>{{ loading ? 'Loading…' : `${pagination.from || 0}-${pagination.to || 0} of ${pagination.total || 0}` }}</span><button :disabled="pagination.current_page >= pagination.last_page || loading" @click="loadSales(pagination.current_page + 1)">Next</button></div>
             </section>
             <ReceivePayment v-if="payingSale" :sale="payingSale" @close="payingSale = null" @saved="paymentSaved" />
+            <DispatchEwayBill v-if="dispatchSale" :sale="dispatchSale" @close="dispatchSale = null" @saved="dispatchSaved" />
             <SendOnBillIQ v-if="sendingSale" :sale="sendingSale" @close="sendingSale = null" />
             <div v-if="viewingSale" class="invoice-modal-backdrop" @click.self="closeView">
                 <button type="button" class="invoice-floating-close" title="Close invoice preview" @click="closeView">Close</button>

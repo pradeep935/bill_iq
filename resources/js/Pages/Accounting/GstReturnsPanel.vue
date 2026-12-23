@@ -36,6 +36,7 @@
         <div class="c"><span>B2C Large</span><strong>{{ d.gstr1.counts.b2cl }}</strong></div>
         <div class="c"><span>B2C Small rows</span><strong>{{ d.gstr1.counts.b2cs_rows }}</strong></div>
         <div class="c"><span>Credit notes</span><strong>{{ d.gstr1.counts.credit_notes }}</strong></div>
+        <div class="c"><span>Debit notes</span><strong>{{ d.gstr1.counts.debit_notes || 0 }}</strong></div>
       </div>
 
       <h3>GSTR-3B summary</h3>
@@ -91,6 +92,7 @@ const f = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits:
 const rows = computed(() => d.value ? [
   { label: '3.1(a) Outward taxable supplies', v: d.value.gstr3b.outward },
   { label: 'Less: Credit notes', v: d.value.gstr3b.credit_notes },
+  ...(d.value.gstr1.counts.debit_notes ? [{ label: 'Add: Debit notes', v: d.value.gstr3b.debit_notes }] : []),
   { label: 'Net outward tax liability', v: d.value.gstr3b.net_outward, cls: 'bold' },
   { label: '4(A) ITC available (purchases)', v: d.value.gstr3b.itc },
   { label: 'Net tax payable', v: { taxable: 0, ...d.value.gstr3b.net_payable }, cls: 'bold total' },

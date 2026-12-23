@@ -128,6 +128,14 @@ class PurchaseReturnController extends Controller
         ]);
     }
 
+    /** The debit note sent to the supplier with the goods returned. */
+    public function print(int $return, \App\Services\NoteDocumentRenderer $renderer)
+    {
+        abort_unless(AppController::canOpen('purchase-returns'), 403);
+
+        return response($renderer->purchaseDebit($this->voucher($return)));
+    }
+
     private function voucher(int $id): PurchaseReturnVoucher
     {
         return PurchaseReturnVoucher::query()

@@ -140,6 +140,8 @@ class SetupController extends Controller
             'state' => ['nullable', 'string', 'max:120'],
             'financial_year' => ['nullable', 'string', 'max:30'],
             'address' => ['nullable', 'string', 'max:2000'],
+            'city' => ['nullable', 'string', 'max:120'],
+            'pincode' => ['nullable', 'regex:/^[1-9][0-9]{5}$/'],
             'logo_path' => ['nullable', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -149,6 +151,7 @@ class SetupController extends Controller
             'bank_account_holder' => ['nullable', 'string', 'max:255'],
             'upi_id' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[A-Za-z][A-Za-z0-9.]+$/'],
             'invoice_terms' => ['nullable', 'string', 'max:3000'],
+            'b2b_invoice_terms' => ['nullable', 'string', 'max:3000'],
             'default_print_format' => ['nullable', 'in:a4,thermal'],
             'thermal_paper_width' => ['nullable', 'in:58mm,80mm'],
             'auto_print_after_payment' => ['nullable', 'boolean'],
@@ -171,7 +174,7 @@ class SetupController extends Controller
             'thermal_print_options.show_item_savings' => ['nullable', 'boolean'],
             'thermal_print_options.show_tax_breakup' => ['nullable', 'boolean'],
             'thermal_print_options.show_payment_details' => ['nullable', 'boolean'],
-        ]);
+        ], ['pincode.regex' => 'PIN code has 6 digits.']);
 
         $businessId = AppController::businessId();
         abort_unless(Schema::hasTable('companies') && DB::table('companies')->where('id', $businessId)->exists(), 404);
@@ -287,6 +290,8 @@ class SetupController extends Controller
             'state' => $value('state'),
             'financial_year' => $value('financial_year'),
             'address' => $value('address'),
+            'city' => $value('city'),
+            'pincode' => $value('pincode'),
             'logo_path' => $value('logo_path'),
             'logo_url' => $this->publicFileUrl($value('logo_path')),
             'phone' => $value('phone'),
@@ -297,6 +302,7 @@ class SetupController extends Controller
             'bank_account_holder' => $value('bank_account_holder'),
             'upi_id' => $value('upi_id'),
             'invoice_terms' => $value('invoice_terms'),
+            'b2b_invoice_terms' => $value('b2b_invoice_terms'),
             'default_print_format' => $value('default_print_format', 'a4'),
             'thermal_paper_width' => $value('thermal_paper_width', '80mm'),
             'auto_print_after_payment' => (bool) $value('auto_print_after_payment', false),

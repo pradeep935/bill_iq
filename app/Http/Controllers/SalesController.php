@@ -9,12 +9,14 @@ use App\Models\Customer;
 use App\Models\SalesVoucher;
 use App\Services\AccountingService;
 use App\Services\CustomerAnalyticsService;
+use App\Services\EwayBillService;
 use App\Services\InvoiceDocumentRenderer;
 use App\Services\ReservedStockService;
 use App\Services\SalesService;
 use App\Services\StockOutwardService;
 use App\Services\WhatsAppShareService;
 use App\Support\DepartmentRole;
+use App\Support\DispatchDetails;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
@@ -336,6 +338,24 @@ class SalesController extends Controller
         return response()->json(['message' => 'Sales invoice posted successfully.', 'sale' => $this->sales->present($voucher)]);
     }
 
+    /** Dispatch details and the e-Way Bill number of a saved invoice. Stock and accounts do not change. */
+    public function updateDispatch(Request $request, int $sale)
+    {
+        abort_unless((new SalesVoucherRequest)->setUserResolver(fn () => $request->user())->authorize(), 403);
+        $data = $request->validate(DispatchDetails::rules() + DispatchDetails::ewayRules(), DispatchDetails::messages());
+        $voucher = $this->sales->updateDispatch($this->voucher($sale), $data);
+
+        return response()->json(['message' => 'Dispatch details saved.', 'sale' => $this->sales->present($voucher)]);
+    }
+
+    /** Checks the invoice against the e-Way Bill portal's rules and returns the bulk-upload JSON when it passes. */
+    public function ewayBill(int $sale, EwayBillService $ewayBills)
+    {
+        abort_unless(AppController::canOpen('sales') || AppController::canOpen('pos'), 403);
+
+        return response()->json($ewayBills->prepare($this->voucher($sale)));
+    }
+
     public function hold(int $sale)
     {
         $voucher = $this->sales->hold($this->voucher($sale));
@@ -525,6 +545,8 @@ class SalesController extends Controller
                 'pdf' => route('app.sales.invoices.pdf', ['sale' => '__ID__'], false),
                 'whatsapp' => route('app.sales.invoices.whatsapp', ['sale' => '__ID__'], false),
                 'paymentStore' => route('app.sales.invoices.payments.store', ['sale' => '__ID__'], false),
+                'dispatch' => route('app.sales.invoices.dispatch', ['sale' => '__ID__'], false),
+                'ewayBill' => route('app.sales.invoices.eway-bill', ['sale' => '__ID__'], false),
             ])
             ->all();
     }

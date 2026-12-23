@@ -2,6 +2,7 @@ import { offlineScopeKey } from './offlineContext.js';
 import { calculateOfflineSale } from './offlineSaleCalculation.js';
 import { allowsFraction, fixedPackOf, readPackBarcode } from './packRates.js';
 import { catalogExpired } from './offlineStorage.js';
+import { filledDispatch } from './dispatchDetails.js';
 
 const number = (value) => Number(value || 0);
 const milli = (value) => Math.round(value * 1000);
@@ -106,6 +107,8 @@ export function salePayloadSnapshot(data) {
         branch_id, warehouse_id, customer_id, invoice_date, sale_type, invoice_type,
         tax_type, voucher_discount_type, voucher_discount_value, shipping_amount,
         other_charges, remarks, reference_number, terms_and_conditions, status,
+        // Only filled-in dispatch fields, so a bill without them is saved exactly as before.
+        ...filledDispatch(data),
         items: data.items.map((item) => ({
             product_id: item.product_id, product_variant_id: item.product_variant_id || null, batch_id: item.batch_id || null,
             unit_id: item.unit_id || null, unit: item.unit, hsn_code: item.hsn_code, product: item.product,

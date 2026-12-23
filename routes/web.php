@@ -251,6 +251,8 @@ Route::middleware('auth')->group(function () {
             Route::get('/invoices/{sale}/print', [SalesController::class, 'print'])->name('invoices.print');
             Route::get('/invoices/{sale}/pdf', [SalesController::class, 'pdf'])->name('invoices.pdf');
             Route::post('/invoices/{sale}/whatsapp', [SalesController::class, 'whatsappShare'])->name('invoices.whatsapp');
+            Route::patch('/invoices/{sale}/dispatch', [SalesController::class, 'updateDispatch'])->whereNumber('sale')->name('invoices.dispatch');
+            Route::get('/invoices/{sale}/eway-bill', [SalesController::class, 'ewayBill'])->whereNumber('sale')->name('invoices.eway-bill');
             Route::get('/invoices/{sale}/network', [NetworkController::class, 'sendOptions'])->name('invoices.network.options');
             Route::post('/invoices/{sale}/network', [NetworkController::class, 'send'])->name('invoices.network.send');
             Route::post('/invoices/{sale}/payments', [SalesController::class, 'addPayment'])->name('invoices.payments.store');
@@ -274,6 +276,15 @@ Route::middleware('auth')->group(function () {
             Route::get('/returns/{return}/print', [SalesReturnController::class, 'print'])->name('returns.print');
             Route::get('/returns/{return}/pdf', [SalesReturnController::class, 'print'])->name('returns.pdf');
             Route::post('/returns/{return}/refunds', [SalesReturnController::class, 'storeRefund'])->name('returns.refunds.store');
+            Route::get('/notes', [\App\Http\Controllers\SalesNoteController::class, 'index'])->name('notes');
+            Route::get('/notes/list', [\App\Http\Controllers\SalesNoteController::class, 'list'])->name('notes.list');
+            Route::get('/notes/invoices/search', [\App\Http\Controllers\SalesNoteController::class, 'searchInvoices'])->name('notes.invoices.search');
+            Route::get('/notes/invoices/{sale}', [\App\Http\Controllers\SalesNoteController::class, 'invoice'])->whereNumber('sale')->name('notes.invoice');
+            Route::post('/notes/credit', [\App\Http\Controllers\SalesNoteController::class, 'storeCredit'])->name('notes.credit.store');
+            Route::post('/notes/debit', [\App\Http\Controllers\SalesNoteController::class, 'storeDebit'])->name('notes.debit.store');
+            Route::get('/notes/credit/{note}/print', [\App\Http\Controllers\SalesNoteController::class, 'printCredit'])->whereNumber('note')->name('notes.credit.print');
+            Route::get('/notes/debit/{note}/print', [\App\Http\Controllers\SalesNoteController::class, 'printDebit'])->whereNumber('note')->name('notes.debit.print');
+            Route::post('/notes/debit/{note}/reverse', [\App\Http\Controllers\SalesNoteController::class, 'reverseDebit'])->whereNumber('note')->name('notes.debit.reverse');
             Route::get('/customers', [CustomerController::class, 'index'])->name('customers');
             Route::get('/customers/create', [CustomerController::class, 'create'])->name('customers.create');
             Route::get('/customers/list', [CustomerController::class, 'list'])->name('customers.list');
@@ -386,6 +397,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/returns/{return}', [PurchaseReturnController::class, 'update'])->name('returns.update');
             Route::post('/returns/{return}/approve', [PurchaseReturnController::class, 'approve'])->name('returns.approve');
             Route::post('/returns/{return}/cancel', [PurchaseReturnController::class, 'cancel'])->name('returns.cancel');
+            Route::get('/returns/{return}/print', [PurchaseReturnController::class, 'print'])->whereNumber('return')->name('returns.print');
             Route::post('/returns/{return}/reverse', [PurchaseReturnController::class, 'reverse'])->name('returns.reverse');
 
             Route::get('/suppliers', [SupplierController::class, 'index'])->name('suppliers');

@@ -6,6 +6,8 @@ import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
 import PackingSelection from '@/Components/Billing/PackingSelection.vue';
+import DispatchDetailsFields from '@/Components/Billing/DispatchDetailsFields.vue';
+import { blankDispatch, dispatchFrom } from '../../Support/dispatchDetails.js';
 import SalesApi from './SalesApi';
 import { applyBillRate, applyPackRate, isFixedPack, packFields, packName, selectFixedPack, syncFixedPack } from '../../Support/packRates.js';
 import { round2 as round, saleLine, saleSums } from '../../Support/saleTotals.js';
@@ -25,6 +27,7 @@ const settled = posted ? Math.max(0, round(number(props.sale.paid_amount) - Math
 
 const form = reactive({
     ...JSON.parse(JSON.stringify(props.sale)),
+    ...dispatchFrom(props.sale),
     due_date: props.sale.due_date || '',
     voucher_discount_type: props.sale.voucher_discount_type || (Number(props.sale.voucher_discount_value) > 0 ? 'amount' : ''),
     // A saved discount with no type is a rupee discount.
@@ -43,6 +46,8 @@ const scanning = ref(false);
 closeSuggestions('.ei-results', () => { results.value = []; });
 
 const line = (item) => saleLine(item, form.tax_type, form.invoice_type);
+// Dispatch details belong to a B2B invoice; another bill type saves them blank.
+const dispatchPayload = () => (form.invoice_type === 'tax_invoice' ? {} : blankDispatch());
 const totals = computed(() => {
     const sums = saleSums(form);
     const paid = round(form.payments.reduce((sum, p) => sum + number(p.amount), 0));
@@ -150,7 +155,7 @@ const preview = async () => {
     const tab = window.open('about:blank', '_blank');
     try {
         await axios.put(`/app/sales/invoices/${props.sale.id}`, {
-            ...form, status: 'draft',
+            ...form, status: 'draft', ...dispatchPayload(),
             voucher_discount_type: form.voucher_discount_type || null,
             items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, retail_rate, wholesale_rate, bulk_rate, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
             payments: form.payments.filter((p) => number(p.amount) > 0),
@@ -176,7 +181,7 @@ const save = async (status) => {
     saving.value = status;
     try {
         const response = await axios.put(`/app/sales/invoices/${props.sale.id}`, {
-            ...form, status,
+            ...form, status, ...dispatchPayload(),
             packing_override_reason: canOverridePacking.value && packingShortage.value ? form.packing_override_reason?.trim() || null : null,
             voucher_discount_type: form.voucher_discount_type || null,
             items: form.items.map(({ batches, sale_packs, usual_rate, usual_mrp, rate_auto, retail_rate, wholesale_rate, bulk_rate, ...item }) => ({ ...item, discount_type: item.discount_type || null, discount_value: item.discount_value || 0 })),
@@ -214,6 +219,7 @@ const save = async (status) => {
                 <label>Bill Type<select v-model="form.invoice_type"><option value="retail_invoice">B2C Retail</option><option value="tax_invoice">B2B Tax Invoice</option><option value="bill_of_supply">Bill of Supply</option></select></label>
                 <label>Tax Type<select v-model="form.tax_type" :disabled="form.invoice_type === 'bill_of_supply'"><option value="intrastate">Intrastate (CGST + SGST)</option><option value="interstate">Interstate (IGST)</option><option value="exempt">Exempt</option><option value="nil_rated">Nil rated</option></select></label>
             </div>
+            <DispatchDetailsFields v-if="form.invoice_type === 'tax_invoice'" :form="form" class="ei-dispatch" />
 
             <div class="ei-search">
                 <div class="ei-search-row">
@@ -326,6 +332,7 @@ label input,label select{width:100%;min-width:0}
 .ei-table td.hsn input{width:92px;min-width:92px}.ei-table td.unit select{width:84px;min-width:84px}
 .ei-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .ei-grid .wide{grid-column:span 2}
+.ei-dispatch{margin-top:12px}
 .ei-search{position:relative;margin:14px 0 8px}
 .ei-search-row{display:flex;gap:8px}.ei-search-row input{width:100%;min-width:0}.ei-search-row button{white-space:nowrap}
 .ei-results{position:absolute;z-index:5;top:calc(100% + 4px);left:0;right:0;display:grid;max-height:240px;overflow:auto;background:#fff;border:1px solid #dce4ef;border-radius:8px;box-shadow:0 12px 30px rgba(15,34,66,.12)}

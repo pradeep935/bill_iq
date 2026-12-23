@@ -13,7 +13,15 @@ return [
         'recognize' => true, 'prepare_products' => true, 'convert' => true,
         'mode' => 'local', 'retention_days' => 0, 'permissions' => [],
     ],
+    // Reads photos with Claude, using the same ANTHROPIC_API_KEY as Ask BillIQ. Both switches are off by default.
+    'claude' => [
+        'model' => env('PURCHASE_CLAUDE_MODEL', 'claude-opus-5-5'),
+        // true: read every upload with Claude straight away (no Tesseract, no credits; the key owner pays).
+        'auto' => env('PURCHASE_CLAUDE_AUTO_READ', false),
+    ],
     'cloud' => [
+        // Paid "read again" from the review screen.
+        'claude' => ['url' => 'https://api.anthropic.com', 'key' => env('PURCHASE_CLAUDE_ENABLED', false) ? env('ANTHROPIC_API_KEY') : null],
         'primary' => ['url' => env('PURCHASE_OCR_URL'), 'key' => env('PURCHASE_OCR_KEY')],
         'fallback' => ['url' => env('PURCHASE_OCR_FALLBACK_URL'), 'key' => env('PURCHASE_OCR_FALLBACK_KEY')],
     ],

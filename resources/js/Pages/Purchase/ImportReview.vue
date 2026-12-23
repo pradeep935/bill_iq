@@ -217,12 +217,53 @@ async function act(action) {
         busy.value = false
     }
 }
+
+// Sensible starting values so the person only has to check, not fill in.
+if (!form.value.purchase_type) form.value.purchase_type = 'credit'
+if (!form.value.tax_type) {
+    if (Number(form.value.igst_amount) > 0) form.value.tax_type = 'interstate'
+    else if (Number(form.value.cgst_amount) > 0 || Number(form.value.sgst_amount) > 0) form.value.tax_type = 'intrastate'
+}
+const warehousesOf = computed(() => (props.references.warehouses || []).filter((w) => w.branch_id == form.value.branch_id))
+if (!form.value.branch_id && props.references.branches?.length) form.value.branch_id = props.references.branches[0].id
+if (!form.value.warehouse_id && warehousesOf.value.length) form.value.warehouse_id = warehousesOf.value[0].id
+watch(warehousesOf, (list) => {
+    if (list.length && !list.some((w) => w.id == form.value.warehouse_id)) form.value.warehouse_id = list[0].id
+})
+function useCalculated() {
+    Object.keys(labels).forEach((key) => (form.value[key] = totals.value?.[key] ?? form.value[key]))
+}
+const needsNote = computed(() => form.value.items.some((r) => r.confirm_factor))
+const wrongKeys = computed(() => Object.keys(labels).filter(wrong).map((key) => labels[key]))
+// Plain list of what still needs attention. It only explains; the buttons keep their own rules.
+const issues = computed(() => {
+    if (bill.voucher_id) return []
+    const list = []
+    const f = form.value
+    if (!f.supplier_id && !f.create_supplier) list.push('Choose the supplier, or tick "New supplier"')
+    if (!f.invoice_number) list.push('Enter the invoice number')
+    if (!f.tax_type) list.push('Choose the tax type')
+    if (props.references.branches?.length && !f.warehouse_id) list.push('Choose the warehouse')
+    f.items.forEach((row, i) => {
+        const n = 'Item ' + (i + 1) + ': '
+        if (!row.product_id && !row.create_product) list.push(n + 'choose the product')
+        else if (row.create_product && !row.confirm_new) list.push(n + 'confirm the new product')
+        else if (!matches.value.items[i]?.factor && !row.confirm_factor && !row.create_product) list.push(n + 'check the pack conversion')
+    })
+    if (needsNote.value && !f.conversion_note) list.push('Write a short note about the unit conversion (below the items)')
+    if (f.tax_type && mismatch.value) list.push('Invoice totals must match: ' + wrongKeys.value.join(', '))
+    if (duplicate.value && !f.duplicate_reason) list.push('Write why this bill is not a duplicate')
+    if (!f.reviewed) list.push('Tick the final check box')
+    return list
+})
+const itemState = (row, i) =>
+    row.create_product ? 'New product' : row.product_id ? 'Matched' : 'Choose a product'
 </script>
 <template>
     <main>
         <div class="bill-layout">
             <aside class="card original">
-                <h3>Original · {{ source.name }}</h3>
+                <h3>Original invoice</h3>
                 <div class="flow">
                     <button
                         v-for="(page, i) in pages"
@@ -236,7 +277,7 @@ async function act(action) {
                             alt=""
                             style="width: 40px; height: 46px; object-fit: contain"
                         />
-                        {{ i + 1 }}
+                        Page {{ i + 1 }}
                     </button>
                     <a :href="source.url" target="_blank" rel="noopener">Open file</a>
                 </div>
@@ -248,23 +289,25 @@ async function act(action) {
                     title="Original invoice"
                 />
                 <p
+                    v-if="!['csv', 'xls', 'xlsx'].includes(source.ext)"
                     :class="
                         pageData.confidence == null || pageData.confidence < opts.confidence || pageData.failed
                             ? 'warn'
                             : 'ok'
                     "
                 >
-                    {{ pageData.failed ? 'Page failed · ' : '' }}Confidence
-                    {{ pageData.confidence == null ? 'unavailable' : pageData.confidence + '%' }} · Verify against
-                    original
+                    {{ pageData.failed ? 'This page could not be read. ' : '' }}Reading accuracy:
+                    {{ pageData.confidence == null ? 'not known' : pageData.confidence + '%' }}. Please compare with
+                    the original.
                 </p>
-                <pre v-if="pageData.raw">{{ pageData.raw }}</pre>
+                <details v-if="pageData.raw">
+                    <summary>Text read from the file</summary>
+                    <pre>{{ pageData.raw }}</pre>
+                </details>
                 <p v-if="bill.failure" class="warn">{{ bill.failure }}</p>
                 <section v-if="!bill.review && !status && bill.attempt < 5 && !bill.voucher_id">
-                    <small>Reprocessing replaces unsaved edits.</small>
-                    <button v-if="can('retry')" :disabled="busy" @click="act('local')">
-                        Retry local extraction
-                    </button>
+                    <button v-if="can('retry')" :disabled="busy" @click="act('local')">Read the file again</button>
+                    <small>Reading again replaces changes you have not saved.</small>
                     <details v-if="can('cloud') && can('wallet') && info.cloud">
                         <summary>Paid OCR for unclear pages</summary>
                         <label
@@ -295,96 +338,103 @@ async function act(action) {
                 </section>
             </aside>
             <div class="review">
-                <div v-if="bill.voucher_id" class="ok">Submitted · Purchase #{{ bill.voucher_id }}</div>
+                <div v-if="bill.voucher_id" class="ok">Added to purchases · Purchase #{{ bill.voucher_id }}</div>
+                <div v-else class="intro">
+                    <strong>Check the details below, then press “Add to purchases”.</strong>
+                    <span>Stock is added only after you press it. Items marked in orange need your attention.</span>
+                </div>
                 <div v-if="bill.extraction?.fields?.conflict" class="warn">
-                    Conflicting details found. Upload independent bills separately.
+                    These pages show different invoice details. Upload separate invoices separately.
                     <label
-                        ><input type="checkbox" v-model="form.confirm_single" :disabled="!!bill.voucher_id" />I
-                        verified that every page belongs to one invoice.</label
+                        ><input type="checkbox" v-model="form.confirm_single" :disabled="!!bill.voucher_id" />All
+                        pages belong to one invoice.</label
                     >
                 </div>
                 <fieldset :disabled="!!bill.voucher_id || busy" class="card">
-                    <h3>Supplier and invoice</h3>
+                    <h3><span class="step">1</span>Supplier and invoice</h3>
                     <div class="fields">
-                        <label
+                        <label class="wide"
                             >Supplier<select v-model="form.supplier_id" :disabled="form.create_supplier">
-                                <option :value="null">Select existing</option>
+                                <option :value="null">Select supplier</option>
                                 <option v-for="s in references.suppliers" :key="s.id" :value="s.id">
                                     {{ s.supplier_name }} {{ s.gstin }}
                                 </option>
                             </select></label
                         >
-                        <label v-if="can('supplier')"
+                        <label v-if="can('supplier')" class="check"
                             ><input
                                 type="checkbox"
                                 v-model="form.create_supplier"
                                 @change="form.supplier_id = null"
-                            />Create supplier on submit</label
+                            />New supplier: add “{{ form.supplier_name || 'this supplier' }}”</label
                         >
-                        <label v-for="(title, key) in headers" :key="key"
-                            >{{ title
-                            }}<input
-                                v-model.trim="form[key]"
-                                @input="
-                                    ['supplier_name', 'gstin', 'mobile'].includes(key) && (form.supplier_id = null)
-                                "
+                        <label
+                            >Invoice number<input v-model.trim="form.invoice_number"
                         /></label>
                         <label>Invoice date<input type="date" v-model="form.invoice_date" /></label>
                         <label
                             >Payment<select v-model="form.purchase_type">
-                                <option value="credit">Credit</option>
-                                <option value="cash">Cash</option>
+                                <option value="credit">Credit (pay later)</option>
+                                <option value="cash">Cash (paid now)</option>
                             </select></label
                         >
                         <label
                             >Tax type<select v-model="form.tax_type">
-                                <option>intrastate</option>
-                                <option>interstate</option>
-                                <option>exempt</option>
+                                <option :value="undefined" disabled>Choose</option>
+                                <option value="intrastate">Same state</option>
+                                <option value="interstate">Other state</option>
+                                <option value="exempt">No tax</option>
                             </select></label
                         >
-                        <label
+                        <label v-if="(references.branches || []).length > 1"
                             >Branch<select v-model="form.branch_id" @change="form.warehouse_id = null">
                                 <option v-for="b in references.branches" :key="b.id" :value="b.id">
                                     {{ b.name }}
                                 </option>
                             </select></label
                         >
-                        <label
+                        <label v-if="warehousesOf.length > 1"
                             >Warehouse<select v-model="form.warehouse_id">
-                                <option
-                                    v-for="w in references.warehouses?.filter(
-                                        (w) => w.branch_id == form.branch_id,
-                                    )"
-                                    :key="w.id"
-                                    :value="w.id"
-                                >
+                                <option v-for="w in warehousesOf" :key="w.id" :value="w.id">
                                     {{ w.name }}
                                 </option>
                             </select></label
                         >
                     </div>
-                    <small v-if="form.create_supplier"
-                        >Enter supplier name, mobile number and city. Existing supplier records stay
-                        unchanged.</small
-                    >
-                    <div v-if="!form.supplier_id && !form.create_supplier" class="flow">
+                    <details :open="form.create_supplier">
+                        <summary>More supplier details (name, GSTIN, mobile, address)</summary>
+                        <div class="fields">
+                            <label v-for="(title, key) in headers" :key="key"
+                                >{{ title
+                                }}<input
+                                    v-model.trim="form[key]"
+                                    @input="
+                                        ['supplier_name', 'gstin', 'mobile'].includes(key) && (form.supplier_id = null)
+                                    "
+                            /></label>
+                        </div>
+                        <small v-if="form.create_supplier"
+                            >For a new supplier, enter name, mobile number and city. Existing suppliers are not
+                            changed.</small
+                        >
+                    </details>
+                    <div v-if="!form.supplier_id && !form.create_supplier && matches.suppliers.length" class="flow">
+                        <small>Did you mean:</small>
                         <button v-for="s in matches.suppliers" :key="s.id" @click="form.supplier_id = s.id">
                             {{ s.supplier_name }}
                         </button>
                     </div>
                     <div v-if="same.length || duplicate" class="warn">
-                        <strong>Possible duplicate</strong>
+                        <strong>This looks like a bill you already have</strong>
                         <p v-for="s in same" :key="s.id">
-                            Same files · #{{ s.id }} · {{ s.invoice_number }} · ₹{{ s.amount }} · {{ s.status }}
+                            Same file · #{{ s.id }} · {{ s.invoice_number }} · ₹{{ s.amount }} · {{ s.status }}
                         </p>
                         <p v-for="s in matches.duplicates" :key="s.id">
                             {{ s.voucher_number }} · {{ s.supplier_invoice_number }} ·
                             {{ s.supplier_invoice_date?.slice(0, 10) }} · ₹{{ s.grand_total }}
                         </p>
                         <label v-if="duplicate"
-                            >To post another bill, explain why after verification<input
-                                v-model="form.duplicate_reason"
+                            >To add it anyway, write the reason<input v-model="form.duplicate_reason"
                         /></label>
                     </div>
                 </fieldset>
@@ -394,32 +444,60 @@ async function act(action) {
                     :key="i"
                     :disabled="!!bill.voucher_id || busy"
                 >
-                    <div class="flow">
-                        <h3>{{ i + 1 }} · {{ row.name || 'Invoice item' }}</h3>
-                        <button @click="form.items.splice(i, 1)">Remove</button>
-                        <small v-if="row.ditto">Repeated description · verify</small>
+                    <div class="flow head">
+                        <h3>
+                            <span class="step">{{ i === 0 ? 2 : '' }}</span
+                            >{{ row.name || 'Item ' + (i + 1) }}
+                        </h3>
+                        <span class="pill" :class="row.product_id || row.create_product ? 'good' : 'bad'">{{
+                            itemState(row, i)
+                        }}</span>
+                        <button v-if="form.items.length > 1" class="quiet" @click="form.items.splice(i, 1)">
+                            Remove item
+                        </button>
+                        <small v-if="row.ditto">Repeated description · please check</small>
                     </div>
                     <div class="fields">
-                        <label v-for="(title, key) in lineLabels" :key="key"
-                            >{{ title }}
-                            <input
-                                v-model="row[key]"
-                                :type="numbers.includes(key) ? 'number' : 'text'"
-                                step="any"
-                                @input="['name', 'unit', 'packing'].includes(key) && clearMapping(row)"
-                            />
-                        </label>
-                        <label><input type="checkbox" v-model="row.tax_inclusive" />Rate includes GST</label>
-                        <label>Batch number<input v-model="row.batch_number" /></label>
-                        <label>Expiry date<input type="date" v-model="row.expiry_date" /></label>
+                        <label class="wide"
+                            >Item name on invoice<input
+                                v-model="row.name"
+                                @input="clearMapping(row)"
+                        /></label>
+                        <label
+                            >Quantity<input type="number" step="any" v-model="row.quantity"
+                        /></label>
+                        <label
+                            >Unit<input v-model="row.unit" @input="clearMapping(row)"
+                        /></label>
+                        <label>Rate ₹<input type="number" step="any" v-model="row.rate" /></label>
+                        <label>GST %<input type="number" step="any" v-model="row.gst_rate" /></label>
+                        <label
+                            >Discount ₹<input type="number" step="any" v-model="row.discount_value"
+                        /></label>
                     </div>
-                    <div class="fields">
-                        <label v-if="!row.create_product"
-                            >Product match
-                            <select
-                                v-model="row.product_id"
-                                @change="resetConversion(row)"
+                    <details>
+                        <summary>More item details (HSN, pack size, batch, expiry)</summary>
+                        <div class="fields">
+                            <label
+                                >HSN<input v-model="row.hsn_code"
+                            /></label>
+                            <label
+                                >Pack size<input v-model="row.packing" @input="clearMapping(row)"
+                            /></label>
+                            <label
+                                >Line total (with tax)<input type="number" step="any" v-model="row.line_total"
+                            /></label>
+                            <label>Batch number<input v-model="row.batch_number" /></label>
+                            <label>Expiry date<input type="date" v-model="row.expiry_date" /></label>
+                            <label class="check"
+                                ><input type="checkbox" v-model="row.tax_inclusive" />Rate already includes GST</label
                             >
+                        </div>
+                    </details>
+                    <div class="fields match">
+                        <label v-if="!row.create_product" class="wide"
+                            >Product in your stock
+                            <select v-model="row.product_id" @change="resetConversion(row)">
                                 <option :value="null">Choose product</option>
                                 <option v-for="s in matches.items[i]?.suggestions" :key="s.id" :value="s.id">
                                     {{ s.name }} · {{ s.sku }}
@@ -433,21 +511,21 @@ async function act(action) {
                                 </option>
                             </select></label
                         >
-                        <label v-if="can('product')"
-                            ><input type="checkbox" v-model="row.create_product" @change="clearMapping(row)" />New
-                            product</label
+                        <label v-if="can('product')" class="check"
+                            ><input type="checkbox" v-model="row.create_product" @change="clearMapping(row)" />This is
+                            a new product</label
                         >
                         <label
-                            >Stock units per invoice unit<input
+                            >1 {{ row.unit || 'invoice unit' }} = how many stock units?<input
                                 type="number"
                                 step="any"
                                 v-model="row.factor"
+                                placeholder="e.g. 1"
                                 :readonly="!row.create_product && matches.items[i]?.factor != null"
                         /></label>
                     </div>
                     <small v-if="matches.items[i]?.learned"
-                        >Approved supplier mapping found · Prior factor
-                        {{ matches.items[i]?.previous_factor }}</small
+                        >Matched from an earlier bill of this supplier (before: {{ matches.items[i]?.previous_factor }})</small
                     >
                     <p
                         v-if="
@@ -456,20 +534,20 @@ async function act(action) {
                         "
                         class="warn"
                     >
-                        Check for a conflicting mapping or existing product before creating a new one.
+                        A similar product may already exist. Check before creating a new one.
                     </p>
                     <p v-if="!row.product_id && !row.create_product && !bill.voucher_id" class="warn">
                         {{
                             matches.items[i]?.new
-                                ? 'New product candidate. Confirm its details below.'
-                                : 'Choose a match or edit the description to search.'
+                                ? 'No matching product found. Tick “This is a new product” and fill its details.'
+                                : 'Choose a product from the list, or change the item name to search again.'
                         }}
                     </p>
                     <div v-if="row.create_product" class="fields">
-                        <label>SKU required<input v-model="row.new_product.sku" /></label>
-                        <label>Stock unit required<input v-model="row.new_product.unit" /></label>
+                        <label>SKU (required)<input v-model="row.new_product.sku" /></label>
+                        <label>Stock unit (required)<input v-model="row.new_product.unit" /></label>
                         <label
-                            >Selling price required<input type="number" v-model="row.new_product.selling_price"
+                            >Selling price (required)<input type="number" v-model="row.new_product.selling_price"
                         /></label>
                         <label
                             >Taxability<select v-model="row.new_product.taxability">
@@ -479,75 +557,99 @@ async function act(action) {
                                 <option>non_gst</option>
                             </select></label
                         >
-                        <label><input type="checkbox" v-model="row.confirm_new" />Confirm new stock product</label>
+                        <label class="check"><input type="checkbox" v-model="row.confirm_new" />Yes, create this product</label>
                     </div>
-                    <label v-if="!matches.items[i]?.factor && !bill.voucher_id" class="warn"
-                        ><input type="checkbox" v-model="row.confirm_factor" />No verified pack match. I checked
-                        this conversion.</label
+                    <label v-if="!matches.items[i]?.factor && !bill.voucher_id" class="warn check"
+                        ><input type="checkbox" v-model="row.confirm_factor" />I checked: 1 {{ row.unit || 'unit' }} =
+                        {{ row.factor || '?' }} stock units</label
                     >
-                    <p v-if="row.factor && row.quantity">
-                        {{ row.quantity }} {{ row.unit }} → {{ Number((row.quantity * row.factor).toFixed(3)) }}
-                        {{ row.create_product ? row.new_product.unit : matches.items[i]?.unit || row.stock_unit }} · ₹{{ money(rate(row)) }} per stock
-                        unit · Line total ₹{{ money(totals?.items[i]?.line_total) }}
+                    <p v-if="row.factor && row.quantity" class="calc">
+                        {{ row.quantity }} {{ row.unit }} →
+                        <b>{{ Number((row.quantity * row.factor).toFixed(3)) }}
+                        {{ row.create_product ? row.new_product.unit : matches.items[i]?.unit || row.stock_unit }}</b>
+                        in stock · ₹{{ money(rate(row)) }} per stock unit · Line total ₹{{
+                            money(totals?.items[i]?.line_total)
+                        }}
                     </p>
                     <p
                         v-if="matches.items[i]?.previous != null && rate(row) != null"
-                        :class="{ warn: Math.abs(pct(row, i)) >= opts.rate_change }"
+                        :class="Math.abs(pct(row, i)) >= opts.rate_change ? 'warn' : 'calc'"
                     >
-                        Previous ₹{{ money(matches.items[i].previous) }} · Difference ₹{{
-                            money(diff(row, i))
+                        Last rate ₹{{ money(matches.items[i].previous) }} · now {{ diff(row, i) >= 0 ? 'up' : 'down' }} ₹{{
+                            money(Math.abs(diff(row, i)))
                         }}
-                        ({{ money(pct(row, i)) }}%)
+                        ({{ money(Math.abs(pct(row, i))) }}%)
                     </p>
                     <div class="flow" v-if="can('settings')">
-                        <label
-                            ><input type="checkbox" v-model="row.learn" />Learn this supplier mapping on
-                            approval</label
+                        <label class="check"
+                            ><input type="checkbox" v-model="row.learn" />Remember this match for next time</label
                         >
-                        <label v-if="row.learn && matches.items[i]?.learned"
-                            ><input type="checkbox" v-model="row.replace_alias" />Replace previous mapping</label
+                        <label v-if="row.learn && matches.items[i]?.learned" class="check"
+                            ><input type="checkbox" v-model="row.replace_alias" />Replace the old match</label
                         >
                     </div>
                 </fieldset>
                 <fieldset class="card" :disabled="!!bill.voucher_id || busy">
-                    <button @click="form.items.push(item())">+ Add item</button>
-                    <label
-                        >Conversion evidence for manually confirmed units<input
+                    <button class="quiet" @click="form.items.push(item())">+ Add another item</button>
+                    <label :class="{ warn: needsNote && !form.conversion_note }"
+                        >Note about unit conversion{{ needsNote ? ' (needed because you confirmed a conversion)' : ' (optional)' }}<input
                             v-model="form.conversion_note"
-                            placeholder="Pack label or verified supplier specification"
+                            placeholder="e.g. 1 box = 12 pieces, as printed on the pack label"
                     /></label>
-                    <h3>Compare invoice amounts</h3>
+                </fieldset>
+                <fieldset class="card" :disabled="!!bill.voucher_id || busy">
+                    <h3><span class="step">3</span>Invoice totals</h3>
                     <small
-                        >Enter printed values, including zero where applicable. Discounts are amounts in
-                        rupees.</small
+                        >Type the totals printed on the invoice. BillIQ calculates them from the items above, and they
+                        must match.</small
                     >
-                    <div class="fields">
-                        <label v-for="(label, key) in labels" :key="key" :class="wrong(key) ? 'warn' : 'ok'"
-                            >{{ label }} ₹
-                            <input type="number" step="0.01" v-model="form[key]" />
-                            <small>Calculated ₹{{ money(totals?.[key]) }}</small>
-                        </label>
+                    <table class="tt">
+                        <thead>
+                            <tr>
+                                <th></th>
+                                <th>On invoice ₹</th>
+                                <th>BillIQ ₹</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(label, key) in labels" :key="key" :class="totals ? (wrong(key) ? 'bad' : 'good') : ''">
+                                <td>{{ label }}</td>
+                                <td><input type="number" step="0.01" v-model="form[key]" /></td>
+                                <td>{{ money(totals?.[key]) }}</td>
+                                <td>{{ totals ? (wrong(key) ? 'Differs' : 'OK') : '' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="flow">
+                        <button v-if="totals && mismatch" class="quiet" @click="useCalculated">
+                            Use BillIQ’s amounts (the invoice shows the same)
+                        </button>
+                        <small v-if="!totals">Choose the tax type to see the calculated amounts.</small>
                     </div>
-                    <label v-if="!bill.voucher_id"
-                        ><input type="checkbox" v-model="form.reviewed" />I verified every page, product, pack
-                        conversion and total. Post this invoice and update stock.</label
+                    <label v-if="!bill.voucher_id" class="check final"
+                        ><input type="checkbox" v-model="form.reviewed" />I checked the items, units and totals
+                        against the original invoice. Add it to purchases and update stock.</label
                     >
                 </fieldset>
                 <div class="sticky-actions" v-if="!bill.voucher_id">
                     <div v-if="error" class="warn" role="alert">{{ error }}</div>
                     <div v-if="status" class="ok">{{ status }}</div>
+                    <ul v-if="issues.length" class="todo">
+                        <li v-for="t in issues.slice(0, 4)" :key="t">{{ t }}</li>
+                        <li v-if="issues.length > 4">and {{ issues.length - 4 }} more</li>
+                    </ul>
                     <div class="flow">
                         <button :disabled="busy" @click="emit('back')">Cancel</button>
-                        <button :disabled="busy" @click="act('draft')">Save review</button>
+                        <button :disabled="busy" @click="act('draft')">Save for later</button>
                         <button
                             v-if="can('submit')"
                             class="main"
                             :disabled="busy || !form.reviewed || mismatch || (duplicate && !form.duplicate_reason)"
                             @click="act('submit')"
                         >
-                            {{ busy ? 'Working…' : 'Submit purchase' }}
+                            {{ busy ? 'Working…' : 'Add to purchases' }}
                         </button>
-                        <small v-if="mismatch">Complete the tax type and match all totals.</small>
                     </div>
                 </div>
             </div>

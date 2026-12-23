@@ -22,6 +22,16 @@ Use the supported PHP 8.2+ runtime with PDO, fileinfo, Zip, GD and mbstring, exi
 
 Do not use VITE variables for credentials. Keep APP_DEBUG off. Restrict egress to approved processors. Confirm data processing agreements, region and deletion rules before enabling cloud processing. No provider or merchant credentials are included. Use sandbox adapters and synthetic invoices for validation. Disable cloud and payments when contracts are unverified.
 
+## Reading photos with Claude
+
+Photos can be read without Tesseract. Set `ANTHROPIC_API_KEY` (shared with Ask BillIQ) and one or both switches, then rebuild the configuration cache and restart the worker.
+
+* `PURCHASE_CLAUDE_AUTO_READ=true` reads every upload with Claude straight away. No credits are charged; the key owner pays for each page, for every company that has Smart Import.
+* `PURCHASE_CLAUDE_ENABLED=true` offers Claude as the paid "read again" choice on the review screen (company mode hybrid, wallet credits).
+* `PURCHASE_CLAUDE_MODEL` defaults to `claude-opus-5-5`.
+
+The page image leaves the server, so tell the business before switching this on. Scanned PDFs still need Poppler. Run `composer install --no-dev` on the server after pulling, because this uses the `anthropic-ai/sdk` package.
+
 ## Storage and rollout
 
 1. On an isolated copy of the production schema check schema compatibility, including companies, products, purchase_vouchers, purchase_items, order_notifications, stock_ledgers, audit logs, jobs and failed_jobs. Check available space, PHP upload_max_filesize, post_max_size, max_file_uploads and web server request limits. Ensure storage/app/private cannot be served as a public directory. Make the web document root public. Use a low-privilege worker with limited memory, CPU and temporary storage.

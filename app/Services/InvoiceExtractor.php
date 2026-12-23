@@ -118,10 +118,11 @@ class InvoiceExtractor
             }
         }
         $temp = null;
+        $auto = ! $cloudKey && $mode !== 'manual' && config('purchase_imports.claude.auto') && config('services.anthropic.key');
         try {
             if ($ext === 'pdf') {
                 $args = ['-f', $page, '-l', $page];
-                if (! $cloudKey && $mode !== 'manual') {
+                if (! $cloudKey && ! $auto && $mode !== 'manual') {
                     $text = trim($this->run('pdftotext', [...$args, '-layout', $path, '-']));
                     if (mb_strlen($text) > 30) {
                         return $this->text($text);
@@ -133,6 +134,9 @@ class InvoiceExtractor
             }
             if ($cloudKey) {
                 return $this->cloud($path, $cloudKey, $mode);
+            }
+            if ($auto) {
+                return app(ClaudeInvoiceReader::class)->read($path);
             }
             $tsv = $this->run('tesseract', [$path, 'stdout', '-l', 'eng+hin', 'tsv']);
             $lines = $scores = [];
@@ -171,18 +175,22 @@ class InvoiceExtractor
             ob_end_clean();
             unset($image);
         }
-        foreach (config('purchase_imports.cloud') as $provider) {
+        foreach (config('purchase_imports.cloud') as $name => $provider) {
             if (! $provider['key'] || ! str_starts_with((string) $provider['url'], 'https://')) {
                 continue;
             }
             try {
-                $response = Http::withToken($provider['key'])->withoutRedirecting()->timeout(30)
-                    ->withHeaders(['Idempotency-Key' => $key])->attach('page', $pixels, 'page.png', ['Content-Type'=>'image/png'])
-                    ->post($provider['url'], ['languages' => 'eng+hin', 'mode' => $mode]);
-                if (! $response->successful()) {
-                    continue;
+                if ($name === 'claude') {
+                    $result = app(ClaudeInvoiceReader::class)->read($path);
+                } else {
+                    $response = Http::withToken($provider['key'])->withoutRedirecting()->timeout(30)
+                        ->withHeaders(['Idempotency-Key' => $key])->attach('page', $pixels, 'page.png', ['Content-Type'=>'image/png'])
+                        ->post($provider['url'], ['languages' => 'eng+hin', 'mode' => $mode]);
+                    if (! $response->successful()) {
+                        continue;
+                    }
+                    $result = $response->json();
                 }
-                $result = $response->json();
                 if (! is_array($result)) {
                     continue;
                 }

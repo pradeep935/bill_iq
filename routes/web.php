@@ -506,6 +506,11 @@ Route::middleware('auth')->group(function () {
         )->name('products.force-delete');
 
         Route::get(
+            '/products/{product}/history',
+            [ProductController::class, 'history']
+        )->whereNumber('product')->name('products.history');
+
+        Route::get(
             '/products/{product}',
             [ProductController::class, 'show']
         )->name('products.show');

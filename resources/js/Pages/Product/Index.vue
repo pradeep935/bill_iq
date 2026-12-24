@@ -7,6 +7,7 @@ import ProductApi from './ProductApi';
 import { usePage } from '@inertiajs/vue3';
 import ProductForm from './ProductForm.vue';
 import LabelModal from './LabelModal.vue';
+import ItemHistory from './ItemHistory.vue';
 import CrudTable from '../../Components/Common/CrudTable.vue';
 import RowActionMenu from '../../Components/Common/RowActionMenu.vue';
 
@@ -76,6 +77,7 @@ const quickCreateReturnTo = ref('');
 
 const selectedIds = ref([]);
 const openActionMenuId = ref(null);
+const historyProduct = ref(null);
 const toast = ref({
     show: false,
     title: '',
@@ -1024,6 +1026,7 @@ onMounted(() => {
                                 @close="closeActionMenu"
                             >
                                 <button type="button" @click="openView(product)">View</button>
+                                <button type="button" @click="historyProduct = product; closeActionMenu()">Item History</button>
                                 <button type="button" :disabled="duplicatingId === product.id" @click="duplicateProduct(product)">
                                     {{ duplicatingId === product.id ? 'Copying...' : 'Duplicate' }}
                                 </button>
@@ -1039,6 +1042,7 @@ onMounted(() => {
                         </div>
                     </template>
                 </CrudTable>
+                <ItemHistory v-if="historyProduct" :product="historyProduct" @close="historyProduct = null" />
 
                 <div
                     v-if="pagination.last_page > 1"

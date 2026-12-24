@@ -24,7 +24,7 @@ let billVersion = 0;
 const loadBills = async () => {
     const version = ++billVersion;
     openBills.value = [];
-    paymentError.value = '';
+    paymentError.value = ''; fillNote.value.payment = '';
     billsLoading.value = false;
     if (!payment.supplier_id) return;
     billsLoading.value = true;
@@ -44,6 +44,34 @@ const differentBranch = (bill) => allocatedBranches.value.length === 1 && (bill.
 const allocatedCents = computed(() => openBills.value.reduce((sum, b) => sum + Math.round(Number(b.allocate || 0) * 100), 0));
 const remainingCents = computed(() => Math.round(Number(payment.amount || 0) * 100) - allocatedCents.value);
 const invalidPayment = computed(() => allocatedBranches.value.length > 1 || billsLoading.value || !payment.supplier_id || !payment.payment_date || !payment.cash_bank_account_id || Number(payment.amount) <= 0 || remainingCents.value !== 0 || !allocatedCents.value || openBills.value.some(b => !Number.isFinite(Number(b.allocate)) || Number(b.allocate) < 0 || Number(b.allocate) > Number(b.outstanding_amount)));
+// One click fills the "Allocate Now" boxes. One payment or receipt covers one branch, so only bills of the oldest bill's branch are used.
+const fillNote = ref({ payment: '', receipt: '' });
+const fillAllocations = (rows, dateKey, target, kind, mode) => {
+    const branchOf = (row) => (row.branch_id ? Number(row.branch_id) : null);
+    const sorted = [...rows].sort((a, b) => String(a[dateKey] || '').localeCompare(String(b[dateKey] || '')) || Number(a.purchase_id || a.invoice_id || 0) - Number(b.purchase_id || b.invoice_id || 0));
+    rows.forEach((row) => { row.allocate = 0; });
+    fillNote.value[kind] = '';
+    if (!sorted.length || mode === 'clear') return;
+    const branch = branchOf(sorted[0]);
+    const usable = sorted.filter((row) => branchOf(row) === branch);
+    const skipped = sorted.length - usable.length;
+    const cents = (value) => Math.round(Number(value || 0) * 100);
+    if (mode === 'all') {
+        usable.forEach((row) => { row.allocate = cents(row.outstanding_amount) / 100; });
+        target.amount = usable.reduce((sum, row) => sum + cents(row.outstanding_amount), 0) / 100;
+    } else {
+        let left = cents(target.amount);
+        if (left <= 0) { fillNote.value[kind] = 'Enter the amount first, then press Fill oldest first.'; return; }
+        for (const row of usable) {
+            if (left <= 0) break;
+            const take = Math.min(left, cents(row.outstanding_amount));
+            row.allocate = take / 100;
+            left -= take;
+        }
+        if (left > 0) fillNote.value[kind] = `${rupee(left / 100)} is more than these bills; lower the amount to save.`;
+    }
+    if (skipped) fillNote.value[kind] = `${fillNote.value[kind] ? fillNote.value[kind] + ' ' : ''}${skipped} bill(s) of another branch were left out: make a separate entry for them.`;
+};
 const savePayment = async () => {
     if (saving.value || invalidPayment.value) return;
     saving.value = true; paymentError.value = ''; paymentMessage.value = '';
@@ -65,7 +93,7 @@ let invoiceVersion = 0;
 const loadInvoices = async () => {
     const version = ++invoiceVersion;
     openInvoices.value = [];
-    receiptError.value = '';
+    receiptError.value = ''; fillNote.value.receipt = '';
     invoicesLoading.value = false;
     if (!receipt.customer_id) return;
     invoicesLoading.value = true;
@@ -142,6 +170,8 @@ onMounted(async () => { await load(); await applyDeepLink(); });
                         <label>Remarks<input v-model="receipt.remarks" /></label>
                     </div>
                     <h3>Open Sales Invoices</h3>
+                    <div v-if="openInvoices.length && !invoicesLoading" class="fill-bar"><button type="button" @click="fillAllocations(openInvoices, 'invoice_date', receipt, 'receipt', 'all')">Allocate all</button><button type="button" @click="fillAllocations(openInvoices, 'invoice_date', receipt, 'receipt', 'oldest')">Fill oldest first</button><button type="button" @click="fillAllocations(openInvoices, 'invoice_date', receipt, 'receipt', 'clear')">Clear</button><small>Allocate all receives every invoice in full. Fill oldest first spreads the receipt amount from the oldest invoice.</small></div>
+                    <p v-if="fillNote.receipt" class="receipt-error" role="status">{{ fillNote.receipt }}</p>
                     <AppLoadingState v-if="invoicesLoading" />
                     <p v-else-if="!openInvoices.length">{{ receipt.customer_id ? 'No open sales invoices for this customer.' : 'Select a customer to view open sales invoices.' }}</p>
                     <div v-else class="table-wrapper"><table><thead><tr><th>Invoice No</th><th>Branch</th><th>Date</th><th>Due Date</th><th>Original Amount</th><th>Paid</th><th>Credit Note</th><th>Outstanding</th><th>Allocate Now</th></tr></thead><tbody><tr v-for="bill in openInvoices" :key="bill.invoice_id"><td>{{ bill.invoice_number }}</td><td>{{ receiptBranchName(bill.branch_id) }}</td><td>{{ formatDate(bill.invoice_date) }}</td><td>{{ formatDate(bill.due_date) }}</td><td>{{ money(bill.invoice_amount) }}</td><td>{{ money(bill.received_amount) }}</td><td>{{ money(bill.credit_note_amount) }}</td><td>{{ money(bill.outstanding_amount) }}</td><td><input v-model="bill.allocate" :disabled="differentReceiptBranch(bill)" :aria-label="`Allocate to ${bill.invoice_number}`" type="number" min="0" :max="bill.outstanding_amount" step="0.01" /></td></tr></tbody></table></div>
@@ -164,6 +194,8 @@ onMounted(async () => { await load(); await applyDeepLink(); });
                         <label>Remarks<input v-model="payment.remarks" /></label>
                     </div>
                     <h3>Open Purchase Bills</h3>
+                    <div v-if="openBills.length && !billsLoading" class="fill-bar"><button type="button" @click="fillAllocations(openBills, 'purchase_date', payment, 'payment', 'all')">Allocate all</button><button type="button" @click="fillAllocations(openBills, 'purchase_date', payment, 'payment', 'oldest')">Fill oldest first</button><button type="button" @click="fillAllocations(openBills, 'purchase_date', payment, 'payment', 'clear')">Clear</button><small>Allocate all pays every bill in full. Fill oldest first spreads the payment amount from the oldest bill.</small></div>
+                    <p v-if="fillNote.payment" class="payment-error" role="status">{{ fillNote.payment }}</p>
                     <AppLoadingState v-if="billsLoading" />
                     <p v-else-if="!openBills.length">{{ payment.supplier_id ? 'No open purchase bills for this supplier.' : 'Select a supplier to view open purchase bills.' }}</p>
                     <div v-else class="table-wrapper"><table><thead><tr><th>Purchase No</th><th>Branch</th><th>Date</th><th>Due Date</th><th>Original Amount</th><th>Paid</th><th>Outstanding</th><th>Allocate Now</th></tr></thead><tbody><tr v-for="bill in openBills" :key="bill.purchase_id"><td>{{ bill.purchase_number }}</td><td>{{ branchName(bill.branch_id) }}</td><td>{{ formatDate(bill.purchase_date) }}</td><td>{{ formatDate(bill.due_date) }}</td><td>{{ money(bill.purchase_amount) }}</td><td>{{ money(bill.paid_amount) }}</td><td>{{ money(bill.outstanding_amount) }}</td><td><input v-model="bill.allocate" :disabled="differentBranch(bill)" :aria-label="`Allocate to ${bill.purchase_number}`" type="number" min="0" :max="bill.outstanding_amount" step="0.01" /></td></tr></tbody></table></div>
@@ -184,5 +216,6 @@ onMounted(async () => { await load(); await applyDeepLink(); });
 .acct-page{padding:4px 0 28px}.page-heading,.tabs,.totals{display:flex;align-items:center;gap:10px}.page-heading{justify-content:space-between;margin-bottom:18px}.page-heading span{color:#2457d6;font-size:10px;font-weight:800;letter-spacing:1.2px}.page-heading h1{margin:0;color:#142139}.page-heading p{margin:6px 0 0;color:#758197;font-size:13px}.tabs{margin-bottom:12px}.tabs .active{color:#fff;background:#2457d6;border-color:#2457d6}.panel{margin-bottom:18px;padding:18px;background:#fff;border:1px solid #dfe6ef;border-radius:8px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}input,select,button{min-height:38px;padding:8px 10px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px}button{font-weight:750;cursor:pointer}.table-wrapper{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{padding:11px 10px;border-bottom:1px solid #edf1f5;text-align:left;white-space:nowrap;font-size:12px}th{color:#69758a;background:#f8fafc;font-size:10px;text-transform:uppercase}.totals{justify-content:flex-end;margin-top:12px}@media(max-width:900px){.form-grid{grid-template-columns:1fr}.tabs,.totals{align-items:stretch;flex-direction:column}}
 .payment-panel fieldset,.receipt-panel fieldset{border:0;padding:0;margin:0;min-width:0}.payment-panel label,.receipt-panel label{display:grid;gap:6px;font-size:12px;color:#667085}.payment-panel input,.payment-panel select,.receipt-panel input,.receipt-panel select{width:100%;min-width:0}.payment-panel p,.receipt-panel p{font-size:12px;color:#667085}.payment-panel .payment-error,.receipt-panel .receipt-error{color:#b42318}.payment-panel button:disabled{opacity:.5;cursor:not-allowed}
 .cap{text-transform:capitalize}
+.fill-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px}.fill-bar button{min-height:32px;padding:5px 12px;font-weight:700}.fill-bar small{color:#667085;font-size:11px}
 .form-grid{align-items:start}.form-grid>label{display:grid;gap:6px;font-size:12px;color:#667085}.form-grid>label input,.form-grid>label select{width:100%;min-width:0}.form-grid>label small{color:#98a2b3;font-size:11px;line-height:1.3}
 </style>

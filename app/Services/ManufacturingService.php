@@ -53,7 +53,7 @@ class ManufacturingService
                 'planned_orders' => ProductionOrder::query()->where('business_id', $businessId)->where('status', 'planned')->count(),
                 'in_progress' => ProductionOrder::query()->where('business_id', $businessId)->where('status', 'in_progress')->count(),
                 'completed_today' => ProductionOrder::query()->where('business_id', $businessId)->where('status', 'completed')->whereDate('actual_completion_date', today())->count(),
-                'material_shortage' => ProductionOrderItem::query()->whereIn('production_order_id', ProductionOrder::query()->where('business_id', $businessId)->select('id'))->where('availability_status', 'shortage')->count(),
+                'material_shortage' => ProductionOrderItem::query()->whereIn('production_order_id', ProductionOrder::query()->where('business_id', $businessId)->whereNotIn('status', ['completed', 'cancelled'])->select('id'))->where('availability_status', 'shortage')->count(),
                 'produced_quantity' => (float) ProductionOrder::query()->where('business_id', $businessId)->sum('produced_quantity'),
                 'production_value' => (float) ProductionOrder::query()->where('business_id', $businessId)->sum('production_cost'),
             ],
@@ -234,7 +234,27 @@ class ManufacturingService
             $item->update(['availability_status' => $available >= $required ? 'available' : 'shortage', 'unit_cost' => $this->stock->getAverageCost($scope), 'total_cost' => round($required * $this->stock->getAverageCost($scope), 2)]);
             return ['id' => $item->id, 'raw_material' => optional($item->rawMaterial)->name, 'required_quantity' => $required, 'available_quantity' => $available, 'shortage_quantity' => max(0, $required - $available), 'selected_batch' => $item->batch_id, 'unit_cost' => (float) $item->unit_cost, 'total_cost' => (float) $item->total_cost, 'availability_status' => $available >= $required ? 'available' : 'shortage'];
         })->values();
-        return ['requirements' => $rows, 'has_shortage' => $rows->contains(fn ($row) => $row['availability_status'] === 'shortage')];
+        return ['requirements' => $rows, 'has_shortage' => $rows->contains(fn ($row) => $row['availability_status'] === 'shortage'),
+            'max_producible' => $this->maxProducible((float) $order->planned_quantity, $rows->all())];
+    }
+
+    /**
+     * How much of the order the stock in hand can make: each material is used in proportion to the quantity made.
+     */
+    private function maxProducible(float $planned, array $rows): float
+    {
+        if ($planned <= 0) {
+            return 0.0;
+        }
+        $max = $planned;
+        foreach ($rows as $row) {
+            $perUnit = (float) $row['required_quantity'] / $planned;
+            if ($perUnit > 0) {
+                $max = min($max, max(0.0, (float) $row['available_quantity']) / $perUnit);
+            }
+        }
+        // A whole-number order (kits, pieces) can only be made in whole numbers.
+        return floor($planned) == $planned ? floor($max + 1e-9) : floor($max * 1000 + 1e-6) / 1000;
     }
 
     public function transitionOrder(int $id, string $status): ProductionOrder
@@ -266,18 +286,35 @@ class ManufacturingService
             if (!in_array($order->status, ['planned', 'material_reserved', 'in_progress'], true)) {
                 throw ValidationException::withMessages(['status' => 'Only planned, reserved or in-progress orders can be completed.']);
             }
-            if ($this->checkMaterials($id)['has_shortage']) {
-                throw ValidationException::withMessages(['materials' => 'Insufficient material prevents production posting.']);
-            }
-            $produced = (float) ($data['produced_quantity'] ?? $order->planned_quantity);
+            $planned = (float) $order->planned_quantity;
+            $produced = (float) ($data['produced_quantity'] ?? $planned);
             if ($produced <= 0) {
                 throw ValidationException::withMessages(['produced_quantity' => 'Produced quantity must be greater than zero.']);
             }
+            // Making less than planned uses materials in the same proportion; more than planned uses more.
+            $ratio = $planned > 0 ? $produced / $planned : 1.0;
+            $scopeOf = fn (ProductionOrderItem $item): array => ['business_id' => $order->business_id, 'branch_id' => $order->branch_id, 'warehouse_id' => $order->source_warehouse_id, 'product_id' => $item->raw_material_product_id, 'product_variant_id' => $item->raw_material_variant_id, 'batch_id' => $item->batch_id];
+            $consumption = [];
+            $short = [];
+            foreach ($order->items as $item) {
+                $given = $data['items'][$item->id]['consumed_quantity'] ?? null;
+                $qty = round($given !== null && $given !== '' ? (float) $given : (float) $item->required_quantity * $ratio, 3);
+                $consumption[$item->id] = $qty;
+                $available = (float) $this->stock->getCurrentStock($scopeOf($item));
+                if ($qty > $available + 0.0005) {
+                    $short[] = (optional($item->rawMaterial)->name ?: 'Item') . ': need ' . $this->qtyText($qty) . ', in stock ' . $this->qtyText(max(0, $available));
+                }
+            }
+            if ($short) {
+                $max = $this->checkMaterials($id)['max_producible'];
+                throw ValidationException::withMessages(['materials' => 'Insufficient material prevents production posting. ' . implode('; ', $short) . '. '
+                    . ($max > 0 ? 'The stock in hand can make at most ' . $this->qtyText($max) . '; enter that as the produced quantity, or add stock.' : 'Add stock first.')]);
+            }
             $materialCost = 0.0;
             foreach ($order->items as $item) {
-                $scope = ['business_id' => $order->business_id, 'branch_id' => $order->branch_id, 'warehouse_id' => $order->source_warehouse_id, 'product_id' => $item->raw_material_product_id, 'product_variant_id' => $item->raw_material_variant_id, 'batch_id' => $item->batch_id];
+                $scope = $scopeOf($item);
                 $cost = $this->stock->getAverageCost($scope);
-                $qty = (float) ($data['items'][$item->id]['consumed_quantity'] ?? $item->consumed_quantity ?: $item->required_quantity);
+                $qty = $consumption[$item->id];
                 $this->stock->decreaseStock($scope + ['quantity' => $qty, 'unit_cost' => $cost, 'transaction_type' => 'manufacturing_consumption', 'reference_type' => ProductionOrder::class, 'reference_id' => $order->id, 'remarks' => 'Production material consumption']);
                 $materialCost += $qty * $cost;
                 $waste = (float) ($data['items'][$item->id]['wastage_quantity'] ?? $item->wastage_quantity ?? 0);
@@ -305,7 +342,7 @@ class ManufacturingService
             'finished_goods' => StockLedger::query()->with('product')->where('business_id', $businessId)->where('transaction_type', 'manufacturing_output')->latest('id')->get(),
             'wastage_scrap' => ProductionWastage::query()->with(['product', 'order'])->where('business_id', $businessId)->latest('id')->get(),
             'production_cost' => ProductionOrder::query()->with('finishedProduct')->where('business_id', $businessId)->where('status', 'completed')->latest('id')->get(),
-            'material_shortage' => ProductionOrderItem::query()->with(['rawMaterial', 'order'])->whereIn('production_order_id', ProductionOrder::query()->where('business_id', $businessId)->select('id'))->where('availability_status', 'shortage')->get(),
+            'material_shortage' => ProductionOrderItem::query()->with(['rawMaterial', 'order'])->whereIn('production_order_id', ProductionOrder::query()->where('business_id', $businessId)->whereNotIn('status', ['completed', 'cancelled'])->select('id'))->where('availability_status', 'shortage')->get(),
         ];
     }
 
@@ -332,6 +369,11 @@ class ManufacturingService
             $this->assertProduct((int) $item['raw_material_product_id']);
             if ($this->createsCircularReference($finishedProductId, (int) $item['raw_material_product_id'], $currentBomId)) throw ValidationException::withMessages(["items.$index.raw_material_product_id" => 'Circular BOM reference detected.']);
         }
+    }
+
+    private function qtyText(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 3, '.', ''), '0'), '.');
     }
 
     private function createsCircularReference(int $finishedProductId, int $rawProductId, ?int $ignoreBomId = null, array $seen = []): bool

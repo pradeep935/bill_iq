@@ -154,6 +154,28 @@ class InventoryTraceabilityManufacturingTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_stock_for_part_of_an_order_can_be_posted_and_uses_only_that_much_material(): void
+    {
+        [$businessId, $user, $product, $branch, $warehouse] = $this->fixture();
+        $raw = Product::query()->create(['business_id' => $businessId, 'company_id' => $businessId, 'name' => 'Raw Item', 'sku' => 'RAW-4', 'tracking_type' => 'none', 'status' => 'active']);
+        StockLedger::query()->create(['business_id' => $businessId, 'branch_id' => $branch, 'warehouse_id' => $warehouse, 'product_id' => $raw->id, 'transaction_type' => 'opening_stock', 'reference_type' => Product::class, 'reference_id' => $raw->id, 'quantity_in' => 4, 'quantity_out' => 0, 'unit_cost' => 5, 'stock_value' => 20]);
+        $bomId = $this->createBom($user, $businessId, $product->id, $raw->id, $warehouse);
+        $orderId = $this->createOrder($user, $businessId, $bomId, $branch, $warehouse, 10);
+        $as = $this->actingAs($user)->withSession(['business_id' => $businessId]);
+
+        $check = $as->getJson("/app/inventory/manufacturing/orders/{$orderId}/materials")->assertOk();
+        $this->assertTrue($check->json('has_shortage'));
+        $this->assertEquals(4, $check->json('max_producible'));
+
+        $full = $as->postJson("/app/inventory/manufacturing/orders/{$orderId}/complete", ['produced_quantity' => 10])->assertUnprocessable();
+        $this->assertStringContainsString('can make at most 4', implode(' ', $full->json('errors.materials')));
+
+        $as->postJson("/app/inventory/manufacturing/orders/{$orderId}/complete", ['produced_quantity' => 4])->assertOk();
+        $this->assertDatabaseHas('production_orders', ['id' => $orderId, 'status' => 'completed', 'produced_quantity' => 4]);
+        $this->assertEquals(4, (float) StockLedger::query()->where('reference_id', $orderId)->where('transaction_type', 'manufacturing_consumption')->sum('quantity_out'));
+        $this->assertEquals(4, (float) StockLedger::query()->where('reference_id', $orderId)->where('transaction_type', 'manufacturing_output')->sum('quantity_in'));
+    }
+
     public function test_completing_production_creates_stock_out_and_stock_in_entries(): void
     {
         [$businessId, $user, $product, $branch, $warehouse] = $this->fixture();

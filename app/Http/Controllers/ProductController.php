@@ -233,6 +233,31 @@ class ProductController extends Controller
         return response()->json(['settings' => $settings]);
     }
 
+    /** Every purchase and sale of the product: date, bill, supplier or customer, quantity, rate and amount. */
+    public function history(Request $request, int $product, \App\Services\ProductHistoryService $history)
+    {
+        $this->authorizeProductView();
+        $data = $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date']]);
+        $model = $this->products->find($product, true);
+        $purchases = AppController::canOpen('purchases');
+        $sales = AppController::canOpen('sales');
+        $stock = AppController::canOpen('inventory-current-stock') || AppController::canOpen('inventory');
+        abort_unless($purchases || $sales || $stock, 403);
+
+        return response()->json([
+            'product' => ['id' => $model->id, 'name' => $model->name, 'sku' => $model->sku, 'unit' => $this->unitLabel($model)],
+            ...$history->history(AppController::businessId(), $model->id, ['from' => $data['from'] ?? null, 'to' => $data['to'] ?? null, 'purchases' => $purchases, 'sales' => $sales, 'stock' => $stock]),
+        ]);
+    }
+
+    private function unitLabel($product): ?string
+    {
+        $unit = $product->unit_id ? DB::table('units')->where('id', $product->unit_id)->first(['code', 'name']) : null;
+        $text = $product->getAttributes()['unit'] ?? null;
+
+        return $unit?->code ?: ($unit?->name ?: (is_string($text) && $text !== '' ? $text : null));
+    }
+
     private function authorizeProductView(): void
     {
         abort_unless(AppController::canOpen('products'), 403);

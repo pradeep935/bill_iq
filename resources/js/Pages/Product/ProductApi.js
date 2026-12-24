@@ -12,6 +12,12 @@ const ProductApi = {
         return response.data;
     },
 
+    async getHistory(id, params = {}) {
+        const response = await axios.get(`/app/inventory/products/${id}/history`, { params });
+
+        return response.data;
+    },
+
     async getProduct(id) {
         const response = await axios.get(
             `/app/inventory/products/${id}`

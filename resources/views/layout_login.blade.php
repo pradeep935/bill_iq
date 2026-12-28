@@ -23,7 +23,9 @@
     @endif
     <link rel="icon" type="image/svg+xml" href="{{url('/assets/images/billiq-favicon.svg')}}">
     <link rel="stylesheet" type="text/css" href="{{url('assets/plugins/bootstrap/css/bootstrap.min.css')}}" />
-    <link rel="stylesheet" type="text/css" href="{{url('assets/css/fonts.css?v='.$version)}}">
+    {{-- The font is loaded without blocking: a slow or blocked fonts.googleapis.com must never keep the login page white. --}}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" media="print" onload="this.media='all'">
     <link rel="stylesheet" type="text/css" href="{{url('/assets/css/login.css?v='.$version)}}">
 </head>
 

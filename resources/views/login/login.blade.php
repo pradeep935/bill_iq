@@ -134,7 +134,9 @@
         if (worker && window.isSecureContext && 'serviceWorker' in navigator) {
             navigator.serviceWorker.register(worker.content).catch(function () {});
         }
-        var installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+        // Any window that is not an ordinary browser tab is the installed app: standalone, minimal-ui, fullscreen, tabbed or window-controls-overlay.
+        var modeKnown = window.matchMedia('(display-mode: browser), (display-mode: standalone), (display-mode: minimal-ui), (display-mode: fullscreen)').matches;
+        var installed = (modeKnown && !window.matchMedia('(display-mode: browser)').matches) || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
         var wantsBrowser = /[?&]browser=1/.test(location.search);
         var appMode = document.getElementById('login-app-mode');
         var form = appMode.form;

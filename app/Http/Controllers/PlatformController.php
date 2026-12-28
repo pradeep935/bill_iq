@@ -79,7 +79,7 @@ class PlatformController extends Controller
                     'enabled' => (bool) $store?->enabled, 'live' => \App\Services\CompanyFeatures::isOn($store),
                     'expires_on' => $store?->expires_on?->toDateString(), 'products' => $store?->limits['products'] ?? null,
                     'themes' => $store?->limits['themes'] ?? array_keys(\App\Models\OnlineStore::THEMES),
-                    'link' => $links->get($c->id)?->link(), 'published' => (bool) $links->get($c->id)?->is_published,
+                    'domain' => $store?->limits['domain'] ?? null, 'link' => $links->get($c->id)?->link(), 'published' => (bool) $links->get($c->id)?->is_published,
                 ],
             ];
         })->values();

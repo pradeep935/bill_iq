@@ -32,8 +32,8 @@ class StorefrontController extends Controller
 
             return $this->view($store, 'home', ['cards' => $this->storefront->cards($store, $top), 'offerCards' => $this->storefront->cards($store, $onOffer),
                 'categoryImages' => $this->storefront->categoryImages($store), 'offerImage' => StorefrontService::imageUrl($store->offer_path), 'title' => $store->seo_title ?: $store->name,
-                'description' => $store->seo_description ?: ($store->tagline ?: "Shop online from {$store->name}."), 'canonical' => $store->link(),
-                'schema' => array_filter(['@context' => 'https://schema.org', '@type' => 'Store', 'name' => $store->name, 'url' => $store->link(), 'telephone' => $store->phone,
+                'description' => $store->seo_description ?: ($store->tagline ?: "Shop online from {$store->name}."), 'canonical' => $store->publicLink(),
+                'schema' => array_filter(['@context' => 'https://schema.org', '@type' => 'Store', 'name' => $store->name, 'url' => $store->publicLink(), 'telephone' => $store->phone,
                     'address' => $store->address, 'image' => StorefrontService::imageUrl($store->banner_path ?: $store->logo_path)])]);
         });
     }
@@ -62,7 +62,7 @@ class StorefrontController extends Controller
                 default => $query->orderByDesc('online_products.is_featured')->orderBy('products.name'),
             };
             $page = $query->orderBy('products.id')->paginate(self::PER_PAGE)->withQueryString();
-            $link = $store->link($current ? 'c/' . $current->id . '-' . StorefrontService::slug($current->name) : 'products');
+            $link = $store->publicLink($current ? 'c/' . $current->id . '-' . StorefrontService::slug($current->name) : 'products');
             $heading = $current->name ?? ($onOffer ? 'Offers' : 'All products');
 
             return $this->view($store, 'products', ['page' => $page, 'cards' => $this->storefront->cards($store, $page->items()), 'heading' => $heading,
@@ -79,7 +79,7 @@ class StorefrontController extends Controller
             $product = $this->storefront->products($store)->where('products.id', (int) $id)->firstOrFail();
             $card = $this->storefront->card($store, $product);
             abort_if($card['options'] === [], 404);
-            if (url()->current() !== $card['url']) {
+            if ($store->currentLink() !== $card['url']) {
                 return redirect($card['url'], 301);
             }
             $more = $this->storefront->products($store)->where('products.id', '!=', $product->id)
@@ -88,7 +88,7 @@ class StorefrontController extends Controller
 
             return $this->view($store, 'product', ['card' => $card, 'more' => $this->storefront->cards($store, $more),
                 'title' => $card['seo_title'] ?: "{$card['name']} | {$store->name}", 'description' => $card['seo_description'] ?: Str::limit($about, 157),
-                'canonical' => $card['url'], 'shareImage' => $card['image'], 'schema' => $this->productSchema($card)]);
+                'canonical' => $store->publicLink('p/' . $card['id'] . '-' . StorefrontService::slug($card['name'])), 'shareImage' => $card['image'], 'schema' => $this->productSchema($card)]);
         });
     }
 
@@ -100,7 +100,7 @@ class StorefrontController extends Controller
             $heading = $topic === 'about' ? 'About us' : 'Delivery and return policy';
 
             return $this->view($store, 'info', ['heading' => $heading, 'text' => $text, 'title' => "$heading | {$store->name}",
-                'description' => Str::limit(preg_replace('/\s+/', ' ', $text), 157), 'canonical' => $store->link($topic)]);
+                'description' => Str::limit(preg_replace('/\s+/', ' ', $text), 157), 'canonical' => $store->publicLink($topic)]);
         });
     }
 
@@ -219,12 +219,12 @@ class StorefrontController extends Controller
     public function sitemap(string $slug)
     {
         return $this->page($slug, function (OnlineStore $store) {
-            $links = [$store->link(), $store->link('products')];
+            $links = [$store->publicLink(), $store->publicLink('products')];
             foreach ($this->storefront->categories($store) as $category) {
-                $links[] = $store->link('c/' . $category->id . '-' . StorefrontService::slug($category->name));
+                $links[] = $store->publicLink('c/' . $category->id . '-' . StorefrontService::slug($category->name));
             }
             foreach ($this->storefront->products($store)->setEagerLoads([])->orderBy('products.id')->limit(40000)->toBase()->get(['products.id', 'products.name']) as $row) {
-                $links[] = $store->link('p/' . $row->id . '-' . StorefrontService::slug($row->name));
+                $links[] = $store->publicLink('p/' . $row->id . '-' . StorefrontService::slug($row->name));
             }
             $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                 . implode('', array_map(fn ($link) => '<url><loc>' . e($link) . '</loc></url>', $links)) . '</urlset>';

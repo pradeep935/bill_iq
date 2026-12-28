@@ -194,6 +194,16 @@ class OnlineStoreTest extends TestCase
         $this->assertTrue(OnlineProduct::query()->where('product_id', $this->rice->id)->sole()->is_visible);
     }
 
+    public function test_a_company_the_super_admin_never_gave_the_store_has_no_menu_and_no_page(): void
+    {
+        \Illuminate\Support\Facades\DB::table('company_features')->where('business_id', $this->business)->delete();
+        $this->asOwner();
+        $this->get('/app/online-store')->assertForbidden();
+        $this->postJson('/app/online-store/products', ['ids' => [$this->rice->id], 'visible' => true])->assertForbidden();
+        $this->get('/app/dashboard')->assertInertia(fn ($page) => $page->where('features.online_store', false));
+        $this->get('/store/hari-store')->assertStatus(503);
+    }
+
     public function test_only_the_super_admin_gives_or_takes_the_store(): void
     {
         $url = "/app/platform/companies/{$this->business}/online-store";

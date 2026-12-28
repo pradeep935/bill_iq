@@ -142,6 +142,24 @@ export const pageHelp = {
         steps: ['Choose Credit Note (customer pays less) or Debit Note (customer pays more).', 'Search the original invoice and pick it.', 'Write the reason, and on each line the amount without GST. GST is added at the invoice line\'s rate.', 'Click Save. Print it from the list below.'],
         faq: [['Goods came back?', 'Use Sales Returns: it also puts the goods back in stock.'], ['Where does it show?', 'In the customer ledger, the invoice\'s due amount (credit note) and GSTR-1 (credit and debit notes).'], ['Made by mistake?', 'Click Reverse on the note. Its effect on accounts and GST is taken back.']],
     }),
+    platform: h('The Super Admin console: every company, its users, plan and paid modules such as the Online Store.', {
+        steps: ['Use “Companies & users” to find a company. Click Actions on its row.', 'Under Actions you can give a plan or trial, add days, open its users and turn the Online store on or off.', 'To give a shop its own web address, open Actions > Online store, type the address and save (see the question below).'],
+        notes: ['The Online store belongs to a company only while the Super Admin keeps it On and before its end date.', 'A company never sees or changes this. Only the Super Admin does.'],
+        faq: [
+            ['How do I give a client the Online Store?', 'Actions > Online store > set Store to On, choose the end date, the number of products and the themes, then Save. The client then sees “Online Store” in the module list.'],
+            ['How do I give a shop its own web address (www.theirshop.com)?', 'It is optional. The client\'s normal link (…/store/their-name) always keeps working. Steps: 1) Ask the client for the domain they own. 2) In the hosting panel (Hostinger hPanel) add that domain to the same site as Bill IQ and switch its SSL (https) on. 3) The client points the domain to Bill IQ\'s server at their domain company (the DNS record your hosting panel shows). 4) Wait until the domain opens (it can take a few hours). 5) Here: Actions > Online store, type the address in “Own web address”, Save. 6) Open https://theirshop.com and check that the shop opens and a test order can be placed. Always do step 5 last: if the domain does not reach Bill IQ yet, the client\'s customers would see nothing on it.'],
+            ['The own address does not open. What now?', 'Clear the “Own web address” box and Save. The normal link keeps working while you fix the domain. Check in the hosting panel that the domain is added and its SSL is on, and at the domain company that the DNS record is right.'],
+            ['Can two companies use the same address?', 'No. Bill IQ refuses an address another company already has, and it refuses Bill IQ\'s own addresses.'],
+            ['What happens to Google if a shop has both links?', 'Both open the same shop. The pages tell Google that the own address is the main one, so the shop is not counted twice.'],
+            ['I switched the store off or its end date passed.', 'The own address stops showing the shop at once. Its data is kept. Switching it on again brings it back.'],
+        ],
+    }),
+    'online-store': h('Your own shop on the web. Customers order from a link, and each order uses the same stock and bills as your counter.', {
+        tabs: [['Orders', 'New orders from customers and where each one is'], ['Products', 'Choose which products customers can see and buy'], ['Store settings', 'Name, look, delivery, payment and Google text']],
+        steps: ['In Store settings fill the name, link, phone and address. Press Save store.', 'Open Products and tick the items to show online. An item needs a price first.', 'In Store settings tick “Store is open for customers”, Save, then share your link.', 'When an order comes: Accept and keep stock, then Make bill, then Mark as sent and Mark as delivered.'],
+        notes: ['A customer\'s payment is not taken online. Cash on delivery and UPI QR are checked by you.', 'Your normal link always works. If you want your own web address (like www.yourshop.com), ask the Bill IQ team to set it up.'],
+        faq: [['Where is the cart stock held?', 'Only after you press “Accept and keep stock”. An order nobody accepted holds nothing.'], ['I cancelled an order by mistake.', 'A cancelled order cannot be opened again. Ask the customer to order again.'], ['Why can I not add a product?', 'It has no price yet, or it has variants or serial numbers, which cannot be sold online yet.']],
+    }),
     'sales-returns': h('Record goods returned by a customer and issue a credit note.', {
         steps: ['Create a new return and select the original invoice.', 'Enter the returned items and quantities.', 'Approve the return. Process a refund if needed and print the credit note.'],
     }),
@@ -276,7 +294,7 @@ export const startGuide = h('The order in which to start using BillIQ.', {
 
 export const guideTopics = [
     ['Start here', 'getting-started'], ['Business Dashboard', 'dashboard'], ['Admin Workspace', 'admin-workspace'], ['Setup Checklist', 'onboarding'], ['Staff Workspace', 'staff-workspace'], ['CRM', 'crm'],
-    ['New Bill (POS)', 'pos'], ['Sales Invoices', 'sales'], ['Proforma Invoice', 'proforma'], ['Sales Returns', 'sales-returns'], ['Credit / Debit Notes', 'sales-notes'], ['Sales Orders and Challans', 'sales|Sales Orders'], ['Customers', 'customers'], ['Payment Reminders', 'payment-reminders'], ['Stock Outward', 'inventory-outward'], ['Reserved Stock', 'inventory-reserved'],
+    ['New Bill (POS)', 'pos'], ['Sales Invoices', 'sales'], ['Proforma Invoice', 'proforma'], ['Sales Returns', 'sales-returns'], ['Credit / Debit Notes', 'sales-notes'], ['Online Store', 'online-store'], ['Super Admin (Platform)', 'platform'], ['Sales Orders and Challans', 'sales|Sales Orders'], ['Customers', 'customers'], ['Payment Reminders', 'payment-reminders'], ['Stock Outward', 'inventory-outward'], ['Reserved Stock', 'inventory-reserved'],
     ['Purchases', 'purchases'], ['Supplier Bills', 'supplier-bills'], ['Purchase Returns', 'purchase-returns'], ['Suppliers', 'suppliers'], ['Reorder Suggestions', 'inventory-reorder'], ['Inventory Orders', 'inventory-orders'], ['Stock Inward / GRN', 'inventory-inward'],
     ['Product Master', 'products'], ['HSN/SAC Master', 'business-hsn-master'], ['Barcode Center', 'inventory-barcode-center'], ['Current Stock', 'inventory-current-stock'], ['Inventory Dashboard', 'inventory'], ['Opening Stock', 'opening-stock'], ['Stock Adjustment', 'inventory-adjustment'], ['Physical Audit', 'inventory-audit'], ['Inventory Vouchers', 'inventory-vouchers'],
     ['Warehouses / Bins', 'inventory-warehouses'], ['Stock Transfer', 'inventory-transfer'], ['Transfer Requests', 'inventory-transfer-requests'], ['Godown Balances', 'inventory-godown-balance'], ['Bins / Racks', 'inventory-bins'], ['Batch & Expiry', 'inventory-batches'], ['Serial Numbers', 'inventory-serials'], ['Batch / Serial Allocation', 'inventory-allocation'], ['Manufacturing / BOM (Kits)', 'inventory-manufacturing'],
@@ -289,4 +307,6 @@ for (const [key, groups] of Object.entries(buttonGuides)) {
     if (pageHelp[key] && groups) pageHelp[key] = { ...pageHelp[key], buttons: groups };
 }
 
+pageHelp['online-store-products'] = pageHelp['online-store'];
+pageHelp['online-store-settings'] = pageHelp['online-store'];
 export const helpFor = (page, title) => pageHelp[`${page}|${title}`] || pageHelp[page] || null;

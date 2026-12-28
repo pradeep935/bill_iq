@@ -16,9 +16,9 @@
     <meta property="og:type" content="{{ $shareImage ? 'product' : 'website' }}">
     @if ($store->search_console)<meta name="google-site-verification" content="{{ $store->search_console }}">@endif
     @if ($logo)<link rel="icon" href="{{ $logo }}">@endif
-    @foreach (['store', $theme] as $sheet)<link rel="stylesheet" href="{{ asset("assets/storefront/$sheet.css") }}?v={{ @filemtime(public_path("assets/storefront/$sheet.css")) }}">@endforeach
+    @foreach (['store', $theme] as $sheet)<link rel="stylesheet" href="{{ asset("assets/storefront/$sheet.css") }}?v={{ substr((string) @md5_file(public_path("assets/storefront/$sheet.css")), 0, 10) }}">@endforeach
 
-    <script defer src="{{ asset('assets/storefront/store.js') }}?v={{ @filemtime(public_path('assets/storefront/store.js')) }}"></script>
+    <script defer src="{{ asset('assets/storefront/store.js') }}?v={{ substr((string) @md5_file(public_path('assets/storefront/store.js')), 0, 10) }}"></script>
     <style>:root{--brand:{{ $store->primary_color }};--on-brand:{{ \App\Support\StoreColor::textOn($store->primary_color) }};--brand-text:{{ \App\Support\StoreColor::readable($store->primary_color) }}}</style>
     @if ($schema)<script type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>@endif
     @if ($store->analytics_id && !$noindex)

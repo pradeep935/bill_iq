@@ -74,15 +74,15 @@ const ex = reactive({ company: null, days: 7 });
 // Online store of one company: given, taken back and limited here only.
 const osOpen = ref(false);
 const storeThemes = { fresh: 'Fresh', classic: 'Classic', style: 'Style', living: 'Home & Living', beauty: 'Beauty' };
-const os = reactive({ company: null, enabled: true, expires_on: '', products: '', themes: [] });
+const os = reactive({ company: null, enabled: true, expires_on: '', products: '', themes: [], domain: '' });
 const openStore = (c) => {
   closePanels();
   const saved = c.online_store || {};
-  Object.assign(os, { company: c, enabled: Boolean(saved.enabled), expires_on: saved.expires_on || '', products: saved.products || '', themes: [...(saved.themes || Object.keys(storeThemes))] });
+  Object.assign(os, { company: c, enabled: Boolean(saved.enabled), expires_on: saved.expires_on || '', products: saved.products || '', themes: [...(saved.themes || Object.keys(storeThemes))], domain: saved.domain || '' });
   osOpen.value = true;
   scrollTop();
 };
-const saveStore = () => router.put(`/app/platform/companies/${os.company.id}/online-store`, { enabled: os.enabled, expires_on: os.expires_on || null, products: os.products || null, themes: os.themes }, {
+const saveStore = () => router.put(`/app/platform/companies/${os.company.id}/online-store`, { enabled: os.enabled, expires_on: os.expires_on || null, products: os.products || null, themes: os.themes, domain: os.domain || null }, {
   preserveScroll: true, onSuccess: () => { osOpen.value = false; }, onError: (e) => window.alert(Object.values(e)[0]),
 });
 const closePanels = () => { osOpen.value = false; usOpen.value = false; exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
@@ -279,6 +279,18 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
           <label>Valid until (empty: no end date)<input v-model="os.expires_on" type="date"></label>
           <label>Products allowed online (empty: no limit)<input v-model="os.products" type="number" min="1" step="1"></label>
           <div class="pf-themes" role="group" aria-label="Themes allowed"><span>Themes allowed</span><label v-for="(label, key) in storeThemes" :key="key"><input v-model="os.themes" type="checkbox" :value="key"> {{ label }}</label></div>
+          <label class="wide">Own web address (optional)<input v-model.trim="os.domain" type="text" inputmode="url" placeholder="www.theirshop.com" autocomplete="off"></label>
+          <details class="os-guide">
+            <summary>How to give this shop its own web address</summary>
+            <ol>
+              <li>Ask the client for the domain they own, for example www.theirshop.com.</li>
+              <li>In the hosting panel (Hostinger hPanel) add that domain to the same site as Bill IQ and switch its SSL (https) on.</li>
+              <li>The client points the domain to Bill IQ's server at their domain company (the DNS record your hosting panel shows).</li>
+              <li>Wait until the domain opens. This can take a few hours.</li>
+              <li>Only then type the address above and press Save. Open it and place a test order.</li>
+            </ol>
+            <p>If it does not open, clear the box and Save. The normal link (<b>/store/their-name</b>) keeps working all the time. The address cannot be one that Bill IQ or another company already uses.</p>
+          </details>
           <div class="pf-form-actions"><button type="submit" class="save" :disabled="!os.themes.length">Save online store</button></div>
         </form>
       </div>
@@ -531,7 +543,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 
 .pf-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}
 .pf-form label{display:grid;gap:4px;color:#5f6d82;font-size:12px;font-weight:800}
-.pf-form label.wide{grid-column:1/-1}
+.pf-form label.wide{grid-column:1/-1}.pf-form .os-guide{grid-column:1/-1;padding:10px 12px;border:1px solid #e0e6ef;border-radius:8px;background:#f8fafd;font-size:13px;color:#344159}.os-guide summary{cursor:pointer;font-weight:800}.os-guide ol{margin:8px 0 0 18px;padding:0}.os-guide li{margin:3px 0}.os-guide p{margin:8px 0 0}
 .pf-form input,.pf-form select,.pf-form textarea{min-height:38px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px;font-weight:500}
 .pf-themes{display:flex;grid-column:1/-1;flex-wrap:wrap;gap:8px 20px;align-items:center}.pf-themes span{color:#5f6d82;font-size:12px;font-weight:800}.pf-themes label{display:flex;gap:7px;align-items:center;color:#344159;font-size:14px}.pf-themes input{width:18px;height:18px;min-height:0;margin:0}
 .pf-form-actions{display:flex;align-items:end}

@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->prepend(\App\Http\Middleware\StoreDomain::class);
         $middleware->web(append: [
             \App\Http\Middleware\RestrictDepartmentRole::class,
             \App\Http\Middleware\HandleInertiaRequests::class,

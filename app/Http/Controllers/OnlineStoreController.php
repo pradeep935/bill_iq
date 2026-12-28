@@ -9,6 +9,7 @@ use App\Models\OnlineStore;
 use App\Services\CompanyFeatures;
 use App\Services\OnlineOrderService;
 use App\Services\StorefrontService;
+use App\Support\StoreDomains;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,7 +22,7 @@ class OnlineStoreController extends Controller
 {
     public function __construct(private CompanyFeatures $features, private StorefrontService $storefront) {}
 
-    public function index()
+    public function index(Request $request)
     {
         $this->guard();
         $businessId = AppController::businessId();
@@ -30,8 +31,8 @@ class OnlineStoreController extends Controller
         $feature = $this->features->get($businessId, CompanyFeatures::ONLINE_STORE);
 
         return Inertia::render('OnlineStore/Index', [
-            'page' => 'online-store', 'title' => 'Online Store',
-            'store' => $store ? $store->toArray() + ['link' => $store->link(), 'logo_url' => StorefrontService::imageUrl($store->logo_path), 'banner_url' => StorefrontService::imageUrl($store->banner_path), 'offer_url' => StorefrontService::imageUrl($store->offer_path)] : null,
+            'page' => 'online-store', 'title' => 'Online Store', 'initial_tab' => in_array($request->query('tab'), ['orders', 'products', 'settings'], true) ? $request->query('tab') : null,
+            'store' => $store ? $store->toArray() + ['link' => $store->link(), 'domain' => $store->domain() ?: null, 'domain_link' => $store->domain() ? $store->publicLink() : null, 'logo_url' => StorefrontService::imageUrl($store->logo_path), 'banner_url' => StorefrontService::imageUrl($store->banner_path), 'offer_url' => StorefrontService::imageUrl($store->offer_path)] : null,
             'defaults' => ['name' => $company->name ?? '', 'slug' => Str::limit(Str::slug($company->name ?? ''), 40, ''), 'phone' => $company->phone ?? '', 'email' => $company->email ?? ''],
             'store_base' => url('/store') . '/',
             'upi_ready' => !empty($company->upi_id),
@@ -201,11 +202,22 @@ class OnlineStoreController extends Controller
         abort_unless(CompanyFeatures::ready(), 422, 'Run the online store database update first.');
         abort_unless(DB::table('companies')->where('id', $id)->exists(), 404);
         $data = $request->validate(['enabled' => ['required', 'boolean'], 'expires_on' => ['nullable', 'date'], 'products' => ['nullable', 'integer', 'min:1', 'max:1000000'],
-            'themes' => ['required', 'array', 'min:1'], 'themes.*' => [Rule::in(array_keys(OnlineStore::THEMES))]]);
+            'themes' => ['required', 'array', 'min:1'], 'themes.*' => [Rule::in(array_keys(OnlineStore::THEMES))], 'domain' => ['nullable', 'string', 'max:190']]);
+        $domain = null;
+        if (filled($data['domain'] ?? null)) {
+            $domain = StoreDomains::normalize($data['domain']);
+            $bad = fn (string $text) => ValidationException::withMessages(['domain' => $text]);
+            throw_if(!$domain, $bad('That is not a web address. Write it like www.theirshop.com'));
+            throw_if(StoreDomains::reserved($domain), $bad('That address belongs to Bill IQ itself. Use the shop\'s own address.'));
+            $taken = CompanyFeature::query()->where('feature', CompanyFeatures::ONLINE_STORE)->where('business_id', '!=', $id)->where('limits->domain', $domain)->exists();
+            throw_if($taken, $bad('Another company already uses this address.'));
+        }
+        $before = StoreDomains::normalize($this->features->get($id, CompanyFeatures::ONLINE_STORE)?->limits['domain'] ?? null);
         CompanyFeature::query()->updateOrCreate(['business_id' => $id, 'feature' => CompanyFeatures::ONLINE_STORE], ['enabled' => $data['enabled'], 'expires_on' => $data['expires_on'] ?? null,
-            'limits' => ['products' => $data['products'] ?? null, 'themes' => array_values($data['themes'])], 'updated_by' => $request->user()->id]);
+            'limits' => ['products' => $data['products'] ?? null, 'themes' => array_values($data['themes']), 'domain' => $domain], 'updated_by' => $request->user()->id]);
+        StoreDomains::forget($before, $domain);
 
-        return back()->with('success', $data['enabled'] ? 'Online store is on for this company.' : 'Online store is off for this company. Its data is kept.');
+        return back()->with('success', $data['enabled'] ? 'Online store is on for this company.' . ($domain ? " Its own address is $domain." : '') : 'Online store is off for this company. Its data is kept.');
     }
 
     private function visible(int $businessId)

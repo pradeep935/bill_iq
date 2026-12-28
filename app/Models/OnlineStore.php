@@ -18,10 +18,45 @@ class OnlineStore extends Model
         'delivery_charge' => 'decimal:2', 'free_delivery_above' => 'decimal:2', 'minimum_order' => 'decimal:2',
     ];
 
-    /** The only place that knows where a store lives, so a store's own domain can be added here later. */
+    /** The shop's own web address, when the Super Admin has given it one. */
+    public function domain(): ?string
+    {
+        return $this->domainValue ??= (\App\Support\StoreDomains::normalize(\App\Models\CompanyFeature::query()->where('business_id', $this->business_id)
+            ->where('feature', \App\Services\CompanyFeatures::ONLINE_STORE)->first()?->limits['domain'] ?? null) ?: '');
+    }
+
+    private ?string $domainValue = null;
+
+    /** The address a page is shown on right now: the shop's own address when the visitor came by it, otherwise Bill IQ's. */
     public function link(string $path = ''): string
     {
-        return url('/store/' . $this->slug . ($path === '' ? '' : '/' . ltrim($path, '/')));
+        $tail = $path === '' ? '' : '/' . ltrim($path, '/');
+        $host = request()->getHost();
+        if ($this->domain() && in_array($host, [$this->domain(), 'www.' . $this->domain()], true)) {
+            return request()->getSchemeAndHttpHost() . $tail;
+        }
+
+        return url('/store/' . $this->slug . $tail);
+    }
+
+    /** The address of the page being shown, in the same form link() gives, so the two can be compared. */
+    public function currentLink(): string
+    {
+        $host = request()->getHost();
+        if ($this->domain() && in_array($host, [$this->domain(), 'www.' . $this->domain()], true)) {
+            $path = request()->getPathInfo();
+            $prefix = '/store/' . $this->slug;
+
+            return request()->getSchemeAndHttpHost() . (str_starts_with($path, $prefix) ? substr($path, strlen($prefix)) : $path);
+        }
+
+        return url()->current();
+    }
+
+    /** The address search engines should list: the shop's own when it has one. */
+    public function publicLink(string $path = ''): string
+    {
+        return $this->domain() ? 'https://' . $this->domain() . ($path === '' ? '' : '/' . ltrim($path, '/')) : $this->link($path);
     }
 
     public function categoryLink(object $category): string

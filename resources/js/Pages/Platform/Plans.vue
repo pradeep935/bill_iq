@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import Layout from '../Layout.vue';
 
@@ -44,10 +44,12 @@ const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const blank = { id: null, quarterly: false, quarterly_price: '', name: '', monthly_price: '', yearly_price: '', trial_days: 14, user_limit: 5, branch_limit: 1, warehouse_limit: 1, invoice_limit: 0, status: 'active' };
 const form = reactive({ ...blank });
 const formOpen = ref(false);
+const onEsc = (e) => { if (e.key === 'Escape') formOpen.value = false; };
+onMounted(() => window.addEventListener('keydown', onEsc));
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc));
 const openForm = (p) => {
   Object.assign(form, p ? { id: p.id, quarterly: !!featureOf(p)?.months, quarterly_price: featureOf(p)?.price ?? '', name: p.name, monthly_price: p.monthly_price, yearly_price: p.yearly_price, trial_days: p.trial_days, user_limit: p.user_limit, branch_limit: p.branch_limit, warehouse_limit: p.warehouse_limit, invoice_limit: p.invoice_limit, status: p.status } : blank);
   formOpen.value = true;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 const save = () => {
   const { id, quarterly, ...body } = form;
@@ -86,7 +88,8 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
         </div>
       </section>
 
-      <div v-if="formOpen" class="bq-entry open">
+      <div v-if="formOpen" class="pf-backdrop" @click="formOpen = false"></div>
+      <div v-if="formOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>{{ form.id ? 'Edit plan' : 'New plan' }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="save">
           <label>Plan name<input v-model="form.name" required placeholder="e.g. Starter"></label>
@@ -141,6 +144,15 @@ const limit = (n) => (Number(n) === 0 ? 'Unlimited' : n);
 </template>
 
 <style scoped>
+.pf-backdrop{position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.45);animation:pf-fade .2s ease-out}
+.pf-modal{position:fixed!important;z-index:1000;top:0;right:0;bottom:0;left:auto;transform:none;width:min(480px,100vw);height:100vh;max-height:none;overflow:auto;margin:0!important;border-radius:0;border:0;background:#fff;padding:0 20px 20px!important;box-shadow:-12px 0 40px rgba(15,23,42,.25);animation:pf-in .22s ease-out}
+.pf-modal .bq-entry-head{position:sticky;top:0;z-index:2;background:#fff;margin:0 -20px 14px;padding:16px 20px;border-bottom:1px solid #e6ebf3}
+.pf-modal .pf-form{grid-template-columns:1fr}
+.pf-modal .pf-form-actions{position:sticky;bottom:-20px;z-index:2;background:#fff;margin:8px -20px -20px;padding:12px 20px;border-top:1px solid #e6ebf3}
+.pf-modal .pf-form-actions .save{width:100%}
+@keyframes pf-in{from{transform:translateX(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pf-fade{from{opacity:0}to{opacity:1}}
+
 .dash{display:grid;gap:16px;color:#17233b}
 .dash a{color:inherit;text-decoration:none}
 .panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}

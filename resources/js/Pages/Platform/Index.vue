@@ -86,7 +86,11 @@ const saveStore = () => router.put(`/app/platform/companies/${os.company.id}/onl
   preserveScroll: true, onSuccess: () => { osOpen.value = false; }, onError: (e) => window.alert(Object.values(e)[0]),
 });
 const closePanels = () => { osOpen.value = false; usOpen.value = false; exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
-const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+const scrollTop = () => {};
+const anyOpen = () => osOpen.value || usOpen.value || exOpen.value || formOpen.value || plOpen.value || fuOpen.value;
+const onEsc = (e) => { if (e.key === 'Escape' && anyOpen()) closePanels(); };
+onMounted(() => window.addEventListener('keydown', onEsc));
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc));
 const openForm = (c) => {
   Object.assign(form, c ? { id: c.id, name: c.name, gstin: c.gstin || '', phone: c.phone || '', email: c.email || '' } : { id: null, name: '', gstin: '', phone: '', email: '' });
   closePanels();
@@ -190,12 +194,7 @@ const pending = computed(() => [
   { key: 'np', count: noPlan.value.length, label: 'Companies without a plan', hint: 'Give a trial or a plan', f: 'noplan' },
   { key: 'new', count: stageCount('new'), label: 'Leads not contacted yet', hint: 'Start with a WhatsApp', f: 'new' },
 ]);
-const quick = computed(() => [
-  { label: isCrm.value ? 'Add lead' : 'Add company', icon: 'building', run: () => openForm(null), main: true },
-  { label: 'Companies & users', icon: 'building', href: '/app/platform', active: !isCrm.value },
-  { label: 'Leads & follow-ups', icon: 'users', href: '/app/platform?view=crm', active: isCrm.value },
-  { label: 'Plans & subscriptions', icon: 'cloud', href: '/app/platform/plans' },
-]);
+const pendingShown = computed(() => pending.value.filter((p) => (isCrm.value ? ['due', 'new'] : ['due', 'exp', 'np']).includes(p.key)));
 const recent = computed(() => [...props.companies].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 6));
 const barData = computed(() => ({ labels: props.chart.labels || [], datasets: [{ label: 'New companies', data: props.chart.signups || [], backgroundColor: '#2457d6', borderRadius: 4, maxBarThickness: 28 }] }));
 const hasChart = computed(() => (props.chart.signups || []).some((v) => Number(v) > 0));
@@ -235,17 +234,9 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 
       <p v-if="!followups_ready" class="warn">Follow-up table is not created yet, so follow-ups cannot be saved. Run the SQL once.</p>
 
-      <section class="panel">
-        <h2>What do you want to do?</h2>
-        <div class="actions-grid">
-          <template v-for="a in quick" :key="a.label">
-            <a v-if="a.href" :href="a.href" :class="['action', { active: a.active }]" :aria-current="a.active ? 'page' : null"><span v-html="icon(a.icon)"></span>{{ a.label }}</a>
-            <button v-else type="button" :class="['action', { sale: a.main }]" @click="a.run"><span v-html="icon(a.icon)"></span>{{ a.label }}</button>
-          </template>
-        </div>
-      </section>
 
-      <div v-if="formOpen" class="bq-entry open">
+      <div v-if="anyOpen()" class="pf-backdrop" @click="closePanels"></div>
+      <div v-if="formOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>{{ form.id ? 'Edit company' : (isCrm ? 'Add lead' : 'Add company') }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="saveForm">
           <label>Company name<input v-model="form.name" required></label>
@@ -256,7 +247,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
-      <div v-if="plOpen" class="bq-entry open">
+      <div v-if="plOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>{{ pl.company?.plan ? 'Renew plan' : 'Give plan' }}: {{ pl.company?.name }}</strong><button type="button" class="bq-entry-close" @click="plOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="savePlan">
           <label>Plan name<input v-model="pl.name" list="pf-plans" required placeholder="e.g. Starter"></label>
@@ -271,7 +262,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
-      <div v-if="osOpen && os.company" class="bq-entry open">
+      <div v-if="osOpen && os.company" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>Online store: {{ os.company.name }}</strong><button type="button" class="bq-entry-close" @click="osOpen = false">Close</button></div>
         <p class="ex-note">Turning it off closes the public store and hides it from the company's menu. Its settings and orders are kept. <a v-if="os.company.online_store?.link" :href="os.company.online_store.link" target="_blank" rel="noopener">Open the store</a></p>
         <form class="pf-form" @submit.prevent="saveStore">
@@ -295,7 +286,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
-      <div v-if="usOpen && usCompany" class="bq-entry open">
+      <div v-if="usOpen && usCompany" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>Browser login: {{ usCompany.name }}</strong><button type="button" class="bq-entry-close" @click="usOpen = false">Close</button></div>
         <p class="ex-note">By default users must log in inside the installed Bill IQ app. Switch on "Allow browser" only for a user who may log in from a normal browser tab.</p>
         <p v-if="!usCompany.browser_login_ready" class="warn">Run the browser_login_allowed SQL on the database first.</p>
@@ -309,7 +300,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </label>
       </div>
 
-      <div v-if="exOpen" class="bq-entry open">
+      <div v-if="exOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>Add days: {{ ex.company?.name }}</strong><button type="button" class="bq-entry-close" @click="exOpen = false">Close</button></div>
         <p class="ex-note">Now: {{ ex.company?.plan ? `${ex.company.plan} till ${day(ex.company.plan_ends)}` : 'no plan yet' }}. The days are added to the end date, or from today if it has already ended.</p>
         <form class="pf-form" @submit.prevent="saveExtend">
@@ -321,7 +312,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
-      <div v-if="fuOpen" class="bq-entry open">
+      <div v-if="fuOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
         <div class="bq-entry-head"><strong>Follow-up: {{ fu.company?.name }}</strong><button type="button" class="bq-entry-close" @click="fuOpen = false">Close</button></div>
         <form class="pf-form" @submit.prevent="saveFollow">
           <label>Contacted by
@@ -340,42 +331,8 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </div>
       </div>
 
-      <div class="columns">
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Needs attention</h2>
-            <em :class="{ clear: !pending.some((p) => p.count) }">{{ pending.some((p) => p.count) ? 'Action needed' : 'All clear' }}</em>
-          </div>
-          <div class="pending-list">
-            <button v-for="p in pending" :key="p.key" type="button" :class="['pending-row', { done: !p.count }]" @click="pick(p.f)">
-              <b>{{ p.count }}</b>
-              <span><strong>{{ p.label }}</strong><small>{{ p.count ? p.hint : 'Nothing pending' }}</small></span>
-              <i aria-hidden="true">›</i>
-            </button>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-head"><h2>Latest signups</h2><a href="/app/platform?view=crm">All leads</a></div>
-          <ul v-if="recent.length" class="sales-list">
-            <li v-for="c in recent" :key="c.id">
-              <span class="sale-main"><strong>{{ c.name }}</strong><small>{{ c.owner?.name || '—' }} · {{ day(c.created_at) }}</small></span>
-              <span class="sale-money"><span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span></span>
-              <button type="button" class="mini wa" :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
-            </li>
-          </ul>
-          <p v-else class="empty">No companies yet.</p>
-        </section>
-      </div>
-
-      <section v-if="!isCrm" class="panel">
-        <div class="panel-head"><h2>New companies</h2><span class="legend"><i class="sales"></i>Signups · last 6 months</span></div>
-        <div v-if="hasChart" class="chart"><Bar :data="barData" :options="barOptions" /></div>
-        <p v-else class="empty">No new companies in the last 6 months.</p>
-      </section>
-
       <section id="pf-list" class="panel">
-        <div class="panel-head"><h2>{{ isCrm ? 'All leads' : 'All companies' }}</h2><button type="button" class="mini" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button></div>
+        <div class="panel-head"><h2>{{ isCrm ? 'All leads' : 'All companies' }}</h2><button type="button" class="add-main" @click="openForm(null)">{{ isCrm ? '+ Add lead' : '+ Add company' }}</button></div>
         <input v-model="q" type="search" class="search" placeholder="Search company, owner, phone or GSTIN" aria-label="Search">
         <div class="chip-row">
           <button v-for="chip in chips" :key="chip.value" type="button" :class="{ active: filter === chip.value }" @click="filter = chip.value">{{ chip.label }}</button>
@@ -393,6 +350,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
                 <strong>{{ c.name }}</strong>
                 <small>{{ c.gstin ? 'GSTIN ' + c.gstin : 'Joined ' + day(c.created_at) }}</small>
                 <span v-if="c.suspended" class="tag off">Suspended</span>
+                <span v-if="!isCrm && c.online_store?.live" class="tag store-on">Online store on</span>
               </span>
             </div>
             <div class="co-cell">
@@ -439,11 +397,61 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
           <p v-if="!rows.length" class="empty">No companies found.</p>
         </div>
       </section>
+
+      <h2 class="ov-title">Overview</h2>
+      <div class="columns">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Needs attention</h2>
+            <em :class="{ clear: !pendingShown.some((p) => p.count) }">{{ pendingShown.some((p) => p.count) ? 'Action needed' : 'All clear' }}</em>
+          </div>
+          <div class="pending-list">
+            <button v-for="p in pendingShown" :key="p.key" type="button" :class="['pending-row', { done: !p.count }]" @click="pick(p.f)">
+              <b>{{ p.count }}</b>
+              <span><strong>{{ p.label }}</strong><small>{{ p.count ? p.hint : 'Nothing pending' }}</small></span>
+              <i aria-hidden="true">›</i>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><h2>Latest signups</h2><a href="/app/platform?view=crm">All leads</a></div>
+          <ul v-if="recent.length" class="sales-list">
+            <li v-for="c in recent" :key="c.id">
+              <span class="sale-main"><strong>{{ c.name }}</strong><small>{{ c.owner?.name || '—' }} · {{ day(c.created_at) }}</small></span>
+              <span class="sale-money"><span :class="['tag', 'st-' + c.stage]">{{ c.stage }}</span></span>
+              <button type="button" class="mini wa" :disabled="!c.phone" @click="whatsapp(c)">WhatsApp</button>
+            </li>
+          </ul>
+          <p v-else class="empty">No companies yet.</p>
+        </section>
+      </div>
+
+      <section v-if="!isCrm" class="panel">
+        <div class="panel-head"><h2>New companies</h2><span class="legend"><i class="sales"></i>Signups · last 6 months</span></div>
+        <div v-if="hasChart" class="chart"><Bar :data="barData" :options="barOptions" /></div>
+        <p v-else class="empty">No new companies in the last 6 months.</p>
+      </section>
+
     </div>
   </Layout>
 </template>
 
 <style scoped>
+.ov-title{margin:6px 2px 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#5f6d82}
+.add-main{border:0;border-radius:8px;background:#2457d6;color:#fff;font-weight:800;font-size:13px;padding:9px 14px;cursor:pointer}
+.add-main:hover{background:#1d49b8}
+.tag.store-on{background:#e3f6ec;color:#0f7a4a}
+
+.pf-backdrop{position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.45);animation:pf-fade .2s ease-out}
+.pf-modal{position:fixed!important;z-index:1000;top:0;right:0;bottom:0;left:auto;transform:none;width:min(480px,100vw);height:100vh;max-height:none;overflow:auto;margin:0!important;border-radius:0;border:0;background:#fff;padding:0 20px 20px!important;box-shadow:-12px 0 40px rgba(15,23,42,.25);animation:pf-in .22s ease-out}
+.pf-modal .bq-entry-head{position:sticky;top:0;z-index:2;background:#fff;margin:0 -20px 14px;padding:16px 20px;border-bottom:1px solid #e6ebf3}
+.pf-modal .pf-form{grid-template-columns:1fr}
+.pf-modal .pf-form-actions{position:sticky;bottom:-20px;z-index:2;background:#fff;margin:8px -20px -20px;padding:12px 20px;border-top:1px solid #e6ebf3}
+.pf-modal .pf-form-actions .save{width:100%}
+@keyframes pf-in{from{transform:translateX(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pf-fade{from{opacity:0}to{opacity:1}}
+
 .dash{display:grid;gap:16px;padding-bottom:150px;color:#17233b}
 .dash a{color:inherit;text-decoration:none}
 .panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}

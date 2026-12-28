@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import Layout from '../Layout.vue';
 
@@ -15,6 +15,9 @@ const day = (v) => (v ? String(v).slice(0, 10) : '');
 const blank = () => ({ id: null, title: '', body: '', category: 'gst', link: '', starts_on: props.today, ends_on: '', is_active: true });
 const form = reactive(blank());
 const formOpen = ref(false);
+const onEsc = (e) => { if (e.key === 'Escape') formOpen.value = false; };
+onMounted(() => window.addEventListener('keydown', onEsc));
+onBeforeUnmount(() => window.removeEventListener('keydown', onEsc));
 const saving = ref(false);
 const errors = ref({});
 
@@ -61,7 +64,8 @@ const remove = (n) => { if (window.confirm('Remove this notice for everyone?')) 
           <button v-if="ready" type="button" class="primary" @click="openForm()">+ Post notice</button>
         </div>
 
-        <div v-if="formOpen" class="bq-entry open">
+        <div v-if="formOpen" class="pf-backdrop" @click="formOpen = false"></div>
+        <div v-if="formOpen" class="bq-entry open pf-modal" role="dialog" aria-modal="true">
           <div class="bq-entry-head"><strong>{{ form.id ? 'Edit notice' : 'New notice' }}</strong><button type="button" class="bq-entry-close" @click="formOpen = false">Close</button></div>
           <form class="pf-form" @submit.prevent="save">
             <label class="wide">Heading<input v-model="form.title" required maxlength="180" placeholder="e.g. GSTR-3B due date extended to 25 Dec"><small v-if="errors.title" class="bad">{{ errors.title }}</small></label>
@@ -97,6 +101,15 @@ const remove = (n) => { if (window.confirm('Remove this notice for everyone?')) 
 </template>
 
 <style scoped>
+.pf-backdrop{position:fixed;inset:0;z-index:999;background:rgba(15,23,42,.45);animation:pf-fade .2s ease-out}
+.pf-modal{position:fixed!important;z-index:1000;top:0;right:0;bottom:0;left:auto;transform:none;width:min(480px,100vw);height:100vh;max-height:none;overflow:auto;margin:0!important;border-radius:0;border:0;background:#fff;padding:0 20px 20px!important;box-shadow:-12px 0 40px rgba(15,23,42,.25);animation:pf-in .22s ease-out}
+.pf-modal .bq-entry-head{position:sticky;top:0;z-index:2;background:#fff;margin:0 -20px 14px;padding:16px 20px;border-bottom:1px solid #e6ebf3}
+.pf-modal .pf-form{grid-template-columns:1fr}
+.pf-modal .pf-form-actions{position:sticky;bottom:-20px;z-index:2;background:#fff;margin:8px -20px -20px;padding:12px 20px;border-top:1px solid #e6ebf3}
+.pf-modal .pf-form-actions .save{width:100%}
+@keyframes pf-in{from{transform:translateX(36px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pf-fade{from{opacity:0}to{opacity:1}}
+
 .dash{display:grid;gap:16px;color:#17233b}
 .panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}
 .panel h2{margin:0;font-size:16px;font-weight:800}.panel h2 small{margin-left:8px;color:#758197;font-size:12px;font-weight:600}

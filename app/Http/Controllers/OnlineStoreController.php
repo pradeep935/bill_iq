@@ -69,6 +69,8 @@ class OnlineStoreController extends Controller
             'cod_enabled' => ['required', 'boolean'], 'upi_enabled' => ['required', 'boolean'],
             'seo_title' => ['nullable', 'string', 'max:70'], 'seo_description' => ['nullable', 'string', 'max:170'],
             'analytics_id' => ['nullable', 'regex:/^G-[A-Z0-9]{4,16}$/'], 'search_console' => ['nullable', 'regex:/^[A-Za-z0-9_-]{10,100}$/'],
+            // Pictures chosen before the first save travel with it.
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'], 'banner' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'], 'offer' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
         ], ['slug.regex' => 'Use small letters, numbers and single dashes only.', 'slug.unique' => 'Another shop uses this link. Choose a different one.',
             'whatsapp.regex' => 'Enter a 10 digit mobile number.', 'fssai.regex' => 'An FSSAI number has 14 digits.', 'warehouse_id.exists' => 'Choose a warehouse of the selected branch.',
             'analytics_id.regex' => 'It looks like G-XXXXXXXXXX.', 'search_console.regex' => 'Paste only the code inside content="...".']);
@@ -79,7 +81,12 @@ class OnlineStoreController extends Controller
         if ($data['is_published'] && !$data['cod_enabled'] && !$data['upi_enabled']) {
             throw ValidationException::withMessages(['cod_enabled' => 'Turn on at least one way to pay before opening the store.']);
         }
-        $store->fill($data)->save();
+        $store->fill(collect($data)->except(['logo', 'banner', 'offer'])->all())->save();
+        foreach (['logo', 'banner', 'offer'] as $kind) {
+            if ($file = $request->file($kind)) {
+                $store->update([$kind . '_path' => $this->keepPicture($store, $kind, $file)]);
+            }
+        }
 
         return back()->with('success', 'Online store saved.');
     }
@@ -92,16 +99,19 @@ class OnlineStoreController extends Controller
         if (!$store) {
             throw ValidationException::withMessages(['image' => 'Save the store first, then add its pictures.']);
         }
-        $path = null;
-        if ($file = $request->file('image')) {
-            // The name and ending come from us, never from the uploaded file.
-            $name = 'store_' . $store->id . '_' . $data['kind'] . '_' . Str::lower(Str::random(10)) . '.' . $file->guessExtension();
-            $file->move(public_path('uploads'), $name);
-            $path = 'uploads/' . $name;
-        }
-        $store->update([$data['kind'] . '_path' => $path]);
+        $file = $request->file('image');
+        $store->update([$data['kind'] . '_path' => $file ? $this->keepPicture($store, $data['kind'], $file) : null]);
 
         return back()->with('success', 'Picture saved.');
+    }
+
+    /** The name and ending come from us, never from the uploaded file. */
+    private function keepPicture(OnlineStore $store, string $kind, \Illuminate\Http\UploadedFile $file): string
+    {
+        $name = 'store_' . $store->id . '_' . $kind . '_' . Str::lower(Str::random(10)) . '.' . $file->guessExtension();
+        $file->move(public_path('uploads'), $name);
+
+        return 'uploads/' . $name;
     }
 
     public function products(Request $request)

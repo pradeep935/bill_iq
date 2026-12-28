@@ -133,18 +133,28 @@ const pickTheme = (key) => {
 };
 const branchWarehouses = computed(() => props.warehouses.filter((w) => Number(w.branch_id) === Number(form.branch_id)));
 const branchChanged = () => { form.warehouse_id = branchWarehouses.value[0]?.id || ''; };
-const send = (url, data, done) => router.post(url, data, {
+const send = (url, data, done, after) => router.post(url, data, {
   preserveScroll: true, preserveState: true,
   onStart: () => { saving.value = true; errors.value = {}; },
   onError: (e) => { errors.value = e; message.value = ''; failure.value = Object.values(e)[0]; later(); },
-  onSuccess: () => { say(done); saved.value = JSON.stringify(form); }, onFinish: () => { saving.value = false; },
+  onSuccess: () => { say(done); saved.value = JSON.stringify(form); after?.(); }, onFinish: () => { saving.value = false; },
 });
-const save = () => send('/app/online-store', { ...form }, 'Store saved.');
+// Pictures picked before the store exists wait here and are saved together with it.
+const waiting = reactive({ logo: null, banner: null, offer: null });
+const preview = reactive({ logo: '', banner: '', offer: '' });
+const save = () => {
+  const files = Object.fromEntries(Object.entries(waiting).filter(([, f]) => f));
+  send('/app/online-store', { ...form, ...files }, 'Store saved.', () => Object.keys(files).forEach((k) => { waiting[k] = null; preview[k] = ''; }));
+};
 const upload = (kind, event) => {
   const image = event.target.files[0];
   event.target.value = '';
-  if (image) send('/app/online-store/image', { kind, image }, 'Picture saved.');
+  if (!image) return;
+  if (!props.store) { waiting[kind] = image; preview[kind] = URL.createObjectURL(image); return; }
+  send('/app/online-store/image', { kind, image }, 'Picture saved.');
 };
+const removePicture = (kind) => { if (window.confirm('Remove this picture?')) send('/app/online-store/image', { kind }, 'Picture removed.'); };
+const dropWaiting = (kind) => { waiting[kind] = null; preview[kind] = ''; };
 const copyLink = async () => {
   try { await navigator.clipboard.writeText(props.store.link); say('Link copied.'); } catch { say(props.store.link); }
 };
@@ -274,7 +284,11 @@ watch(() => props.initial_tab, () => { if (props.store) open(startTab()); });
           <label>Offer heading <small>Empty shows your biggest real discount.</small><input v-model="form.offer_title" maxlength="60" placeholder="Diwali offer"></label>
           <label>Offer line<input v-model="form.offer_text" maxlength="120"></label>
           <label class="wide">Your promises <small>Up to 4 lines, like: Easy returns | Within 7 days. Empty uses your delivery and payment settings.</small><textarea v-model="form.highlights" rows="4" maxlength="600"></textarea></label>
-          <div v-for="kind in ['logo', 'banner', 'offer']" :key="kind" class="os-pic"><span>{{ { logo: 'Logo', banner: 'Banner (wide picture, main subject on the right)', offer: 'Offer picture' }[kind] }}</span><img v-if="store?.[`${kind}_url`]" :src="store[`${kind}_url`]" :alt="kind"><input type="file" accept="image/png,image/jpeg,image/webp" :disabled="!store || saving" :aria-label="`Choose ${kind}`" @change="upload(kind, $event)"><small>{{ store ? 'JPG, PNG or WebP, up to 3 MB' : 'Save the store first' }}</small></div>
+          <div v-for="kind in ['logo', 'banner', 'offer']" :key="kind" class="os-pic"><span>{{ { logo: 'Logo', banner: 'Banner (wide picture, main subject on the right)', offer: 'Offer picture' }[kind] }}</span>
+            <img v-if="preview[kind] || store?.[`${kind}_url`]" :src="preview[kind] || store[`${kind}_url`]" :alt="kind">
+            <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="saving" :aria-label="`Choose ${kind}`" @change="upload(kind, $event)">
+            <small v-if="waiting[kind]">Chosen. It is saved with “Save store”. <a href="#" @click.prevent="dropWaiting(kind)">Undo</a></small>
+            <small v-else>JPG, PNG or WebP, up to 3 MB<template v-if="store?.[`${kind}_url`]"> · <a href="#" @click.prevent="removePicture(kind)">Remove</a></template></small></div>
           <em v-if="errors.image" class="wide">{{ errors.image }}</em>
         </fieldset>
         <fieldset id="os-pay"><legend>Delivery and payment</legend>

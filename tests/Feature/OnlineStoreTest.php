@@ -228,6 +228,23 @@ class OnlineStoreTest extends TestCase
         $this->get('/store/hari-store')->assertStatus(503);
     }
 
+    public function test_pictures_chosen_before_the_first_save_are_saved_with_the_store_and_can_be_removed(): void
+    {
+        OnlineStore::query()->where('business_id', $this->business)->delete();
+        $this->asOwner();
+        $logo = \Illuminate\Http\UploadedFile::fake()->image('my logo.png', 80, 80);
+        $this->post('/app/online-store', $this->settings(['logo' => $logo, 'banner' => \Illuminate\Http\UploadedFile::fake()->create('x.php', 5, 'text/plain')]))->assertSessionHasErrors('banner');
+        $this->assertSame(0, OnlineStore::query()->where('business_id', $this->business)->count(), 'nothing is saved when a picture is refused');
+
+        $this->post('/app/online-store', $this->settings(['logo' => \Illuminate\Http\UploadedFile::fake()->image('my logo.png', 80, 80)]))->assertSessionHasNoErrors();
+        $store = OnlineStore::query()->where('business_id', $this->business)->sole();
+        $this->assertMatchesRegularExpression('#^uploads/store_\d+_logo_[a-z0-9]{10}\.png$#', $store->logo_path);
+        $this->assertFileExists(public_path($store->logo_path));
+        $this->post('/app/online-store/image', ['kind' => 'logo'])->assertSessionHasNoErrors();
+        $this->assertNull($store->fresh()->logo_path);
+        @unlink(public_path($store->logo_path));
+    }
+
     public function test_the_owner_sets_theme_and_search_text_and_can_close_the_store(): void
     {
         $this->asOwner();

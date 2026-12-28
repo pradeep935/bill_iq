@@ -34,6 +34,21 @@ class PlatformTest extends TestCase
         $this->actingAs($owner)->get('/app/platform/plans')->assertForbidden();
     }
 
+    public function test_the_super_admins_own_workspace_is_not_listed_as_a_client(): void
+    {
+        $own = DB::table('companies')->insertGetId(['name' => 'Own Workspace', 'created_at' => now(), 'updated_at' => now()]);
+        $client = DB::table('companies')->insertGetId(['name' => 'Client Co', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('companies')->insert(['name' => 'Just Added Co', 'created_at' => now(), 'updated_at' => now()]);
+        $super = User::factory()->create(['tenant_id' => null, 'role_id' => 1, 'is_active' => 1, 'status' => 'active']);
+        $owner = User::factory()->create(['role_id' => 2, 'is_active' => 1, 'status' => 'active']);
+        foreach ([[$own, $super, 'owner'], [$client, $owner, 'owner']] as [$company, $user, $role]) {
+            DB::table('company_user_access')->insert(['company_id' => $company, 'user_id' => $user->id, 'access_role' => $role, 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->actingAs($super)->get('/app/platform')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('stats.companies', 2)->where('stats.users', 1)
+            ->where('companies', fn ($rows) => collect($rows)->pluck('name')->sort()->values()->all() === ['Client Co', 'Just Added Co']));
+    }
+
     public function test_super_admin_can_add_edit_and_suspend_company(): void
     {
         DB::table('companies')->insert(['name' => 'Base Co', 'created_at' => now(), 'updated_at' => now()]);

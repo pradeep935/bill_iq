@@ -21,6 +21,8 @@ class PlatformController extends Controller
             ->join('users', 'users.id', '=', 'company_user_access.user_id')
             ->select('company_user_access.company_id', 'users.id as user_id', $phoneCol, 'users.name', 'users.email', 'users.role_id', 'company_user_access.access_role', 'company_user_access.status', $browserCol)
             ->get()->groupBy('company_id');
+        // The Super Admin's own workspace is not a client: a company whose only logins are Super Admins is left out of every list and count.
+        $companies = $companies->reject(fn ($c) => ($team = $access->get($c->id, collect()))->isNotEmpty() && $team->every(fn ($u) => (int) $u->role_id === 1))->values();
         $subs = Schema::hasTable('business_subscriptions')
             ? DB::table('business_subscriptions')
                 ->leftJoin('subscription_plans', 'subscription_plans.id', '=', 'business_subscriptions.subscription_plan_id')
@@ -63,7 +65,7 @@ class PlatformController extends Controller
                 'email' => $c->email,
                 'created_at' => $c->created_at,
                 'owner' => $owner ? ['name' => $owner->name, 'email' => $owner->email] : null,
-                'users' => $team->count(),
+                'users' => $team->filter(fn ($u) => (int) $u->role_id !== 1)->count(),
                 'team' => $team->filter(fn ($u) => (int) $u->role_id !== 1)->map(fn ($u) => [
                     'id' => $u->user_id, 'name' => $u->name, 'email' => $u->email,
                     'browser_login' => (bool) $u->browser_login_allowed,
@@ -91,8 +93,8 @@ class PlatformController extends Controller
             'view' => $request->query('view') === 'crm' ? 'crm' : 'companies',
             'stats' => [
                 'companies' => $companies->count(),
-                'users' => DB::table('users')->count(),
-                'active_users' => Schema::hasColumn('users', 'is_active') ? DB::table('users')->where('is_active', 1)->count() : DB::table('users')->count(),
+                'users' => DB::table('users')->where('role_id', '!=', 1)->count(),
+                'active_users' => Schema::hasColumn('users', 'is_active') ? DB::table('users')->where('role_id', '!=', 1)->where('is_active', 1)->count() : DB::table('users')->where('role_id', '!=', 1)->count(),
                 'new_companies_month' => $companies->filter(fn ($c) => $c->created_at && $c->created_at >= $monthStart)->count(),
                 'invoices' => (int) $invoices->sum('c'),
             ],

@@ -1,0 +1,23 @@
+@php($shapes = [
+    'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    'cart' => '<path d="M2 3h3l2.7 12h11l2.3-8.5H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/>',
+    'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    'phone' => '<path d="M5 3h4l1.6 5-2.4 1.6a13 13 0 0 0 6.2 6.2L16 13.4l5 1.6v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+    'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+    'arrow' => '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+    'shield' => '<path d="M12 3 4.5 6v5.500c0 4.5 3 8 7.5 9.5 4.5-1.5 7.5-5 7.5-9.500V6z"/><path d="m8.7 12 2.3 2.3 4.3-4.6"/>',
+    'truck' => '<path d="M2 6h12v11H2zM14 10h4l4 4v3h-8z"/><circle cx="6.5" cy="18" r="1.8" fill="#fff"/><circle cx="17.5" cy="18" r="1.8" fill="#fff"/>',
+    'return' => '<path d="M8 5 4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H8"/>',
+    'help' => '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.7-2.5 2.5-5 2.5"/>',
+    'leaf' => '<path d="M5 19C4 9 10 4 20 4c0 10-5 16-13 14"/><path d="M4 21c2-6 5-9 10-11"/>',
+    'fruit' => '<path d="M12 8c-6-3-9 2-7.5 7S9 21.5 12 20c3 1.5 6 0 7.5-5S18 5 12 8z"/><path d="M12 8c0-3 1-4.5 3.5-5.5"/>',
+    'jar' => '<path d="M7 3h10v4H7z"/><path d="M7 7c-2 1-2.5 2-2.5 4v8a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-8c0-2-.5-3-2.5-4"/><path d="M4.5 12h15v5h-15"/>',
+    'grain' => '<path d="M12 21V8"/><path d="M12 8c-2-1.5-2-3.5 0-5.5 2 2 2 4 0 5.500zM12 13c-3 0-4.5-1.5-4.5-4 3 0 4.5 1.5 4.5 4zm0 0c3 0 4.5-1.5 4.5-4-3 0-4.5 1.5-4.5 4zM12 18c-3 0-4.5-1.5-4.5-4 3 0 4.5 1.5 4.5 4zm0 0c3 0 4.5-1.5 4.5-4-3 0-4.5 1.5-4.5 4z"/>',
+    'bottle' => '<path d="M9 9h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10.5 9V6h3v3M10 3h5v3h-5"/><path d="M7 14h10"/>',
+    'home' => '<path d="m3 11 9-7 9 7"/><path d="M5.5 9.500V20h13V9.5"/><path d="M10 20v-6h4v6"/>',
+    'cup' => '<path d="M6 8h12l-1.5 13h-9z"/><path d="M12 8l1.5-6H17M6.6 13h10.8"/>',
+    'pencil' => '<path d="m4 20 1-5L16 4l4 4L9 19z"/><path d="m13.5 6.5 4 4"/>',
+    'shirt' => '<path d="M8.5 3 3 6l2 5 2.5-1V21h9V10l2.5 1 2-5-5.5-3a3.5 3.5 0 0 1-7 0z"/>',
+    'bag' => '<path d="M5 8h14l1 13H4z"/><path d="M8.5 11V7a3.5 3.5 0 0 1 7 0v4"/>',
+])
+<svg class="icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $shapes[$icon] ?? $shapes['bag'] !!}</svg>

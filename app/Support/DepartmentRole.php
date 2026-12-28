@@ -23,8 +23,8 @@ class DepartmentRole
 
     /** [methods, path pattern] */
     private const COMMON = [
-        ['GET', '/|login|logout|up|profile|app/search|app/logout|storage/.*|i/.*|q/.*'],
-        ['POST', 'login|logout|app/context|upload/photo'],
+        ['GET', '/|login|logout|up|profile|app/search|app/logout|storage/.*|i/.*|q/.*|store/.*'],
+        ['POST', 'login|logout|app/context|upload/photo|store/.*'],
     ];
 
     private const ALLOWED = [

@@ -31,12 +31,18 @@ class PlatformController extends Controller
             ? DB::table('sales_vouchers')->select('business_id', DB::raw('count(*) as c'), DB::raw('max(created_at) as last_at'))->groupBy('business_id')->get()->keyBy('business_id')
             : collect();
 
+        $stores = \App\Services\CompanyFeatures::ready()
+            ? \App\Models\CompanyFeature::query()->where('feature', \App\Services\CompanyFeatures::ONLINE_STORE)->get()->keyBy('business_id')
+            : collect();
+        $links = \App\Services\CompanyFeatures::ready() ? \App\Models\OnlineStore::query()->get()->keyBy('business_id') : collect();
+
         $hasFollow = Schema::hasTable('platform_followups');
         $latest = $hasFollow
             ? DB::table('platform_followups')->orderByDesc('id')->get()->groupBy('company_id')
             : collect();
 
-        $rows = $companies->map(function ($c) use ($access, $subs, $invoices, $latest) {
+        $rows = $companies->map(function ($c) use ($access, $subs, $invoices, $latest, $stores, $links) {
+            $store = $stores->get($c->id);
             $team = $access->get($c->id, collect());
             $owner = $team->first(fn ($u) => $u->access_role === 'owner') ?? $team->first();
             $sub = $subs->get($c->id)?->first();
@@ -69,6 +75,12 @@ class PlatformController extends Controller
                 'days_left' => ($sub->ends_at ?? ($sub->trial_ends_at ?? null)) ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($sub->ends_at ?? $sub->trial_ends_at)->startOfDay(), false) : null,
                 'invoices' => (int) ($inv->c ?? 0),
                 'last_invoice_at' => $inv->last_at ?? null,
+                'online_store' => [
+                    'enabled' => (bool) $store?->enabled, 'live' => \App\Services\CompanyFeatures::isOn($store),
+                    'expires_on' => $store?->expires_on?->toDateString(), 'products' => $store?->limits['products'] ?? null,
+                    'themes' => $store?->limits['themes'] ?? array_keys(\App\Models\OnlineStore::THEMES),
+                    'link' => $links->get($c->id)?->link(), 'published' => (bool) $links->get($c->id)?->is_published,
+                ],
             ];
         })->values();
 

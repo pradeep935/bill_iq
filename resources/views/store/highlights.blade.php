@@ -1,0 +1,1 @@
+@if ($highlights)<ul class="promises">@foreach ($highlights as $promise)<li>@include('store.icon', ['icon' => $promise['icon']])<div><strong>{{ $promise['title'] }}</strong>@if ($promise['text'] !== '')<small>{{ $promise['text'] }}</small>@endif</div></li>@endforeach</ul>@endif

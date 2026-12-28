@@ -284,6 +284,7 @@ const sections = [
       { group: 'Billing', label: 'Sales Returns', page: 'sales-returns', href: routeUrl('app.sales.returns', '/app/sales/returns'), icon: 'rotate-cw' },
       { group: 'Billing', label: 'Credit / Debit Notes', page: 'sales-notes', access: 'sales-returns', href: routeUrl('app.sales.notes', '/app/sales/notes'), icon: 'file-text' },
       { group: 'Orders', label: 'Sales Orders & Challans', page: 'sales-orders', access: 'sales', hideForStaff: true, href: routeUrl('app.sales.orders', '/app/sales/orders'), icon: 'clipboard-list' },
+      ...(inertiaPage.props.features?.online_store ? [{ group: 'Orders', label: 'Online Store', page: 'online-store', href: '/app/online-store', icon: 'shopping-bag' }] : []),
       { group: 'Customers', label: 'Customers', page: 'customers', href: routeUrl('app.sales.customers', '/app/sales/customers'), icon: 'users' },
       { group: 'Customers', label: 'Payment Reminders', page: 'payment-reminders', href: routeUrl('app.sales.payment-reminders', '/app/sales/payment-reminders'), icon: 'bell' },
       { group: 'Goods Out', label: 'Stock Outward', page: 'inventory-outward', href: routeUrl('app.sales.stock-outward', '/app/sales/stock-outward'), icon: 'package-minus' },

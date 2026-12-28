@@ -1,0 +1,6 @@
+/* Electronics, general store */
+.top{background:color-mix(in srgb,var(--brand) 4%,#fff)}.strip{display:none}
+.hero{--veil:color-mix(in srgb,var(--brand) 92%,transparent);background:linear-gradient(100deg,var(--brand),color-mix(in srgb,var(--brand) 62%,#39b6ff));color:var(--on-brand)}.hero .btn{background:#fff;border-color:#fff;color:var(--brand-text)}
+.promises{border:1px solid var(--tint2)}.card{border-radius:10px}.card-pic{margin:16px 16px 0}.card-pic .off{top:0;right:0}.grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.offer{background:linear-gradient(100deg,var(--brand),color-mix(in srgb,var(--brand) 62%,#39b6ff))}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.grid .card{flex-direction:row}.card-pic{flex:0 0 36%;margin:10px 0 10px 10px}}

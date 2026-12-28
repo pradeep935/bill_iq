@@ -1,0 +1,7 @@
+/* Furniture, home decor */
+body{--tint:color-mix(in srgb,var(--brand) 7%,#faf7f3);--tint2:color-mix(in srgb,var(--brand) 18%,#f3ece3)}.strip{display:none}.search input{background:var(--tint)}
+.hero .wrap{min-height:clamp(320px,36vw,500px)}
+.promises{justify-content:space-around;margin-top:24px;padding:8px 0;background:none}.promises li{flex-direction:column;gap:8px;text-align:center}.promises .icon{width:58px;height:58px;padding:14px;border-radius:50%;background:var(--tint)}
+.rooms{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}.rooms a{color:var(--ink);font-weight:700;text-align:center;text-decoration:none}.rooms span{display:grid;place-items:center;overflow:hidden;aspect-ratio:1;margin-bottom:10px;border-radius:10px;background:var(--tint);color:var(--brand-text)}.rooms img{width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;transition:scale .3s}.rooms a:hover img{scale:1.04}.rooms .icon{width:46px;height:46px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}.card{border:0;border-radius:10px;background:var(--tint)}.card-pic{aspect-ratio:4/3}.card-pic img{object-fit:cover;mix-blend-mode:multiply}.card-pic .second{mix-blend-mode:normal}.no-pic{background:var(--tint2)}
+@media(max-width:760px){.rooms{display:flex;gap:12px;overflow-x:auto}.rooms a{flex:0 0 40%}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card-pic{aspect-ratio:1}.promises .icon{width:46px;height:46px;padding:11px}.promises li{align-items:center}}

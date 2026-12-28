@@ -50,6 +50,8 @@ class HandleInertiaRequests extends Middleware
                 'financial_year' => $context['financial_year']['name'] ?? '2026-27',
             ],
             'context' => $context,
+            // Paid modules this company has; the menu shows them only then.
+            'features' => ['online_store' => $user && app(\App\Services\CompanyFeatures::class)->enabled((int) $context['business']['id'], \App\Services\CompanyFeatures::ONLINE_STORE)],
             'csrf_token' => fn () => $request->session()->token(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

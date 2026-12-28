@@ -71,7 +71,21 @@ const setBrowserLogin = (u, allowed) => {
   router.post(`/app/platform/users/${u.id}/browser-login`, { allowed }, { preserveScroll: true });
 };
 const ex = reactive({ company: null, days: 7 });
-const closePanels = () => { usOpen.value = false; exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
+// Online store of one company: given, taken back and limited here only.
+const osOpen = ref(false);
+const storeThemes = { fresh: 'Fresh', classic: 'Classic', style: 'Style', living: 'Home & Living', beauty: 'Beauty' };
+const os = reactive({ company: null, enabled: true, expires_on: '', products: '', themes: [] });
+const openStore = (c) => {
+  closePanels();
+  const saved = c.online_store || {};
+  Object.assign(os, { company: c, enabled: Boolean(saved.enabled), expires_on: saved.expires_on || '', products: saved.products || '', themes: [...(saved.themes || Object.keys(storeThemes))] });
+  osOpen.value = true;
+  scrollTop();
+};
+const saveStore = () => router.put(`/app/platform/companies/${os.company.id}/online-store`, { enabled: os.enabled, expires_on: os.expires_on || null, products: os.products || null, themes: os.themes }, {
+  preserveScroll: true, onSuccess: () => { osOpen.value = false; }, onError: (e) => window.alert(Object.values(e)[0]),
+});
+const closePanels = () => { osOpen.value = false; usOpen.value = false; exOpen.value = false; formOpen.value = false; plOpen.value = false; fuOpen.value = false; };
 const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 const openForm = (c) => {
   Object.assign(form, c ? { id: c.id, name: c.name, gstin: c.gstin || '', phone: c.phone || '', email: c.email || '' } : { id: null, name: '', gstin: '', phone: '', email: '' });
@@ -257,6 +271,18 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
         </form>
       </div>
 
+      <div v-if="osOpen && os.company" class="bq-entry open">
+        <div class="bq-entry-head"><strong>Online store: {{ os.company.name }}</strong><button type="button" class="bq-entry-close" @click="osOpen = false">Close</button></div>
+        <p class="ex-note">Turning it off closes the public store and hides it from the company's menu. Its settings and orders are kept. <a v-if="os.company.online_store?.link" :href="os.company.online_store.link" target="_blank" rel="noopener">Open the store</a></p>
+        <form class="pf-form" @submit.prevent="saveStore">
+          <label>Store<select v-model="os.enabled"><option :value="true">On</option><option :value="false">Off</option></select></label>
+          <label>Valid until (empty: no end date)<input v-model="os.expires_on" type="date"></label>
+          <label>Products allowed online (empty: no limit)<input v-model="os.products" type="number" min="1" step="1"></label>
+          <div class="pf-themes" role="group" aria-label="Themes allowed"><span>Themes allowed</span><label v-for="(label, key) in storeThemes" :key="key"><input v-model="os.themes" type="checkbox" :value="key"> {{ label }}</label></div>
+          <div class="pf-form-actions"><button type="submit" class="save" :disabled="!os.themes.length">Save online store</button></div>
+        </form>
+      </div>
+
       <div v-if="usOpen && usCompany" class="bq-entry open">
         <div class="bq-entry-head"><strong>Browser login: {{ usCompany.name }}</strong><button type="button" class="bq-entry-close" @click="usOpen = false">Close</button></div>
         <p class="ex-note">By default users must log in inside the installed Bill IQ app. Switch on "Allow browser" only for a user who may log in from a normal browser tab.</p>
@@ -388,6 +414,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
                   <button type="button" @click="run(() => openFollow(c))">Follow-up / note</button>
                   <hr>
                   <button type="button" @click="run(() => openUsers(c))">Users &amp; browser login</button>
+                  <button type="button" @click="run(() => openStore(c))">Online store: {{ c.online_store?.live ? 'On' : 'Off' }}</button>
                   <button type="button" @click="run(() => openExtend(c))">Extend days</button>
                   <button type="button" @click="run(() => openPlan(c))">{{ c.plan ? 'Renew plan' : 'Give plan' }}</button>
                   <hr>
@@ -506,6 +533,7 @@ const pick = (f) => { filter.value = f; document.getElementById('pf-list')?.scro
 .pf-form label{display:grid;gap:4px;color:#5f6d82;font-size:12px;font-weight:800}
 .pf-form label.wide{grid-column:1/-1}
 .pf-form input,.pf-form select,.pf-form textarea{min-height:38px;padding:8px 12px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:14px;font-weight:500}
+.pf-themes{display:flex;grid-column:1/-1;flex-wrap:wrap;gap:8px 20px;align-items:center}.pf-themes span{color:#5f6d82;font-size:12px;font-weight:800}.pf-themes label{display:flex;gap:7px;align-items:center;color:#344159;font-size:14px}.pf-themes input{width:18px;height:18px;min-height:0;margin:0}
 .pf-form-actions{display:flex;align-items:end}
 .pf-form-actions .save{min-height:38px;padding:8px 20px;color:#fff;background:#2457d6;border:1px solid #2457d6;border-radius:8px;font-weight:800;cursor:pointer}
 .us-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #e8edf5;font-size:14px}

@@ -1,0 +1,1 @@
+@if ($offerCards->isNotEmpty())<section><div class="sec"><h2>On offer now</h2><a href="{{ $store->link('products?offers=1') }}">View all</a></div><div class="grid">@foreach ($offerCards as $card)@include('store.card')@endforeach</div></section>@endif

@@ -313,7 +313,9 @@ class ReservedStockService
             ->leftJoin('product_variant_items', 'product_variant_items.id', '=', 'stock_reservations.product_variant_id')
             ->leftJoin('product_batches', 'product_batches.id', '=', 'stock_reservations.batch_id')
             ->leftJoin('users', 'users.id', '=', 'stock_reservations.created_by')
-            ->where('stock_reservations.business_id', AppController::businessId());
+            ->where('stock_reservations.business_id', AppController::businessId())
+            // Online orders are accepted, billed and cancelled on their own screen; this one acts on sales orders.
+            ->where('stock_reservations.reference_type', '!=', \App\Models\OnlineOrder::class);
 
         $this->applyLineFilters($query, $filters);
 

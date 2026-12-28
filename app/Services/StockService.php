@@ -100,7 +100,9 @@ class StockService
             ->when(array_key_exists('warehouse_id', $scope), fn ($q) => $q->where('warehouse_id', $scope['warehouse_id']))
             ->when(array_key_exists('product_variant_id', $scope), fn ($q) => $q->where('product_variant_id', $scope['product_variant_id']))
             ->when(array_key_exists('batch_id', $scope), fn ($q) => $q->where('batch_id', $scope['batch_id']))
-            ->when($excludeReferenceId, fn ($q) => $q->where('reference_id', '!=', $excludeReferenceId));
+            // The excluded document is a sales order; an online order with the same number still holds its stock.
+            ->when($excludeReferenceId, fn ($q) => $q->where(fn ($other) => $other
+                ->where('reference_id', '!=', $excludeReferenceId)->orWhere('reference_type', '!=', \App\Models\SalesOrder::class)));
 
         if ($lock) {
             return (float) $query->lockForUpdate()->get(['reserved_quantity', 'fulfilled_quantity', 'released_quantity'])
@@ -128,6 +130,25 @@ class StockService
                 - $this->getActiveReservedQuantity($scope, $excludeReservationReferenceId, $lockReservations), 3
         ));
 
+    }
+
+    /** Available to sell for many products in two queries, for lists. @return array<int, float> by product id */
+    public function availableToSellMany(array $scope, array $productIds): array
+    {
+        if (!$productIds) {
+            return [];
+        }
+        unset($scope['product_id']);
+        $onHand = $this->baseLedgerQuery($scope + ['sale_eligible' => true, 'stock_status' => 'saleable'])
+            ->whereIn('product_id', $productIds)->groupBy('product_id')
+            ->selectRaw('product_id, COALESCE(SUM(quantity_in), 0) - COALESCE(SUM(quantity_out), 0) as quantity')->pluck('quantity', 'product_id');
+        $reserved = DB::table('stock_reservations')->where('business_id', $scope['business_id'])->where('status', 'active')
+            ->when(isset($scope['branch_id']), fn ($q) => $q->where('branch_id', $scope['branch_id']))
+            ->when(isset($scope['warehouse_id']), fn ($q) => $q->where('warehouse_id', $scope['warehouse_id']))
+            ->whereIn('product_id', $productIds)->groupBy('product_id')
+            ->selectRaw('product_id, SUM(reserved_quantity - fulfilled_quantity - released_quantity) as quantity')->pluck('quantity', 'product_id');
+
+        return collect($productIds)->mapWithKeys(fn ($id) => [(int) $id => max(0, round((float) ($onHand[$id] ?? 0) - (float) ($reserved[$id] ?? 0), 3))])->all();
     }
 
     public function getBranchStock(int $businessId, int $branchId, int $productId): float

@@ -53,6 +53,24 @@ Route::get('/i/{token}', [PublicInvoiceController::class, 'show'])->name('public
 Route::get('/i/{token}/pdf', [PublicInvoiceController::class, 'pdf'])->name('public.invoice.pdf');
 Route::get('/q/{token}', [PublicInvoiceController::class, 'quotation'])->name('public.quotation.show');
 
+// Online stores of the companies: public pages, no login.
+Route::prefix('store/{slug}')->name('store.')->where(['slug' => '[a-z0-9-]+'])->withoutMiddleware([\App\Http\Middleware\HandleInertiaRequests::class])
+    ->controller(\App\Http\Controllers\StorefrontController::class)->group(function () {
+        Route::get('/', 'home')->name('home');
+        Route::get('/products', 'products')->name('products');
+        Route::get('/c/{category}-{name}', 'products')->where(['category' => '[0-9]+', 'name' => '.*'])->name('category');
+        Route::get('/p/{id}-{name}', 'product')->where(['id' => '[0-9]+', 'name' => '.*'])->name('product');
+        Route::get('/cart', 'cart')->name('cart');
+        Route::post('/cart', 'updateCart')->middleware('throttle:120,1')->name('cart.update');
+        Route::get('/checkout', 'checkout')->name('checkout');
+        Route::post('/checkout', 'placeOrder')->middleware('throttle:30,1')->name('checkout.place');
+        Route::get('/track', 'track')->name('track');
+        Route::post('/track', 'findOrder')->middleware('throttle:10,1')->name('track.find');
+        Route::get('/order/{token}', 'order')->where('token', '[A-Za-z0-9]{40}')->name('order');
+        Route::get('/sitemap.xml', 'sitemap')->name('sitemap');
+        Route::get('/{topic}', 'info')->where('topic', 'about|policy')->name('info');
+    });
+
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [UserController::class, 'logout'])->name('logout');
     // A page left open (or a login in another tab) can hold an old token; the page asks for the current one and retries.
@@ -187,6 +205,17 @@ Route::middleware('auth')->group(function () {
             ->whereNumber('business')->name('platform.offline-pos.update');
         Route::put('/platform/companies/{business}/offline-pos/recovery', [\App\Http\Controllers\PosOfflineRecoveryController::class, 'update'])
             ->whereNumber('business')->name('platform.offline-pos.recovery.update');
+        Route::put('/platform/companies/{id}/online-store', [\App\Http\Controllers\OnlineStoreController::class, 'grant'])->whereNumber('id')->name('platform.online-store');
+
+        Route::prefix('online-store')->name('online-store.')->controller(\App\Http\Controllers\OnlineStoreController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'save')->name('save');
+            Route::post('/image', 'image')->name('image');
+            Route::get('/products', 'products')->name('products');
+            Route::post('/products', 'saveProducts')->name('products.save');
+            Route::get('/orders', 'orders')->name('orders');
+            Route::post('/orders/{id}', 'act')->whereNumber('id')->name('orders.act');
+        });
         Route::get('/platform/plans', [\App\Http\Controllers\PlatformController::class, 'plans'])->name('platform.plans.index');
         Route::get('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'index'])->name('platform.notices.index');
         Route::post('/platform/notices', [\App\Http\Controllers\PlatformNoticeController::class, 'save'])->name('platform.notices.store');

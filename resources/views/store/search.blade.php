@@ -1,0 +1,1 @@
+<form class="search" action="{{ $store->link('products') }}" role="search"><input type="search" name="q" value="{{ $search }}" placeholder="Search for products" aria-label="Search for products" maxlength="80"><button aria-label="Search">@include('store.icon', ['icon' => 'search'])</button></form>

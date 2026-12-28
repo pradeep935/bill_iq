@@ -1,0 +1,1 @@
+<a class="cart-link" href="{{ $store->link('cart') }}" aria-label="Cart"><span class="cart-icon">@include('store.icon', ['icon' => 'cart'])<b data-cart-count @if (!$cartCount) hidden @endif>{{ $cartCount }}</b></span><span class="cart-total" data-cart-total>{{ $cartTotal > 0 ? '₹' . number_format($cartTotal, 2) : 'Cart' }}</span></a>

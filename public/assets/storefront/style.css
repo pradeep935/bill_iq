@@ -1,0 +1,8 @@
+@font-face{font-family:"Bodoni Moda";src:url(fonts/bodoni-moda-latin-wght-italic.woff2) format("woff2");font-weight:400 900;font-style:italic;font-display:swap}
+/* Fashion, lifestyle */
+body{--panel:#f7f5f4;--focus:45%}.top{background:var(--tint)}.strip{display:none}.bar{justify-content:center}
+.hero h1{font-family:"Bodoni Moda",Georgia,serif;font-style:italic;font-weight:700;letter-spacing:0;font-size:clamp(2.1rem,5vw,4.3rem);line-height:1.08}.hero{background:linear-gradient(100deg,var(--tint2),color-mix(in srgb,var(--brand) 32%,#fff))}.hero .wrap{min-height:clamp(320px,38vw,540px)}
+.tiles{justify-content:safe center;gap:20px}.tiles a{flex:0 0 120px}.tiles span{width:96px;height:96px}
+.offer{background:color-mix(in srgb,var(--brand) 26%,#fff);color:var(--ink)}.offer .btn{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:34px 22px}.card{border:0;border-radius:0;box-shadow:none!important}.card-pic{aspect-ratio:3/4;border-radius:12px;background:var(--panel)}.card-pic img{object-fit:cover}.card-pic .off{right:auto;left:12px;top:12px}.card-body{padding:14px 2px}.promises{margin-top:44px;background:none;border-block:1px solid var(--line);border-radius:0}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}.tiles{justify-content:flex-start;gap:8px}.tiles a{flex-basis:84px}.tiles span{width:68px;height:68px}.hero .wrap{min-height:260px}}

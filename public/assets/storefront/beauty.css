@@ -1,0 +1,9 @@
+@font-face{font-family:"Bodoni Moda";src:url(fonts/bodoni-moda-latin-wght-italic.woff2) format("woff2");font-weight:400 900;font-style:italic;font-display:swap}
+/* Cosmetics, skincare */
+.strip{display:none}.bar{justify-content:center}.brand{letter-spacing:0}
+.hero h1{font-family:"Bodoni Moda",Georgia,serif;font-style:italic;font-weight:700;letter-spacing:0;font-size:clamp(2rem,4.6vw,3.9rem);line-height:1.1}.hero{background:radial-gradient(circle at 78% 50%,color-mix(in srgb,var(--brand) 34%,#fff),var(--tint) 62%)}
+.tiles{justify-content:safe center;gap:24px}.tiles a{flex:0 0 116px}.tiles span{width:92px;height:92px}
+.offer{background:var(--tint2);color:var(--ink)}.offer .btn{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.sec{justify-content:center;flex-wrap:wrap;gap:4px 20px}.sec h2{flex-basis:100%;text-align:center}
+.grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:26px}.card{border:0;border-radius:22px;background:var(--tint)}.card-pic{margin:14px 14px 0;border-radius:16px;background:#fff}.card-body{padding:16px 18px 20px;text-align:center}.promises{margin-top:40px;border-radius:22px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{border-radius:16px}.card-pic{margin:8px 8px 0}.card-body{padding:10px 10px 12px}.tiles{justify-content:flex-start;gap:8px}.tiles a{flex-basis:84px}.tiles span{width:68px;height:68px}}

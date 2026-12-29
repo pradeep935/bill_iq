@@ -38,31 +38,59 @@ const receipt = reactive({ branch_id: '', warehouse_id: '', purchase_order_id: '
 
 const tabs = ['dashboard', 'sales-orders', 'challans', 'requisitions', 'purchase-orders', 'grn', 'reports'];
 // Dashboard: only what belongs to this page, each card opens the list it counts.
-const dashCards = computed(() => {
-    const d = dashboard.value || {};
-    const sales = [
-        { key: 'dispatch', label: 'Challans waiting to be sent', value: d.pending_dispatch || 0, hint: 'Saved as draft, stock not reduced yet', tab: 'challans', tone: 'warn' },
-        { key: 'orders', label: 'Open sales orders', value: d.pending_sales_orders || 0, hint: 'Being processed, not fully delivered', tab: 'sales-orders', tone: 'blue' },
-        { key: 'back', label: 'Back orders', value: d.pending_back_orders || 0, hint: 'Goods short in stock, still to deliver', tab: 'reports', tone: 'bad' },
-        { key: 'quotes', label: 'Open quotations', value: d.pending_quotations || 0, hint: `Worth ₹${money(d.quotation_value)} sent or accepted`, tab: 'sales-orders', tone: 'ok' },
-    ];
-    const purchase = [
-        { key: 'po', label: 'Open purchase orders', value: d.pending_purchase_orders || 0, hint: 'Not fully received yet', tab: 'purchase-orders', tone: 'blue' },
-        { key: 'grn', label: 'Goods receipts to finish', value: d.pending_goods_receipt || 0, hint: 'Saved as draft, stock not added yet', tab: 'grn', tone: 'warn' },
-        { key: 'confirm', label: 'Waiting for supplier', value: d.pending_supplier_confirmation || 0, hint: 'Supplier has not confirmed the order', tab: 'purchase-orders', tone: 'bad' },
-        { key: 'back', label: 'Back orders', value: d.pending_back_orders || 0, hint: 'Short supply, still to receive', tab: 'reports', tone: 'ok' },
-    ];
-    return scope.value === 'purchase' ? purchase : sales;
-});
-// The entry form opens itself when the page loads with action=create.
+const icons = {
+    sale: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+    purchase: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
+    truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+    box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    list: '<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+    down: '<path d="M12 4v14"/><path d="m6 12 6 6 6-6"/>',
+};
+const ico = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.sale}</svg>`;
 const toneOf = (status) => ({ draft: 'wait', pending: 'wait', approved: 'info', processing: 'info', sent: 'info', confirmed: 'info', dispatched: 'ok', delivered: 'ok', received: 'ok', completed: 'ok', reserved: 'ok', cancelled: 'bad', rejected: 'bad', open: 'wait' }[String(status || '').toLowerCase()] || '');
 const words = (status) => { const text = String(status || '—').replace(/_/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); };
 const niceDate = (value) => { const [y, m, d] = String(value || '').slice(0, 10).split('-'); return y && m && d ? `${d}/${m}/${y}` : '—'; };
+// The entry form opens itself when the page loads with action=create.
 const startNew = (target) => { window.location.href = `${window.location.pathname}?tab=${target}&action=create`; };
-const dashActions = computed(() => scope.value === 'purchase'
-    ? [{ label: '+ New Purchase Order', tab: 'purchase-orders' }, { label: '+ Receive Goods', tab: 'grn' }, { label: '+ New Requisition', tab: 'requisitions' }]
-    : [{ label: '+ New Delivery Challan', tab: 'challans' }, { label: '+ New Sales Order', tab: 'sales-orders' }]);
 const visibleTabs = computed(() => scope.value === 'purchase' ? tabs.filter((t) => !['sales-orders', 'challans'].includes(t)) : tabs.filter((t) => !['requisitions', 'purchase-orders', 'grn'].includes(t)));
+const notBilled = computed(() => challans.value.filter((c) => ['dispatched', 'delivered'].includes(c.status) && !c.billed_voucher_id).length);
+// Top numbers, what needs doing, and the latest papers: the same layout as the Business Dashboard.
+const dashCards = computed(() => {
+    const d = dashboard.value || {};
+    return scope.value === 'purchase' ? [
+        { key: 'po', icon: 'purchase', label: 'Open purchase orders', value: d.pending_purchase_orders || 0, hint: 'Not fully received yet', tab: 'purchase-orders', tone: 'buy' },
+        { key: 'grn', icon: 'box', label: 'Goods receipts to finish', value: d.pending_goods_receipt || 0, hint: 'Saved as draft, stock not added', tab: 'grn', tone: 'sale' },
+        { key: 'confirm', icon: 'clock', label: 'Waiting for supplier', value: d.pending_supplier_confirmation || 0, hint: 'Supplier has not confirmed', tab: 'purchase-orders', tone: 'out' },
+        { key: 'back', icon: 'down', label: 'Back orders', value: d.pending_back_orders || 0, hint: 'Short supply, still to receive', tab: 'reports', tone: 'in' },
+    ] : [
+        { key: 'orders', icon: 'sale', label: 'Open sales orders', value: d.pending_sales_orders || 0, hint: 'Not fully delivered yet', tab: 'sales-orders', tone: 'sale' },
+        { key: 'quote', icon: 'list', label: 'Quotation value', value: `₹${money(d.quotation_value)}`, hint: `${d.pending_quotations || 0} open quotations`, tab: 'sales-orders', tone: 'in' },
+        { key: 'dispatch', icon: 'truck', label: 'Challans to send', value: d.pending_dispatch || 0, hint: 'Draft, stock not reduced', tab: 'challans', tone: 'buy' },
+        { key: 'back', icon: 'down', label: 'Back orders', value: d.pending_back_orders || 0, hint: 'Short in stock, still to deliver', tab: 'reports', tone: 'out' },
+    ];
+});
+const dashPending = computed(() => {
+    const d = dashboard.value || {};
+    return scope.value === 'purchase' ? [
+        { key: 'a', count: d.pending_goods_receipt || 0, label: 'Goods receipts to finish', hint: 'Add the received goods to stock', tab: 'grn' },
+        { key: 'b', count: d.pending_supplier_confirmation || 0, label: 'Orders waiting for the supplier', hint: 'Follow up and mark confirmed', tab: 'purchase-orders' },
+        { key: 'c', count: d.pending_purchase_orders || 0, label: 'Purchase orders still open', hint: 'Goods not fully received', tab: 'purchase-orders' },
+        { key: 'd', count: d.pending_back_orders || 0, label: 'Back orders', hint: 'Short supply, still to receive', tab: 'reports' },
+    ] : [
+        { key: 'a', count: d.pending_dispatch || 0, label: 'Challans waiting to be sent', hint: 'Reduce stock when the goods leave', tab: 'challans' },
+        { key: 'b', count: notBilled.value, label: 'Challans sent but not billed', hint: 'Use “Create Bill” on each', tab: 'challans' },
+        { key: 'c', count: d.pending_sales_orders || 0, label: 'Sales orders still open', hint: 'Reserve stock and deliver', tab: 'sales-orders' },
+        { key: 'd', count: d.pending_back_orders || 0, label: 'Back orders', hint: 'Short in stock, still to deliver', tab: 'reports' },
+    ];
+});
+const pendingOpen = computed(() => dashPending.value.filter((row) => row.count).length);
+const dashRecent = computed(() => scope.value === 'purchase'
+    ? { title: 'Recent Purchase Orders', tab: 'purchase-orders', rows: purchaseOrders.value.slice(0, 5).map((p) => ({ id: p.id, name: p.supplier?.name || '—', sub: `${p.po_number} · ${niceDate(p.po_date || p.created_at)}`, amount: p.grand_total, status: p.status, print: () => printDoc('Purchase Order', p.po_number, p) })) }
+    : { title: 'Recent Challans', tab: 'challans', rows: challans.value.slice(0, 5).map((c) => ({ id: c.id, name: c.customer?.customer_name || '—', sub: `${c.challan_number} · ${niceDate(c.challan_date)}`, amount: null, status: c.status, print: () => printDoc('Delivery Challan', c.challan_number, c) })) });
+const dashActions = computed(() => scope.value === 'purchase'
+    ? [{ label: 'New Purchase Order', icon: 'purchase', tab: 'purchase-orders', main: true }, { label: 'Receive Goods', icon: 'box', tab: 'grn' }, { label: 'New Requisition', icon: 'list', tab: 'requisitions' }]
+    : [{ label: 'New Delivery Challan', icon: 'truck', tab: 'challans', main: true }, { label: 'New Sales Order', icon: 'sale', tab: 'sales-orders' }]);
 const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const qty = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const nameOf = (rows, id, key = 'name') => rows.find((r) => Number(r.id) === Number(id))?.[key] || '';
@@ -178,15 +206,41 @@ onMounted(load);
             <div v-if="errors.form" class="alert">{{ errors.form[0] }}</div>
             <div v-if="Object.keys(errors).length && !errors.form" class="alert">{{ Object.values(errors)[0]?.[0] }}</div>
 
-            <section v-if="tab === 'dashboard'" class="dash">
-                <div class="dash-actions"><span>Start here</span><button v-for="a in dashActions" :key="a.label" type="button" class="dash-new" @click="startNew(a.tab)">{{ a.label }}</button></div>
-                <div class="dash-grid">
-                    <button v-for="card in dashCards" :key="card.key + card.label" type="button" class="dash-card" :class="[card.tone, { zero: !card.value }]" @click="tab = card.tab">
+            <section v-if="tab === 'dashboard'" class="od">
+                <div class="od-kpis">
+                    <button v-for="card in dashCards" :key="card.key" type="button" class="od-kpi" :class="card.tone" @click="tab = card.tab">
+                        <span class="od-ico" v-html="ico(card.icon)"></span>
+                        <span class="od-lab">{{ card.label }}</span>
                         <strong>{{ card.value }}</strong>
-                        <b>{{ card.label }}</b>
                         <small>{{ card.hint }}</small>
-                        <em>{{ card.value ? 'Open list' : 'Nothing pending' }}</em>
                     </button>
+                </div>
+                <div class="od-panel">
+                    <h2>What do you want to do?</h2>
+                    <div class="od-actions">
+                        <button v-for="a in dashActions" :key="a.label" type="button" class="od-act" :class="{ main: a.main }" @click="startNew(a.tab)"><span v-html="ico(a.icon)"></span>{{ a.label }}</button>
+                    </div>
+                </div>
+                <div class="od-cols">
+                    <div class="od-panel">
+                        <div class="od-head"><h2>Pending Actions</h2><em :class="{ clear: !pendingOpen }">{{ pendingOpen ? `${pendingOpen} need attention` : 'All clear' }}</em></div>
+                        <div class="od-pending">
+                            <button v-for="row in dashPending" :key="row.key" type="button" class="od-row" :class="{ done: !row.count }" @click="tab = row.tab">
+                                <b>{{ row.count }}</b><span><strong>{{ row.label }}</strong><small>{{ row.count ? row.hint : 'Nothing pending' }}</small></span><i aria-hidden="true">›</i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="od-panel">
+                        <div class="od-head"><h2>{{ dashRecent.title }}</h2><button type="button" class="od-link" @click="tab = dashRecent.tab">View all</button></div>
+                        <ul v-if="dashRecent.rows.length" class="od-recent">
+                            <li v-for="row in dashRecent.rows" :key="row.id">
+                                <span class="od-main"><strong>{{ row.name }}</strong><small>{{ row.sub }}</small></span>
+                                <span class="od-money"><strong v-if="row.amount !== null">₹{{ money(row.amount) }}</strong><span class="ord-badge" :class="toneOf(row.status)">{{ words(row.status) }}</span></span>
+                                <button type="button" class="od-print" @click="row.print()">Print</button>
+                            </li>
+                        </ul>
+                        <p v-else-if="!loading" class="od-none">Nothing here yet. Use “What do you want to do?” to make the first one.</p>
+                    </div>
                 </div>
             </section>
 
@@ -280,4 +334,25 @@ onMounted(load);
 .ord-act{text-align:right;white-space:nowrap}.ord-act>*{margin-left:8px}.ord-act button{min-height:36px;padding:6px 14px;font-size:13px;font-weight:700;white-space:nowrap}.ord-act .ord-main{color:#fff;background:#2457d6;border-color:#2457d6}
 .ord-sub{margin:20px 0 10px;color:#1f2d46;font-size:15px}.rep-cards{margin:16px 0}.rep-cards .dash-card{cursor:default}.rep-cards .dash-card:hover{transform:none;box-shadow:none}
 @media(max-width:700px){.ord-table thead{display:none}.ord-table,.ord-table tbody,.ord-table tr,.ord-table td{display:block}.ord-table tr{margin-bottom:10px;padding:8px 4px;border:1px solid #e3e9f2;border-radius:10px}.ord-table td{padding:5px 12px;border:0}.ord-table .num{text-align:left}.ord-act{text-align:left;padding-top:8px!important}.ord-act>*{margin:0 8px 6px 0}.ord-empty{border:0}}
+
+.od{display:grid;gap:16px;margin-bottom:18px;color:#17233b}
+.od-panel{min-width:0;padding:18px;background:#fff;border:1px solid #e3e9f2;border-radius:14px}.od-panel h2{margin:0 0 14px;font-size:16px;font-weight:800}.od-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.od-head h2{margin:0}
+.od-head em{padding:3px 10px;color:#b54708;background:#fff4e5;border-radius:999px;font-size:12px;font-style:normal;font-weight:700}.od-head em.clear{color:#168757;background:#eaf8f1}.od-link{padding:0;color:#2457d6;background:none;border:0;font-size:13px;font-weight:700;cursor:pointer}
+.od-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.od-kpi{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;align-items:center;padding:18px;text-align:left;background:#fff;border:1px solid #e3e9f2;border-radius:14px;cursor:pointer;transition:box-shadow .15s,transform .15s}.od-kpi:hover{box-shadow:0 10px 26px rgba(15,34,66,.1);transform:translateY(-1px)}
+.od-ico{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;border-radius:12px}.od-ico :deep(svg){width:20px;height:20px}
+.od-lab{color:#667085;font-size:13px;font-weight:700}.od-kpi strong{font-size:23px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}.od-kpi small{grid-column:1/-1;margin-top:10px;color:#758197;font-size:12px}
+.od-kpi.in .od-ico{color:#168757;background:#e7f7ef}.od-kpi.in strong{color:#12704a}.od-kpi.out .od-ico{color:#c4323d;background:#fdecee}.od-kpi.out strong{color:#b02a34}.od-kpi.sale .od-ico{color:#2457d6;background:#eaf1ff}.od-kpi.buy .od-ico{color:#b45309;background:#fff3e0}
+.od-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.od-act{display:grid;justify-items:center;gap:8px;padding:14px 8px;color:#17233b;background:#fff;border:1px solid #e3e9f2;border-radius:12px;font-size:13px;font-weight:700;cursor:pointer;transition:border-color .15s,background .15s}.od-act:hover{border-color:#2457d6;background:#f5f8ff}
+.od-act span{display:grid;place-items:center;width:42px;height:42px;color:#2457d6;background:#eaf1ff;border-radius:50%}.od-act span :deep(svg){width:21px;height:21px}
+.od-act.main{color:#fff;background:#2457d6;border-color:#2457d6}.od-act.main:hover{background:#1d49b8}.od-act.main span{color:#2457d6;background:#fff}
+.od-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.od-pending{display:grid;gap:8px}.od-row{display:grid;grid-template-columns:52px minmax(0,1fr) 12px;align-items:center;gap:10px;padding:10px 12px;text-align:left;background:#fff;border:1px solid #e8edf5;border-radius:10px;cursor:pointer}.od-row:hover{border-color:#2457d6;background:#f5f8ff}
+.od-row b{color:#b54708;font-size:17px;font-weight:800;text-align:center}.od-row span{display:grid}.od-row strong{font-size:13px}.od-row small{color:#758197;font-size:11px}.od-row i{color:#98a2b3;font-size:18px;font-style:normal}.od-row.done b{color:#168757}
+.od-recent{margin:0;padding:0;list-style:none}.od-recent li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #eef2f7}.od-recent li:last-child{border-bottom:0}
+.od-main{display:grid;min-width:0}.od-main strong{overflow:hidden;font-size:13px;text-overflow:ellipsis;white-space:nowrap}.od-main small{color:#758197;font-size:11px}.od-money{display:grid;justify-items:end;gap:3px;font-size:13px}
+.od-print{padding:5px 12px;color:#2457d6;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer}.od-none{margin:0;padding:18px 0;color:#758197;font-size:13px;text-align:center}
+@media(max-width:1100px){.od-cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.od-kpis{grid-template-columns:1fr}.od-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.od-row{grid-template-columns:44px minmax(0,1fr) 12px}}
 </style>

@@ -18,6 +18,8 @@ const sales = ref([]);
 // Columns that carry no information (same value on every row) are hidden so the money columns stay visible.
 const showLocation = computed(() => new Set((sales.value || []).map((row) => `${row.branch}|${row.warehouse}`)).size > 1);
 const showMobile = computed(() => (sales.value || []).some((row) => row.customer_mobile));
+const profitShown = (row) => ['approved', 'confirmed', 'posted', 'completed'].includes(row.status) && row.profit !== undefined && row.profit !== null;
+const profitTone = (row) => (profitShown(row) && Number(row.profit) < 0 ? 'loss' : 'gain');
 const showType = computed(() => new Set((sales.value || []).map((row) => row.invoice_type)).size > 1);
 const typeLabel = (value) => String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 const references = ref({ customers: [], branches: [], warehouses: [], payment_methods: [] });
@@ -187,6 +189,10 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
                     <span>Today’s Sales</span><strong>{{ formatMoney(reports.today_total) }}</strong>
                     <small>{{ formatMoney(reports.today_paid) }} received · tap to see</small>
                 </button>
+                <div v-if="reports.can_see_profit" :class="['si-card', 'profit', { loss: Number(reports.today_profit) < 0 }]">
+                    <span>Today’s Profit</span><strong>{{ formatMoney(reports.today_profit) }}</strong>
+                    <small>Estimate: sales without GST minus the cost of goods</small>
+                </div>
                 <button type="button" class="si-card due" @click="quickFilter('due')">
                     <span>To Collect</span><strong>{{ formatMoney(reports.outstanding) }}</strong>
                     <small>See unpaid bills</small>
@@ -216,24 +222,25 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
                     <label v-if="references.warehouses?.length > 1">Warehouse<select v-model="filters.warehouse_id"><option value="">All</option><option v-for="w in references.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select></label>
                     <div class="si-filter-actions"><button type="button" class="primary" @click="applyFilters">Apply</button><button type="button" @click="clearFilters">Clear Filters</button></div>
                 </div>
-                <div class="table-wrapper" :class="{ 'is-refreshing': loading }"><table class="si-table"><thead><tr><th>Bill no.</th><th>Date</th><th>Customer</th><th v-if="showMobile">Mobile</th><th v-if="showLocation">Branch</th><th v-if="showLocation">Warehouse</th><th v-if="showType">Type</th><th class="num">Amount</th><th class="num">Due</th><th>Status</th><th></th></tr></thead><tbody><tr v-for="row in sales" :key="row.id">
+                <div class="table-wrapper" :class="{ 'is-refreshing': loading }"><table class="si-table"><thead><tr><th>Bill no.</th><th>Date</th><th>Customer</th><th v-if="showMobile" class="col-mobile">Mobile</th><th v-if="showLocation">Branch</th><th v-if="showLocation">Warehouse</th><th v-if="showType">Type</th><th class="num">Amount</th><th v-if="reports.can_see_profit" class="num" title="Sales without GST minus cost of goods (estimate)">Profit</th><th class="num">Due</th><th>Status</th><th></th></tr></thead><tbody><tr v-for="row in sales" :key="row.id">
                     <td data-label="Bill no."><button type="button" class="si-number" @click="viewSale(row)">{{ row.invoice_number }}</button></td>
                     <td data-label="Date">{{ formatDate(row.invoice_date) }}</td>
-                    <td data-label="Customer" class="si-customer">{{ row.customer }}</td>
-                    <td v-if="showMobile" data-label="Mobile">{{ row.customer_mobile || '-' }}</td>
+                    <td data-label="Customer" class="si-customer">{{ row.customer }}<small v-if="showMobile && row.customer_mobile" class="si-mob">{{ row.customer_mobile }}</small></td>
+                    <td v-if="showMobile" data-label="Mobile" class="col-mobile">{{ row.customer_mobile || '-' }}</td>
                     <td v-if="showLocation" data-label="Branch">{{ row.branch || '-' }}</td>
                     <td v-if="showLocation" data-label="Warehouse">{{ row.warehouse || '-' }}</td>
                     <td v-if="showType" data-label="Type">{{ typeLabel(row.invoice_type) }}</td>
                     <td data-label="Amount" class="num"><b>{{ formatMoney(row.grand_total) }}</b></td>
+                    <td v-if="reports.can_see_profit" data-label="Profit" class="num" :class="profitTone(row)"><small class="pf-lab">Profit </small>{{ profitShown(row) ? formatMoney(row.profit) : '—' }}</td>
                     <td data-label="Due" class="num" :class="{ due: dueOf(row) > 0 }">{{ dueOf(row) > 0 ? formatMoney(dueOf(row)) : '—' }}</td>
                     <td data-label="Status"><span class="badge" :class="stateOf(row).tone">{{ stateOf(row).label }}</span></td>
                     <td class="si-actions"><div class="row-actions">
                         <button v-if="['draft','hold'].includes(row.status)" type="button" class="primary si-quick" title="Open this bill in POS to finish it" @click="completeInPos(row)">Complete</button>
                         <button v-else-if="['approved','confirmed'].includes(row.status)" type="button" class="si-quick" @click="printSale(row)">Print</button>
-                        <button v-if="canReceive(row)" type="button" class="si-receive" @click="closeActionMenu(); payingSale = row">Receive Payment</button>
+                        <button v-if="canReceive(row)" type="button" class="si-receive" @click="closeActionMenu(); payingSale = row"><span class="rp-full">Receive Payment</span><span class="rp-short">Receive</span></button>
                         <RowActionMenu :open="openActionMenuId === row.id" :show-view="false" more-label="More" more-title="Invoice actions" @toggle="toggleActionMenu(row)" @close="closeActionMenu"><button type="button" @click="viewSale(row); closeActionMenu()">View</button><button type="button" @click="printSale(row); closeActionMenu()">Preview / Print A4</button><button type="button" @click="printSale(row, 'thermal'); closeActionMenu()">Print 80mm</button><button v-if="['approved','confirmed'].includes(row.status)" type="button" @click="sendingSale = row; closeActionMenu()">Send on BillIQ</button><button v-if="canEdit(row)" type="button" @click="editSale(row)">Edit</button><button v-if="canDispatch(row)" type="button" @click="dispatchSale = row; closeActionMenu()">Dispatch / e-Way Bill</button><button v-if="['draft','hold'].includes(row.status)" type="button" @click="simpleAction(SalesApi.approveSale,row,'Post invoice?'); closeActionMenu()">Post</button><button type="button" @click="simpleAction(SalesApi.duplicateSale,row); closeActionMenu()">Copy</button><button v-if="['draft','hold'].includes(row.status)" type="button" class="danger" @click="simpleAction(SalesApi.cancelSale,row,'Cancel invoice?'); closeActionMenu()">Cancel</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="closeActionMenu(); removeDuplicate(row)">Remove duplicate</button><button v-if="isAdmin && ['approved','confirmed'].includes(row.status)" type="button" class="danger" @click="reverseSale(row); closeActionMenu()">Reverse</button></RowActionMenu>
                     </div></td>
-                </tr><tr v-if="!sales.length && !loading"><td colspan="11" class="empty">No bills found. <button v-if="activeChip !== 'all'" type="button" class="si-number" @click="clearFilters">Show all bills</button></td></tr></tbody></table></div>
+                </tr><tr v-if="!sales.length && !loading"><td colspan="12" class="empty">No bills found. <button v-if="activeChip !== 'all'" type="button" class="si-number" @click="clearFilters">Show all bills</button></td></tr></tbody></table></div>
                 <div class="pagination"><button :disabled="pagination.current_page <= 1 || loading" @click="loadSales(pagination.current_page - 1)">Previous</button><span>{{ loading ? 'Loading…' : `${pagination.from || 0}-${pagination.to || 0} of ${pagination.total || 0}` }}</span><button :disabled="pagination.current_page >= pagination.last_page || loading" @click="loadSales(pagination.current_page + 1)">Next</button></div>
             </section>
             <ReceivePayment v-if="payingSale" :sale="payingSale" @close="payingSale = null" @saved="paymentSaved" />
@@ -291,7 +298,13 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
 .invoice-modal-full{grid-template-rows:auto auto minmax(0,1fr);width:100vw;height:100vh;background:#f3f6fa;border:0;border-radius:0}.invoice-modal-head{background:#fff!important;padding:10px 18px!important}.invoice-modal-title{min-width:0}.invoice-modal-title span{display:block}.invoice-modal-title h2{font-size:18px!important;line-height:1.1}.invoice-modal-title p{margin:3px 0 0;color:#69758a;font-size:12px;font-weight:750}.invoice-modal-actions button{min-height:34px;padding:7px 12px;border-radius:8px}.invoice-modal-actions .invoice-close{color:#d23f49;background:#fff3f4;border-color:#ffd6da}.invoice-modal-summary-compact{display:grid;grid-template-columns:minmax(260px,1.8fr) repeat(3,minmax(140px,1fr));gap:8px;padding:8px 18px;background:#eef3f9;border-bottom:1px solid #dfe6ef}.invoice-modal-summary-compact>div{min-width:0;padding:8px 10px;background:#fff;border:1px solid #dfe6ef;border-radius:8px}.invoice-modal-summary-compact span{display:block;color:#69758a;font-size:9px;font-weight:850;text-transform:uppercase}.invoice-modal-summary-compact strong{display:block;margin-top:3px;color:#142139;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.invoice-modal-summary-compact small{display:block;margin-top:2px;color:#7a869a;font-size:10px;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.invoice-modal-summary-compact .badge{display:inline-flex;margin-top:1px}.invoice-preview-full{min-height:0;margin:0;overflow:hidden;background:#e8edf4;border:0;border-radius:0;box-shadow:none}.invoice-preview-full iframe{display:block;width:100%;height:100%;border:0;background:#fff}@media(max-width:900px){.invoice-modal-summary-compact{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 10px}}@media(max-width:700px){.invoice-modal-title h2{font-size:16px!important}.invoice-modal-summary-compact{grid-template-columns:1fr;padding:8px}.invoice-modal-actions{display:grid;grid-template-columns:1fr 1fr 1fr}.invoice-modal-actions button{width:100%;padding:8px 6px}.invoice-preview-full{min-height:0}}
 :global(body.invoice-preview-open){overflow:hidden}.invoice-modal-backdrop{display:flex!important;align-items:stretch!important;justify-content:center!important;padding:0!important;background:#eef3f9!important}.invoice-modal.invoice-modal-full{position:relative!important;display:flex!important;flex-direction:column!important;width:100vw!important;height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;background:#f3f6fa!important}.invoice-modal-head{flex:0 0 auto}.invoice-modal-summary-compact{flex:0 0 auto}.invoice-preview-full{flex:1 1 auto!important;min-height:0!important;overflow:auto!important;-webkit-overflow-scrolling:touch!important;padding:18px!important}.invoice-preview-full iframe{display:block!important;width:min(100%,1120px)!important;min-height:calc(100dvh - 170px)!important;height:1280px!important;margin:0 auto!important;background:#fff!important;border:1px solid #d8e0eb!important;border-radius:8px!important;box-shadow:0 14px 34px rgba(15,23,42,.12)!important}@media(max-width:700px){.invoice-modal-actions{grid-template-columns:1fr 1fr auto}.invoice-preview-full{padding:8px!important}.invoice-preview-full iframe{width:100%!important;height:1180px!important;border-radius:0!important}}
 .invoice-floating-close{position:fixed;top:14px;right:18px;z-index:1305;min-height:36px;padding:8px 13px;color:#fff;background:#d23f49;border-color:#d23f49;box-shadow:0 12px 28px rgba(15,23,42,.22)}
-.si-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.si-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
+.si-card.profit{border-left-color:#168757;cursor:default}.si-card.profit:hover{border-color:#dfe6ef;box-shadow:none}.si-card.profit strong{color:#0f7a4a}.si-card.profit.loss{border-left-color:#d23f49}.si-card.profit.loss strong{color:#b02a34}
+.si-table td.gain{color:#0f7a4a;font-weight:700}.si-table td.loss{color:#b02a34;font-weight:700}
+.si-mob,.rp-short,.pf-lab{display:none}.si-receive span{color:inherit;font:inherit}
+@media(min-width:761px) and (max-width:1360px){.si-table td.si-customer{width:130px;min-width:130px;max-width:130px;overflow-wrap:anywhere}.si-table td[data-label=Date]{white-space:nowrap}}
+@media(min-width:761px) and (max-width:1600px){.col-mobile{display:none}.si-mob{display:block;color:#758197;font-size:11px;font-weight:500}.rp-full{display:none}.rp-short{display:inline}}
+@media(min-width:761px) and (max-width:1600px){.si-table th,.si-table td{padding-left:7px;padding-right:7px}.si-actions .row-actions{gap:6px}.si-actions .row-actions button{padding:7px 10px}.si-quick{min-width:0}.si-table td.si-customer{max-width:170px}}
 .si-card{display:grid;gap:3px;justify-items:start;padding:14px 16px;text-align:left;background:#fff;border:1px solid #dfe6ef;border-left:4px solid #2457d6;border-radius:12px;box-shadow:none}
 .si-card:hover{border-color:#2457d6;box-shadow:0 6px 18px rgba(36,87,214,.12)}
 .si-card span{color:#5f6d82;font-size:12px;font-weight:800}.si-card strong{color:#142139;font-size:26px;font-weight:900;line-height:1.2}.si-card small{color:#758197;font-size:12px;font-weight:500}
@@ -319,6 +332,7 @@ onUnmounted(() => { window.removeEventListener('popstate', fromUrl); window.remo
 .si-table td{padding:2px 0;border:0;white-space:normal;min-width:0}
 .si-table td.si-customer{grid-column:1/-1;min-width:0;font-weight:800}
 .si-table td[data-label="Due"]::before{content:'Due ';color:#8490a2;font-size:11px}
+.pf-lab{display:inline;color:#8490a2;font-size:11px;font-weight:500}
 .si-table td.si-actions{grid-column:1/-1;width:auto;padding-top:8px}
 .si-table td.empty{grid-column:1/-1}
 }

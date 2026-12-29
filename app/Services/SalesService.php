@@ -44,6 +44,7 @@ class SalesService
     public function list(array $filters = [])
     {
         $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+        $seeProfit = $this->mayHaveProfit();
 
         $query = SalesVoucher::query()
             ->with(['customer', 'branch', 'warehouse', 'salesperson', 'creator', 'items', 'payments.method'])
@@ -87,7 +88,28 @@ class SalesService
             ->orderByRaw('LENGTH(invoice_number) DESC')
             ->orderByDesc('invoice_number')
             ->orderByDesc('id')
-            ->paginate($perPage);
+            ->paginate($perPage)
+            ->through(function (SalesVoucher $voucher) use ($seeProfit) {
+                if ($seeProfit) {
+                    $voucher->setAttribute('profit', $this->billProfit($voucher));
+                }
+
+                return $voucher;
+            });
+    }
+
+    /** Only people who may open Reports see what the goods cost. */
+    private function mayHaveProfit(): bool
+    {
+        return AppController::canOpen('reports');
+    }
+
+    /** Sales value without GST minus the cost the goods left at. GST is not income. An estimate: returns are not taken off. */
+    private function billProfit(SalesVoucher $voucher): float
+    {
+        $cost = $voucher->items->sum(fn ($item) => (float) ($item->getRawOriginal('cost_rate') ?? 0) * ((float) $item->quantity + (float) ($item->free_quantity ?? 0)));
+
+        return round((float) $voucher->taxable_amount - $cost, 2);
     }
 
     /**
@@ -858,12 +880,24 @@ class SalesService
             'tax_summary' => (clone $base)->selectRaw('tax_type, SUM(taxable_amount) as taxable, SUM(cgst_amount) as cgst, SUM(sgst_amount) as sgst, SUM(igst_amount) as igst, SUM(cess_amount) as cess')->groupBy('tax_type')->get(),
             'outstanding' => (clone $base)->where('balance_amount', '>', 0)->sum('balance_amount'),
             'cancelled' => AppController::applyTenantScope(SalesVoucher::query(), 'sales_vouchers')->where('status', 'cancelled')->whereBetween('invoice_date', [$monthStart, $monthEnd])->count(),
+            'can_see_profit' => $this->mayHaveProfit(),
+            'today_profit' => $this->mayHaveProfit() ? $this->profitOf((clone $base)->whereDate('invoice_date', $today)) : null,
             'today_total' => (clone $base)->whereDate('invoice_date', $today)->sum('grand_total'),
             'today_paid' => (clone $base)->whereDate('invoice_date', $today)->sum('paid_amount'),
             'today_balance' => (clone $base)->whereDate('invoice_date', $today)->sum('balance_amount'),
             'draft_count' => AppController::applyTenantScope(SalesVoucher::query(), 'sales_vouchers')->where('status', 'draft')->count(),
             'held_count' => AppController::applyTenantScope(SalesVoucher::query(), 'sales_vouchers')->where('status', 'hold')->count(),
         ];
+    }
+
+    /** Profit of the bills the query selects: their value without GST minus the cost of their goods. */
+    private function profitOf(Builder $bills): float
+    {
+        $value = (float) (clone $bills)->sum('taxable_amount');
+        $cost = (float) DB::table('sales_items')->whereIn('sales_voucher_id', (clone $bills)->select('sales_vouchers.id'))
+            ->selectRaw('COALESCE(SUM(COALESCE(cost_rate, 0) * (COALESCE(quantity, 0) + COALESCE(free_quantity, 0))), 0) as cost')->value('cost');
+
+        return round($value - $cost, 2);
     }
 
     public function exportRows(array $filters = []): array
@@ -900,6 +934,7 @@ class SalesService
             'business_id' => $voucher->business_id,
             'voucher_number' => $voucher->voucher_number,
             'invoice_number' => $voucher->invoice_number,
+            'profit' => $voucher->getAttribute('profit'),
             'invoice_date' => optional($voucher->invoice_date)->format('Y-m-d'),
             'invoice_datetime' => optional($voucher->approved_at ?: $voucher->created_at)->format('Y-m-d H:i'),
             'due_date' => optional($voucher->due_date)->format('Y-m-d'),

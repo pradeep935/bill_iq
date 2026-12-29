@@ -2754,4 +2754,43 @@ a.pos-manual-product-button{display:inline-flex;align-items:center;text-decorati
     .pos-customer-field,
     .pos-counter-scope { grid-column: 1 / -1; }
 }
+
+/* Readability: bigger, bolder text on the billing counter. Cashiers read it at arm's length, often in poor light. */
+.pos-saas-page { font-size: 15px; }
+.pos-saas-page :deep(.bill-ui-card-head > div > span) { font-size: 12px; font-weight: 900; }
+.pos-saas-page :deep(.bill-field > span) { font-size: 13px; font-weight: 800; color: #334155; }
+.pos-saas-page :deep(.bill-field input), .pos-saas-page :deep(.bill-field select) { font-size: 15px; font-weight: 600; }
+.pos-saas-page :deep(.bill-status-badge) { font-size: 13px; font-weight: 800; }
+.pos-saas-page :deep(.search-select-label) { font-size: 13px; font-weight: 800; color: #334155; }
+.pos-print-preview span { font-size: 13px; }
+.pos-print-preview small { font-size: 14px; }
+.pos-counter-scope span { font-size: 13px; font-weight: 800; color: #334155; }
+.pos-counter-scope strong { font-size: 15px; font-weight: 800; }
+.pos-add-customer, .pos-manual-product-button, .pos-clear-cart-button, .pos-table-items, .pos-remarks { font-size: 14px; font-weight: 800; }
+.pos-camera-button, .pos-camera-long-label { font-size: 15px; font-weight: 800; }
+.pos-saas-page :deep(.bill-ui-card > div > strong) { font-size: 16px; font-weight: 900; }
+.pos-saas-page :deep(.bill-ui-card > div > span) { font-size: 13px; font-weight: 600; color: #475569; }
+.pos-saas-page :deep(.bill-summary-row) { font-size: 15px; font-weight: 600; color: #1f2937; }
+.pos-saas-page :deep(.bill-summary-row span) { font-size: 15px; font-weight: 600; color: #1f2937; }
+.pos-saas-page :deep(.bill-summary-row strong) { font-size: 15px; font-weight: 800; }
+.pos-saas-page :deep(.bill-summary-row.grand span) { font-size: 17px; font-weight: 900; }
+.pos-saas-page :deep(.bill-summary-row.grand strong) { font-size: 26px; font-weight: 900; }
+.pos-manual-discount select, .pos-manual-discount input { font-size: 15px; font-weight: 600; }
+.pos-manual-discount span, .pos-manual-discount small { font-size: 13px; font-weight: 800; }
+.pos-manual-discount button { font-size: 14px; }
+.pos-saas-page :deep(.bill-payment-methods button) { font-size: 14px; font-weight: 800; min-height: 44px; }
+.pos-saas-page :deep(.bill-payment-hint) { font-size: 14px; font-weight: 700; color: #334155; }
+.pos-saas-page :deep(.bill-payment-balance span) { font-size: 12px; font-weight: 900; }
+.pos-saas-page :deep(.bill-payment-balance strong) { font-size: 16px; font-weight: 900; }
+.pos-post-sale-actions-head span, .pos-post-sale-actions-head strong { font-size: 13px; }
+.pos-post-sale-actions label, .pos-post-sale-actions label span { font-size: 14px; font-weight: 800; }
+.pos-footer-cart strong { font-size: 16px; font-weight: 900; }
+.pos-footer-cart span { font-size: 14px; font-weight: 800; }
+.pos-footer-metrics span { font-size: 13px; font-weight: 800; color: #334155; }
+.pos-action { font-size: 15px; font-weight: 900; }
+.pos-autocomplete small, .pos-autocomplete :deep(small) { font-size: 13.5px; font-weight: 600; color: #475569; }
+.pos-autocomplete strong { font-size: 16px; font-weight: 800; }
+.pos-held-meta, .pos-customer-insight small { font-size: 13px; font-weight: 600; }
+.pos-customer-insight strong, .pos-quick-customer > strong, .pos-held-list strong { font-size: 14px; font-weight: 800; }
+.pos-customer-insight span, .pos-quick-customer label, .pos-customer-lookup { font-size: 13px; font-weight: 800; }
 </style>

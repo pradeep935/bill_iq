@@ -584,7 +584,7 @@ const lineDetails = (item) => {
 
   color: #2563eb;
 
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 950;
 
   letter-spacing: 0.14em;
@@ -722,7 +722,7 @@ const lineDetails = (item) => {
 
   color: #475569;
 
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 900;
 }
 
@@ -738,7 +738,7 @@ const lineDetails = (item) => {
 
   color: #64748b;
 
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 760;
 }
 
@@ -771,14 +771,14 @@ const lineDetails = (item) => {
 
   color: #047857;
 
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 950;
 }
 
 .previous-purchase {
   color: #2563eb;
 
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 760;
 }
 
@@ -805,7 +805,7 @@ const lineDetails = (item) => {
 
   color: #64748b;
 
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 950;
 
   letter-spacing: 0.04em;
@@ -872,7 +872,7 @@ const lineDetails = (item) => {
 
   text-align: center;
 
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 950;
 }
 
@@ -906,7 +906,7 @@ const lineDetails = (item) => {
 
   color: #94a3b8;
 
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 900;
 }
 
@@ -921,7 +921,7 @@ const lineDetails = (item) => {
 
   color: #0f172a;
 
-  font-size: 11px;
+  font-size: 15px;
   font-weight: 950;
 }
 
@@ -932,7 +932,7 @@ const lineDetails = (item) => {
 
   color: #94a3b8;
 
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 750;
 }
 
@@ -957,7 +957,7 @@ const lineDetails = (item) => {
 
   color: #059669;
 
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 900;
 
   white-space: nowrap;
@@ -995,16 +995,16 @@ const lineDetails = (item) => {
 
 /* Item detail */
 .item-detail-row { padding: 0 16px 8px; }
-.item-detail-row input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid #dbe3ef; border-radius: 8px; color: #334155; font-size: 12px; }
-.item-detail-row .detail-toggle { min-height: 0; padding: 0; border: 0; background: none; color: #2457d6; font-size: 11px; font-weight: 800; cursor: pointer; }
+.item-detail-row input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid #dbe3ef; border-radius: 8px; color: #334155; font-size: 14px; }
+.item-detail-row .detail-toggle { min-height: 0; padding: 0; border: 0; background: none; color: #2457d6; font-size: 13px; font-weight: 800; cursor: pointer; }
 
 /* Packet quantities */
 .pack-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px 12px; }
-.pack-chip { display: grid; gap: 1px; min-width: 74px; min-height: 40px; padding: 5px 10px; border: 1px solid #dbe3ef; border-radius: 8px; background: #fff; color: #334155; font-size: 11px; font-weight: 900; cursor: pointer; }
-.pack-chip small { color: #047857; font-size: 10px; font-weight: 800; }
+.pack-chip { display: grid; gap: 1px; min-width: 74px; min-height: 40px; padding: 5px 10px; border: 1px solid #dbe3ef; border-radius: 8px; background: #fff; color: #334155; font-size: 13px; font-weight: 900; cursor: pointer; }
+.pack-chip small { color: #047857; font-size: 12px; font-weight: 800; }
 .pack-chip.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-.pack-custom { display: flex; align-items: center; gap: 6px; color: #64748b; font-size: 11px; font-weight: 800; }
-.pack-custom input { width: 96px; height: 38px; padding: 0 8px; border: 1px solid #dbe3ef; border-radius: 8px; font-size: 12px; font-weight: 800; }
+.pack-custom { display: flex; align-items: center; gap: 6px; color: #64748b; font-size: 13px; font-weight: 800; }
+.pack-custom input { width: 96px; height: 38px; padding: 0 8px; border: 1px solid #dbe3ef; border-radius: 8px; font-size: 14px; font-weight: 800; }
 
 /* Bottom row */
 .product-bottom {
@@ -1059,7 +1059,7 @@ const lineDetails = (item) => {
 
   color: #047857;
 
-  font-size: 6px;
+  font-size: 11px;
   font-weight: 950;
 
   letter-spacing: 0.03em;
@@ -1082,7 +1082,7 @@ const lineDetails = (item) => {
 
   color: #334155;
 
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -1111,7 +1111,7 @@ const lineDetails = (item) => {
 
   color: #64748b;
 
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -1141,7 +1141,7 @@ const lineDetails = (item) => {
 
   color: #334155;
 
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 950;
 }
 
@@ -1152,7 +1152,7 @@ const lineDetails = (item) => {
 
   color: #94a3b8;
 
-  font-size: 6px;
+  font-size: 10px;
   font-weight: 800;
 }
 
@@ -1212,7 +1212,7 @@ const lineDetails = (item) => {
 
   color: #334155;
 
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 950;
 
   text-overflow: ellipsis;
@@ -1284,7 +1284,7 @@ const lineDetails = (item) => {
 
   color: #64748b;
 
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .scan-highlight {

@@ -249,6 +249,51 @@ class AccountingService
         });
     }
 
+    /**
+     * Pays the full open balance of the chosen purchase bills in one go: one payment voucher for each supplier (and branch).
+     * Everything is saved together, or nothing is.
+     *
+     * @return array{vouchers: \Illuminate\Support\Collection, total: float}
+     */
+    public function payPurchasesInBulk(array $data): array
+    {
+        return DB::transaction(function () use ($data) {
+            $businessId = AppController::businessId();
+            $ids = array_values(array_unique(array_map('intval', $data['purchase_ids'])));
+            $purchases = PurchaseVoucher::query()->where('business_id', $businessId)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            if ($purchases->count() !== count($ids)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['purchase_ids' => 'Some of the chosen bills were not found.']);
+            }
+            $rows = [];
+            foreach ($purchases as $purchase) {
+                if (!in_array($purchase->status, ['approved', 'confirmed'], true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['purchase_ids' => "{$purchase->voucher_number} is not a posted bill, so it cannot be paid."]);
+                }
+                $already = (float) DB::table('ledger_allocations')->where('business_id', $businessId)->where('reference_type', PurchaseVoucher::class)->where('reference_id', $purchase->id)->sum('allocated_amount');
+                $outstanding = round((float) $purchase->grand_total - max($already, (float) $purchase->paid_amount), 2);
+                if ($outstanding <= 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['purchase_ids' => "{$purchase->voucher_number} has nothing left to pay. Refresh the list."]);
+                }
+                $rows[] = ['purchase' => $purchase, 'amount' => $outstanding];
+            }
+            $vouchers = collect();
+            $grand = 0.0;
+            foreach (collect($rows)->groupBy(fn ($row) => $row['purchase']->supplier_id . '|' . ($row['purchase']->branch_id ?: 0)) as $group) {
+                $first = $group->first()['purchase'];
+                $amount = round((float) $group->sum('amount'), 2);
+                $grand += $amount;
+                $vouchers->push($this->createPayment([
+                    'supplier_id' => $first->supplier_id, 'branch_id' => $first->branch_id ?: null, 'payment_date' => $data['payment_date'], 'payment_mode' => $data['payment_mode'],
+                    'cash_bank_account_id' => $data['cash_bank_account_id'], 'amount' => $amount, 'reference_number' => $data['reference_number'] ?? null,
+                    'remarks' => $data['remarks'] ?? 'Paid together with other bills.', 'status' => 'approved',
+                    'allocations' => $group->map(fn ($row) => ['reference_type' => PurchaseVoucher::class, 'reference_id' => $row['purchase']->id, 'allocated_amount' => $row['amount']])->values()->all(),
+                ]));
+            }
+
+            return ['vouchers' => $vouchers, 'total' => round($grand, 2)];
+        });
+    }
+
     public function receipts(array $filters = [])
     {
         return ReceiptVoucher::query()->with('customer')->where('business_id', AppController::businessId())->latest('id')->paginate(20);

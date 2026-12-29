@@ -23,7 +23,7 @@ const purchases = ref([]);
 // Branch / Warehouse / Created By are identical on every row for a single-branch business: hide them to give money columns room.
 const showLocation = computed(() => new Set((purchases.value || []).map((row) => `${row.branch}|${row.warehouse}`)).size > 1);
 const showCreatedBy = computed(() => new Set((purchases.value || []).map((row) => row.created_by)).size > 1);
-const columnCount = computed(() => 7 + (showLocation.value ? 2 : 0) + (showCreatedBy.value ? 1 : 0));
+const columnCount = computed(() => 7 + (isAdmin.value ? 1 : 0) + (showLocation.value ? 2 : 0) + (showCreatedBy.value ? 1 : 0));
 const references = ref({ suppliers: [], branches: [], warehouses: [] });
 const products = ref([]);
 const productSearch = ref('');
@@ -182,6 +182,66 @@ const quickFilter = async (key) => {
 const cards = ref({});
 const loadCards = async () => { cards.value = await PurchaseApi.reportCards().catch(() => ({})); };
 const isPosted = (row) => ['approved', 'confirmed'].includes(row.status);
+// ---- Pay many bills at once ----
+const picked = reactive({});            // id -> what is needed to show and pay the bill; kept while the person moves between pages
+const payable = (row) => isAdmin.value && isPosted(row) && dueOf(row) > 0;
+const pickRow = (row) => ({ id: row.id, voucher: row.voucher_number, supplier: row.supplier || 'Supplier', supplier_id: row.supplier_id, due: dueOf(row) });
+const pickedList = computed(() => Object.values(picked));
+const pickedTotal = computed(() => pickedList.value.reduce((sum, row) => sum + row.due, 0));
+const pickedSuppliers = computed(() => {
+    const groups = {};
+    pickedList.value.forEach((row) => { (groups[row.supplier_id] ||= { supplier: row.supplier, bills: 0, total: 0 }); groups[row.supplier_id].bills += 1; groups[row.supplier_id].total += row.due; });
+    return Object.values(groups).sort((a, b) => a.supplier.localeCompare(b.supplier));
+});
+const payableHere = computed(() => purchases.value.filter(payable));
+const allHerePicked = computed(() => payableHere.value.length > 0 && payableHere.value.every((row) => picked[row.id]));
+const togglePick = (row) => { if (picked[row.id]) delete picked[row.id]; else picked[row.id] = pickRow(row); };
+const togglePage = () => { const on = !allHerePicked.value; payableHere.value.forEach((row) => { if (on) picked[row.id] = pickRow(row); else delete picked[row.id]; }); };
+const clearPicked = () => Object.keys(picked).forEach((id) => delete picked[id]);
+const pickingAll = ref(false);
+const pickLimit = 200;
+// Every unpaid bill of the list on screen, not only the page: loads the other pages and picks what can be paid.
+const pickEverything = async () => {
+    pickingAll.value = true;
+    try {
+        for (let page = 1; page <= 3; page += 1) {
+            const response = await PurchaseApi.purchases({ ...filters, page, per_page: 100 });
+            (response.purchases || []).filter(payable).forEach((row) => { if (pickedList.value.length < pickLimit || picked[row.id]) picked[row.id] = pickRow(row); });
+            if (page >= (response.pagination?.last_page || 1)) break;
+        }
+    } finally { pickingAll.value = false; }
+};
+const morePagesToPick = computed(() => allHerePicked.value && Number(pagination.value.last_page || 1) > 1);
+const payOpen = ref(false);
+const payAccounts = ref([]);
+const payForm = reactive({ payment_date: '', payment_mode: 'cash', cash_bank_account_id: '', reference_number: '' });
+const payBusy = ref(false);
+const payError = ref('');
+const payNotice = ref('');
+let payNoticeTimer = null;
+const accountsForMode = computed(() => payAccounts.value.filter((a) => (payForm.payment_mode === 'cash' ? a.account_type === 'cash' : a.account_type === 'bank')));
+const modeChanged = () => { payForm.cash_bank_account_id = accountsForMode.value[0]?.id || ''; };
+const openPay = async () => {
+    payError.value = '';
+    Object.assign(payForm, { payment_date: localToday(), payment_mode: 'cash', cash_bank_account_id: '', reference_number: '' });
+    payOpen.value = true;
+    try { payAccounts.value = (await axios.get('/app/accounting/payments/accounts')).data.accounts || []; } catch { payAccounts.value = []; }
+    modeChanged();
+};
+const payChosen = async () => {
+    payBusy.value = true; payError.value = '';
+    try {
+        const response = await axios.post('/app/accounting/payments/bulk', { ...payForm, purchase_ids: pickedList.value.map((row) => row.id) });
+        payOpen.value = false;
+        clearPicked();
+        payNotice.value = response.data.message;
+        clearTimeout(payNoticeTimer); payNoticeTimer = setTimeout(() => { payNotice.value = ''; }, 9000);
+        await loadPurchases(pagination.value.current_page || 1);
+    } catch (error) {
+        const errors = error.response?.data?.errors;
+        payError.value = (errors && Object.values(errors)[0]?.[0]) || error.response?.data?.message || 'The payment could not be saved. Nothing was paid.';
+    } finally { payBusy.value = false; }
+};
 const dueOf = (row) => (isPosted(row) ? Number(row.balance_amount || 0) : 0);
 // One badge says where the bill stands: its payment when posted, otherwise its state.
 const stateOf = (row) => {
@@ -752,12 +812,26 @@ onMounted(async () => {
                     <label class="filter-field">To<input v-model="filters.date_to" type="date" @change="loadPurchases(1)" /></label>
                     <div class="bq-filter-actions"><button type="button" class="ghost-action" @click="clearFilters">Clear</button></div>
                 </div>
+                <p v-if="payNotice" class="bp-done" role="status">{{ payNotice }} <button type="button" class="bq-link" @click="payNotice = ''">OK</button></p>
+                <div v-if="pickedList.length || (isAdmin && payableHere.length > 1 && activeChip === 'due')" class="bp-bar" role="region" aria-label="Pay selected bills">
+                    <template v-if="pickedList.length">
+                        <span><b>{{ pickedList.length }}</b> bill{{ pickedList.length === 1 ? '' : 's' }} · {{ pickedSuppliers.length }} supplier{{ pickedSuppliers.length === 1 ? '' : 's' }} · <b>₹{{ formatMoney(pickedTotal) }}</b> to pay</span>
+                        <button v-if="morePagesToPick" type="button" class="bq-link" :disabled="pickingAll" @click="pickEverything">{{ pickingAll ? 'Selecting…' : `Select all ${pagination.total} bills` }}</button>
+                        <button type="button" class="bq-link" @click="clearPicked">Clear</button>
+                        <button type="button" class="primary bp-go" @click="openPay">Pay selected</button>
+                    </template>
+                    <template v-else>
+                        <span>Tick the bills you want to pay, or</span>
+                        <button type="button" class="primary bp-go" :disabled="pickingAll" @click="pickEverything">{{ pickingAll ? 'Selecting…' : 'Select all unpaid bills' }}</button>
+                    </template>
+                </div>
                 <div class="table-wrapper" :class="{ 'is-reloading': loading }">
                     <table class="bq-table">
-                        <thead><tr><th>Voucher</th><th>Date</th><th>Supplier</th><th v-if="showLocation">Branch</th><th v-if="showLocation">Warehouse</th><th class="num">Amount</th><th class="num">Due</th><th>Status</th><th v-if="showCreatedBy">Created By</th><th></th></tr></thead>
+                        <thead><tr><th v-if="isAdmin" class="bp-pick"><input type="checkbox" :checked="allHerePicked" :disabled="!payableHere.length" aria-label="Select all bills on this page that can be paid" title="Select all bills on this page that can be paid" @change="togglePage" /></th><th>Voucher</th><th>Date</th><th>Supplier</th><th v-if="showLocation">Branch</th><th v-if="showLocation">Warehouse</th><th class="num">Amount</th><th class="num">Due</th><th>Status</th><th v-if="showCreatedBy">Created By</th><th></th></tr></thead>
                         <tbody :class="{ 'is-loading': loading }">
                             <tr v-if="loading" class="loading-row"><td :colspan="columnCount"><AppLoadingState /></td></tr>
-                            <tr v-for="purchase in purchases" :key="purchase.id">
+                            <tr v-for="purchase in purchases" :key="purchase.id" :class="{ 'bp-picked': picked[purchase.id] }">
+                                <td v-if="isAdmin" class="bp-pick"><input v-if="payable(purchase)" type="checkbox" :checked="!!picked[purchase.id]" :aria-label="`Select ${purchase.voucher_number} to pay`" @change="togglePick(purchase)" /></td>
                                 <td data-label="Voucher"><button type="button" class="bq-link" @click="viewPurchase(purchase)">{{ purchase.voucher_number }}</button></td>
                                 <td data-label="Date">{{ formatDate(purchase.purchase_date) }}</td>
                                 <td data-label="Supplier" class="bq-name">{{ purchase.supplier }}<small v-if="purchase.supplier_invoice_number">Bill no. {{ purchase.supplier_invoice_number }}</small></td>
@@ -781,6 +855,26 @@ onMounted(async () => {
                 <div class="pagination"><button :disabled="pagination.current_page <= 1 || loading" @click="loadPurchases(pagination.current_page - 1)">Previous</button><span>{{ loading ? 'Loading…' : `${pagination.from || 0}-${pagination.to || 0} of ${pagination.total || 0}` }}</span><button :disabled="pagination.current_page >= pagination.last_page || loading" @click="loadPurchases(pagination.current_page + 1)">Next</button></div>
             </section>
         </div>
+        <template v-if="payOpen">
+            <div class="bp-backdrop" @click="payOpen = false"></div>
+            <aside class="bp-drawer" role="dialog" aria-modal="true" aria-label="Pay selected bills">
+                <header><strong>Pay {{ pickedList.length }} bill{{ pickedList.length === 1 ? '' : 's' }}</strong><button type="button" @click="payOpen = false">Close</button></header>
+                <div class="bp-body">
+                    <p class="bp-total">₹{{ formatMoney(pickedTotal) }}<small>full balance of every selected bill</small></p>
+                    <table class="bp-suppliers"><thead><tr><th>Supplier</th><th class="num">Bills</th><th class="num">Pays</th></tr></thead><tbody>
+                        <tr v-for="g in pickedSuppliers" :key="g.supplier"><td>{{ g.supplier }}</td><td class="num">{{ g.bills }}</td><td class="num"><b>₹{{ formatMoney(g.total) }}</b></td></tr>
+                    </tbody></table>
+                    <p class="bp-hint">One payment voucher is made for each supplier. If one fails, none is saved.</p>
+                    <label>Payment date<input v-model="payForm.payment_date" type="date" /></label>
+                    <label>How are you paying?<select v-model="payForm.payment_mode" @change="modeChanged"><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option><option value="upi">UPI</option><option value="cheque">Cheque</option><option value="card">Card</option></select></label>
+                    <label>{{ payForm.payment_mode === 'cash' ? 'Cash account' : 'Bank account' }}<select v-model="payForm.cash_bank_account_id"><option v-for="a in accountsForMode" :key="a.id" :value="a.id">{{ a.account_name }}</option></select></label>
+                    <p v-if="!accountsForMode.length" class="bp-error">There is no {{ payForm.payment_mode === 'cash' ? 'cash' : 'bank' }} account. Add one in Accounts first.</p>
+                    <label>Reference / UTR / cheque no. (optional)<input v-model="payForm.reference_number" maxlength="255" /></label>
+                    <p v-if="payError" class="bp-error" role="alert">{{ payError }}</p>
+                </div>
+                <footer><button type="button" class="primary" :disabled="payBusy || !payForm.cash_bank_account_id || !payForm.payment_date" @click="payChosen">{{ payBusy ? 'Paying…' : `Pay ₹${formatMoney(pickedTotal)}` }}</button></footer>
+            </aside>
+        </template>
     </Layout>
 </template>
 
@@ -810,4 +904,16 @@ onMounted(async () => {
 @media(max-width:1150px){.item-fields{grid-template-columns:repeat(4,minmax(0,1fr))}.item-discount{grid-column:span 2}}
 @media(max-width:700px){.drawer-panel{width:100vw}.item-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.item-heading{flex-wrap:wrap}.item-identity{flex-basis:100%}.purchase-summary{flex-direction:column}.purchase-summary dl{width:100%}.purchase-footer{flex-wrap:wrap}.inventory-details summary span{display:block;margin:5px 0 0}}
 @media(max-width:400px){.inventory-fields{grid-template-columns:1fr}}
+
+th.bp-pick,td.bp-pick{width:44px;padding:0!important;text-align:center}.bp-pick input[type=checkbox]{width:18px!important;height:18px!important;min-height:0!important;padding:0!important;margin:0;cursor:pointer;accent-color:#2457d6}
+.bq-table tr.bp-picked td{background:#f1f6ff}
+.bp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:12px 0 0;padding:11px 14px;background:#eef4ff;border:1px solid #c9d9fb;border-radius:10px;color:#1c2f5c;font-size:14px}.bp-bar .bq-link{font-weight:800}.bp-go{margin-left:auto;min-height:40px;padding:8px 18px;font-weight:800}
+.bp-done{margin:12px 0 0;padding:10px 14px;background:#e9f8f0;border:1px solid #b6e6cc;border-radius:10px;color:#0f6a41;font-weight:700}
+.bp-backdrop{position:fixed;inset:0;z-index:1500;background:rgba(15,23,42,.45)}
+.bp-drawer{position:fixed;top:0;right:0;bottom:0;z-index:1501;display:flex;flex-direction:column;width:min(460px,100vw);background:#fff;box-shadow:-12px 0 40px rgba(15,23,42,.25)}
+.bp-drawer header,.bp-drawer footer{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e6ebf3}.bp-drawer footer{border:0;border-top:1px solid #e6ebf3}.bp-drawer footer button{width:100%;min-height:46px;font-size:15px;font-weight:900}
+.bp-body{display:grid;gap:12px;align-content:start;padding:16px 18px;overflow:auto;flex:1}.bp-body label{display:grid;gap:5px;color:#475569;font-size:13px;font-weight:800}.bp-body input,.bp-body select{min-height:42px;padding:8px 12px;font-size:15px}
+.bp-total{margin:0;font-size:30px;font-weight:900;color:#142139}.bp-total small{display:block;font-size:12px;font-weight:600;color:#758197}
+.bp-suppliers{width:100%;border-collapse:collapse;font-size:14px}.bp-suppliers th{padding:6px 4px;color:#758197;font-size:11px;text-align:left;text-transform:uppercase}.bp-suppliers td{padding:8px 4px;border-top:1px solid #edf1f7}.bp-suppliers .num{text-align:right}
+.bp-hint{margin:0;color:#64748b;font-size:13px}.bp-error{margin:0;padding:9px 12px;background:#fdecee;border-radius:8px;color:#b02a34;font-size:13px;font-weight:700}
 </style>

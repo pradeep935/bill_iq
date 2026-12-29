@@ -766,6 +766,8 @@ Route::middleware('auth')->group(function () {
             Route::post('/receipts', [AccountingController::class, 'receiptStore'])->name('receipts.store');
             Route::get('/payments/list', [AccountingController::class, 'payments'])->name('payments.list');
             Route::post('/payments', [AccountingController::class, 'paymentStore'])->name('payments.store');
+            Route::get('/payments/accounts', [AccountingController::class, 'paymentAccounts'])->name('payments.accounts');
+            Route::post('/payments/bulk', [AccountingController::class, 'paymentBulkStore'])->name('payments.bulk');
             Route::post('/contra', [AccountingController::class, 'contraStore'])->name('contra.store');
             Route::get('/ledgers', [AccountingController::class, 'ledgers'])->name('ledgers');
             Route::get('/ledger', [AccountingController::class, 'ledger'])->name('ledger');

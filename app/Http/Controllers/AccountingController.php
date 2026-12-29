@@ -150,6 +150,25 @@ class AccountingController extends Controller
         return response()->json(['message' => 'Payment saved.', 'payment' => $this->accounting->createPayment($request->validated())], 201);
     }
 
+    /** Cash and bank accounts a payment can be made from. */
+    public function paymentAccounts()
+    {
+        abort_unless(auth()->user()?->isSuperAdmin() || auth()->user()?->isAdmin(), 403);
+
+        return response()->json(['accounts' => \App\Models\Account::query()->where('business_id', AppController::businessId())
+            ->whereIn('account_type', ['cash', 'bank'])->where('status', 'active')->orderBy('account_name')->get(['id', 'account_name', 'account_type'])]);
+    }
+
+    public function paymentBulkStore(\App\Http\Requests\BulkPurchasePaymentRequest $request)
+    {
+        $done = $this->accounting->payPurchasesInBulk($request->validated());
+
+        return response()->json([
+            'message' => count($done['vouchers']) . ' payment' . (count($done['vouchers']) === 1 ? '' : 's') . ' saved for ₹' . number_format($done['total'], 2) . '.',
+            'vouchers' => $done['vouchers']->map(fn ($v) => ['id' => $v->id, 'voucher_number' => $v->voucher_number, 'supplier' => optional($v->supplier)->supplier_name ?? optional($v->supplier)->name, 'amount' => (float) $v->amount])->values(),
+        ], 201);
+    }
+
     public function contraStore(ContraVoucherRequest $request)
     {
         return response()->json(['message' => 'Contra voucher posted.', 'journal' => $this->accounting->postContra($request->validated())], 201);

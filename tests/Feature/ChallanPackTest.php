@@ -79,6 +79,14 @@ class ChallanPackTest extends TestCase
         $this->assertSame(700.0, (float) DB::table('sales_vouchers')->where('id', $sale)->value('grand_total'));
     }
 
+    public function test_the_item_detail_typed_on_a_challan_is_printed_on_the_bill(): void
+    {
+        $id = $this->send(['dispatch_quantity' => 1, 'remarks' => 'Jar of 500GM, wrapped'])->assertCreated()->json('delivery_challan.id');
+        $this->assertSame('Jar of 500GM, wrapped', DB::table('delivery_challan_items')->where('delivery_challan_id', $id)->value('remarks'));
+        $sale = $this->postJson("/app/sales/delivery-challans/$id/invoice")->assertSuccessful()->json('sale.id');
+        $this->assertSame('Jar of 500GM, wrapped', DB::table('sales_items')->where('sales_voucher_id', $sale)->value('remarks'));
+    }
+
     private function send(array $item, string $status = 'dispatched')
     {
         return $this->postJson('/app/sales/delivery-challans', ['branch_id' => $this->branch, 'warehouse_id' => $this->warehouse, 'customer_id' => $this->customer, 'challan_date' => now()->toDateString(),

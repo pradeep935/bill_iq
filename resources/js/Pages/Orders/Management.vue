@@ -97,7 +97,7 @@ const run = async (callback) => {
 const saveSalesOrder = (status) => run(() => OrderApi.saveSalesOrder({ ...salesOrder, order_status: status, items: salesOrder.items.map((i) => ({ ...i })) }));
 const approveSalesOrder = (row) => run(() => OrderApi.approveSalesOrder(row.id));
 const challanNote = ref('');
-const emptyChallanItem = () => ({ product_id: '', dispatch_quantity: 1, ordered_quantity: 0, unit_cost: 0, warehouse_location: '', pack: '' });
+const emptyChallanItem = () => ({ product_id: '', dispatch_quantity: 1, ordered_quantity: 0, unit_cost: 0, warehouse_location: '', pack: '', remarks: '' });
 const challanProduct = (item) => refs.value.products.find((p) => Number(p.id) === Number(item.product_id));
 const challanPacks = (item) => fixedPacksOf(challanProduct(item));
 const challanPack = (item) => challanPacks(item).find((pack) => packKey(pack) === item.pack);
@@ -179,6 +179,7 @@ onMounted(load);
                     <select v-if="challanPacks(item).length" v-model="item.pack" aria-label="Pack size"><option value="" disabled>Choose size</option><option v-for="pack in challanPacks(item)" :key="packKey(pack)" :value="packKey(pack)">{{ packName(pack, challanUnit(item)) }}</option><option value="loose">Loose ({{ challanUnit(item) || 'stock unit' }})</option></select><span v-else class="dc-unit">{{ challanUnit(item) }}</span>
                     <div><input v-model.number="item.dispatch_quantity" type="number" :min="challanPack(item) ? 1 : 0.001" :step="challanPack(item) ? 1 : 'any'" :aria-label="challanPack(item) ? 'Number of packs' : 'Quantity'" /><small v-if="challanPack(item)" class="dc-unit">= {{ Math.round(challanPack(item).quantity * Number(item.dispatch_quantity || 0) * 1000) / 1000 }} {{ challanUnit(item) }}</small></div>
                     <button type="button" :disabled="challan.items.length === 1" @click="challan.items.splice(i,1)">Remove</button>
+                    <input v-model="item.remarks" class="dc-detail" maxlength="1000" aria-label="Item detail" placeholder="Item detail: size, packing (printed on the bill)" />
                 </div>
                 <button type="button" class="dc-add" @click="addRow(challan.items, emptyChallanItem())">+ Add another item</button>
                 <details class="dc-more"><summary>Transport details (not required)</summary><div class="form-grid"><label class="bq-field"><span>Vehicle number</span><input v-model="challan.vehicle_number" placeholder="Vehicle number" /></label><label class="bq-field"><span>Transporter</span><input v-model="challan.transporter_name" placeholder="Transporter" /></label><label class="bq-field"><span>Tracking number</span><input v-model="challan.tracking_number" placeholder="Tracking number" /></label></div></details>
@@ -226,4 +227,5 @@ onMounted(load);
 @media(max-width:700px){.form-grid{grid-template-columns:minmax(0,1fr)!important}}
 .line-grid>*{min-width:0;max-width:100%}
 @media(max-width:700px){.line-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.line-grid select{grid-column:1/-1}}
+.dc-line .dc-detail{grid-column:1/-1;min-height:38px;font-size:13px}
 </style>

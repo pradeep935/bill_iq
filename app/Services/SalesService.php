@@ -400,6 +400,7 @@ class SalesService
                     'selling_rate' => (float) ($item->orderItem?->unit_price ?: $item->product->selling_price ?: $item->product->sale_price),
                     'gst_rate' => (float) $item->product->gst_rate, 'cess_rate' => (float) $item->product->cess_rate,
                     'tax_inclusive' => (bool) $item->product->tax_inclusive,
+                    'remarks' => $item->remarks ?: null,
                 ] + $this->challanPack($item))->all(),
                 'payments' => [],
             ]);

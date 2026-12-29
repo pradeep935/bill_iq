@@ -21,7 +21,7 @@ class DeliveryChallanRequest extends FormRequest
             // Goods sent in the product's fixed packs: which pack and how many. The server works out the stock quantity.
             'items.*.pack' => ['nullable', 'array:quantity,label,count'], 'items.*.pack.quantity' => ['required_with:items.*.pack', 'numeric', 'min:0.001'],
             'items.*.pack.label' => ['nullable', 'string', 'max:40'], 'items.*.pack.count' => ['required_with:items.*.pack', 'integer', 'min:1', 'max:1000000'],
-            'items.*.warehouse_location' => ['nullable', 'string'],
+            'items.*.warehouse_location' => ['nullable', 'string'], 'items.*.remarks' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

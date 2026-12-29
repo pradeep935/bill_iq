@@ -20,6 +20,7 @@ use App\Models\Supplier;
 use App\Models\SupplierConfirmation;
 use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
+use App\Support\SalePacks;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,8 @@ class OrderManagementService
             'suppliers' => Supplier::query()->where('business_id', $businessId)->where('status', 'active')->orderByRaw('COALESCE(supplier_name, name)')->limit(300)->get(['id', 'supplier_code', 'supplier_name', 'name', 'phone', 'mobile', 'gstin', 'credit_days']),
             'branches' => Branch::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'name', 'code']),
             'warehouses' => Warehouse::query()->where('business_id', $businessId)->where('status', 'active')->orderBy('name')->get(['id', 'branch_id', 'name', 'code']),
-            'products' => $this->productQuery()->when($sales, fn ($query) => $query->where('is_packing_material', false))->orderBy('name')->limit(5000)->get(['id', 'name', 'sku', 'primary_barcode', 'barcode', 'unit_id', 'unit', 'current_stock', 'selling_price', 'purchase_price', 'cost_price', 'gst_rate', 'cess_rate', 'minimum_stock', 'reorder_stock', 'reorder_level', 'maximum_stock']),
+            'products' => $this->productQuery()->when($sales, fn ($query) => $query->where('is_packing_material', false))->orderBy('name')->limit(5000)->get(['id', 'name', 'sku', 'primary_barcode', 'barcode', 'unit_id', 'unit', 'current_stock', 'selling_price', 'purchase_price', 'cost_price', 'gst_rate', 'cess_rate', 'minimum_stock', 'reorder_stock', 'reorder_level', 'maximum_stock', ...($sales && Schema::hasColumn('products', 'sale_packs') ? ['sale_packs'] : [])])
+                ->each(fn (Product $product) => $product->sale_packs && $product->setAttribute('sale_packs', SalePacks::forBilling($product->sale_packs))),
         ];
     }
 
@@ -275,7 +277,7 @@ class OrderManagementService
         return DB::transaction(function () use ($data, $id) {
             $businessId = AppController::businessId();
             $this->customer($data['customer_id']); $this->warehouse($data['warehouse_id'], $data['branch_id'] ?? null);
-            $items = $data['items']; unset($data['items']);
+            $items = $this->challanPacks($data['items']); unset($data['items']);
             $challan = $id ? DeliveryChallan::query()->where('business_id', $businessId)->findOrFail($id) : new DeliveryChallan(['business_id' => $businessId, 'challan_number' => $this->nextNumber('DC', DeliveryChallan::class, 'challan_number'), 'created_by' => Auth::id()]);
             if (in_array($challan->status, ['dispatched', 'delivered', 'cancelled'], true)) throw ValidationException::withMessages(['status' => 'Posted challan cannot be edited.']);
             $challan->fill($data)->save();
@@ -284,6 +286,28 @@ class OrderManagementService
             if (in_array($data['status'], ['dispatched', 'delivered'], true)) $this->dispatchChallan($challan->id, $data['status']);
             return $challan->fresh(['items.product', 'customer', 'warehouse']);
         });
+    }
+
+    /** Turns "3 packs of 500GM" into the stock quantity, from the pack sizes saved on the product. */
+    private function challanPacks(array $items): array
+    {
+        foreach ($items as $index => &$item) {
+            $chosen = $item['pack'] ?? null;
+            unset($item['pack']);
+            if (!$chosen) {
+                continue;
+            }
+            $product = $this->productQuery()->findOrFail($item['product_id']);
+            $pack = SalePacks::fixed($product->sale_packs, (float) $chosen['quantity'], (string) ($chosen['label'] ?? ''));
+            if (!$pack) {
+                throw ValidationException::withMessages(["items.$index.pack" => "This pack size of {$product->name} was changed or removed. Choose the size again."]);
+            }
+            $item['dispatch_quantity'] = round($pack['quantity'] * (int) $chosen['count'], 3);
+            $item['package_snapshot'] = ['factor' => $pack['quantity'], 'count' => (int) $chosen['count'], 'price' => $pack['pack_price'],
+                'label' => $pack['label'] ?: trim($pack['quantity'] . ' ' . $product->unit)];
+        }
+
+        return $items;
     }
 
     public function dispatchChallan(int $id, string $status = 'dispatched'): DeliveryChallan

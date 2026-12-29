@@ -17,6 +17,18 @@ class SalePacks
         return array_map(fn (array $pack) => array_diff_key($pack, ['pack_cost' => true, 'packing_cost' => true]), self::clean($rows));
     }
 
+    /** The product's fixed pack of this size and name; two packs (jar and refill) may share a size. */
+    public static function fixed(mixed $rows, float $quantity, string $label): ?array
+    {
+        foreach (self::clean($rows) as $pack) {
+            if (isset($pack['pack_price']) && abs($pack['quantity'] - $quantity) < 0.0005 && $pack['label'] === trim($label)) {
+                return $pack;
+            }
+        }
+
+        return null;
+    }
+
     public static function clean(mixed $rows): array
     {
         if (is_string($rows)) {

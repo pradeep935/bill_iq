@@ -4,6 +4,7 @@ import PartyPicker from '../../Components/Common/PartyPicker.vue';
 import NewEntry from '../../Components/Common/NewEntry.vue';
 import { usePage } from '@inertiajs/vue3';
 import axios from 'axios';
+import { challanPackPayload, fixedPacksOf, packKey, packName } from '../../Support/challanPacks.js';
 import { printDocument } from '../../Support/printDocument.js';
 import { computed, onMounted, reactive, ref } from 'vue';
 import Layout from '../Layout.vue';
@@ -41,7 +42,7 @@ const money = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDig
 const qty = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const nameOf = (rows, id, key = 'name') => rows.find((r) => Number(r.id) === Number(id))?.[key] || '';
 const filteredWarehouses = (branchId) => !branchId ? refs.value.warehouses : refs.value.warehouses.filter((w) => Number(w.branch_id || 0) === Number(branchId));
-const capture = (e) => { errors.value = e?.response?.data?.errors || { form: [e?.response?.data?.message || 'Unable to save.'] }; };
+const capture = (e) => { errors.value = e?.response?.data?.errors || { form: [e?.response?.data?.message || (e?.isAxiosError ? '' : e?.message) || 'Unable to save.'] }; };
 const clearErrors = () => { errors.value = {}; };
 const addRow = (rows, row) => rows.push({ ...row });
 const productChanged = (item, priceKey) => {
@@ -96,11 +97,15 @@ const run = async (callback) => {
 const saveSalesOrder = (status) => run(() => OrderApi.saveSalesOrder({ ...salesOrder, order_status: status, items: salesOrder.items.map((i) => ({ ...i })) }));
 const approveSalesOrder = (row) => run(() => OrderApi.approveSalesOrder(row.id));
 const challanNote = ref('');
-const emptyChallanItem = () => ({ product_id: '', dispatch_quantity: 1, ordered_quantity: 0, unit_cost: 0, warehouse_location: '' });
+const emptyChallanItem = () => ({ product_id: '', dispatch_quantity: 1, ordered_quantity: 0, unit_cost: 0, warehouse_location: '', pack: '' });
+const challanProduct = (item) => refs.value.products.find((p) => Number(p.id) === Number(item.product_id));
+const challanPacks = (item) => fixedPacksOf(challanProduct(item));
+const challanPack = (item) => challanPacks(item).find((pack) => packKey(pack) === item.pack);
+const challanUnit = (item) => challanProduct(item)?.unit || '';
 const syncChallanBranch = () => { challan.branch_id = refs.value.warehouses.find((w) => Number(w.id) === Number(challan.warehouse_id))?.branch_id || ''; };
 const saveChallan = (status) => run(async () => {
     challanNote.value = '';
-    await OrderApi.saveDeliveryChallan({ ...challan, status, items: challan.items.map((i) => ({ ...i })) });
+    await OrderApi.saveDeliveryChallan({ ...challan, status, items: challan.items.map((i) => challanPackPayload(i, challanProduct(i))) });
     // Clear the form so the same goods are not sent twice by mistake.
     Object.assign(challan, { customer_id: '', remarks: '', vehicle_number: '', transporter_name: '', tracking_number: '', items: [emptyChallanItem()] });
     challanNote.value = status === 'draft' ? 'Draft saved.' : 'Saved. Stock has been reduced.';
@@ -168,10 +173,11 @@ onMounted(load);
                     <label class="dc-field"><span>Warehouse <b class="req">*</b></span><select v-model="challan.warehouse_id" @change="syncChallanBranch"><option value="">Select warehouse</option><option v-for="w in refs.warehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select></label>
                     <label class="dc-field"><span>Reason / Remarks</span><input v-model="challan.remarks" list="dc-reasons" placeholder="e.g. Free sample, Gift, Self use" /><datalist id="dc-reasons"><option value="Free sample" /><option value="Gift" /><option value="Self use" /></datalist></label>
                 </div>
-                <div class="dc-line dc-head"><span>2. Item <b class="req">*</b></span><span>Quantity <b class="req">*</b></span><span></span></div>
+                <div class="dc-line dc-head"><span>2. Item <b class="req">*</b></span><span>Pack size</span><span>Quantity <b class="req">*</b></span><span></span></div>
                 <div v-for="(item, i) in challan.items" :key="i" class="dc-line">
-                    <SearchSelect v-model="item.product_id" class="dc-search" label="Item" :options="refs.products" option-value-key="id" option-label-key="name" select-placeholder="Type item name" />
-                    <input v-model.number="item.dispatch_quantity" type="number" min="0.001" step="any" aria-label="Quantity" />
+                    <SearchSelect v-model="item.product_id" class="dc-search" label="Item" :options="refs.products" option-value-key="id" option-label-key="name" select-placeholder="Type item name" @update:model-value="item.pack = ''" />
+                    <select v-if="challanPacks(item).length" v-model="item.pack" aria-label="Pack size"><option value="" disabled>Choose size</option><option v-for="pack in challanPacks(item)" :key="packKey(pack)" :value="packKey(pack)">{{ packName(pack, challanUnit(item)) }}</option><option value="loose">Loose ({{ challanUnit(item) || 'stock unit' }})</option></select><span v-else class="dc-unit">{{ challanUnit(item) }}</span>
+                    <div><input v-model.number="item.dispatch_quantity" type="number" :min="challanPack(item) ? 1 : 0.001" :step="challanPack(item) ? 1 : 'any'" :aria-label="challanPack(item) ? 'Number of packs' : 'Quantity'" /><small v-if="challanPack(item)" class="dc-unit">= {{ Math.round(challanPack(item).quantity * Number(item.dispatch_quantity || 0) * 1000) / 1000 }} {{ challanUnit(item) }}</small></div>
                     <button type="button" :disabled="challan.items.length === 1" @click="challan.items.splice(i,1)">Remove</button>
                 </div>
                 <button type="button" class="dc-add" @click="addRow(challan.items, emptyChallanItem())">+ Add another item</button>
@@ -213,7 +219,7 @@ onMounted(load);
 
 <style scoped>
 .bill-done{padding:4px 10px;color:#15803d;background:#e7f8ef;border-radius:999px;font-size:11px;font-weight:800}
-.req{color:#dc2626;font-weight:900}.dc-help{margin:0 0 14px;padding:10px 12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px}.dc-top{display:grid;grid-template-columns:2fr 1fr 1fr 1.4fr;gap:12px;margin-bottom:14px}.dc-field{display:grid;gap:6px;align-content:start}.dc-field>span,.dc-head span{color:#344159;font-size:12px;font-weight:800}.dc-search :deep(.search-select-label){display:none}.dc-line{display:grid;grid-template-columns:minmax(0,1fr) 140px 90px;gap:10px;align-items:center;margin-bottom:8px}.dc-add{margin-bottom:10px}.dc-more{margin:8px 0}.dc-more summary{cursor:pointer;color:#2457d6;font-size:12px;font-weight:800;margin-bottom:8px}.dc-note{margin:8px 0;padding:10px;color:#166534;background:#f0fdf4;border-radius:8px;font-size:12px}.dc-primary{color:#fff!important;background:#2457d6!important;border-color:#2457d6!important}@media(max-width:900px){.dc-top{grid-template-columns:1fr}.dc-line{grid-template-columns:minmax(0,1fr) 80px 80px}}
+.req{color:#dc2626;font-weight:900}.dc-help{margin:0 0 14px;padding:10px 12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px}.dc-top{display:grid;grid-template-columns:2fr 1fr 1fr 1.4fr;gap:12px;margin-bottom:14px}.dc-field{display:grid;gap:6px;align-content:start}.dc-field>span,.dc-head span{color:#344159;font-size:12px;font-weight:800}.dc-search :deep(.search-select-label){display:none}.dc-line{display:grid;grid-template-columns:minmax(0,1fr) 170px 120px 90px;gap:10px;align-items:start;margin-bottom:8px}.dc-line input,.dc-line select{width:100%}.dc-unit{display:block;padding:4px 2px;color:#5f6d82;font-size:12px}.dc-add{margin-bottom:10px}.dc-more{margin:8px 0}.dc-more summary{cursor:pointer;color:#2457d6;font-size:12px;font-weight:800;margin-bottom:8px}.dc-note{margin:8px 0;padding:10px;color:#166534;background:#f0fdf4;border-radius:8px;font-size:12px}.dc-primary{color:#fff!important;background:#2457d6!important;border-color:#2457d6!important}@media(max-width:900px){.dc-top{grid-template-columns:1fr}.dc-line{grid-template-columns:minmax(0,1fr) 90px 80px}.dc-line .dc-search{grid-column:1/-1}.dc-head{display:none}}
 .orders-page{padding:4px 0 28px}.page-heading,.tabs,.actions{display:flex;align-items:center;gap:12px}.page-heading{justify-content:space-between;margin-bottom:18px}.page-heading span{color:#2457d6;font-size:10px;font-weight:800;letter-spacing:1.2px}.page-heading h1{margin:0;color:#142139}.page-heading p{margin:6px 0 0;color:#758197;font-size:13px}.tabs button{text-transform:capitalize}.tabs{flex-wrap:wrap;margin-bottom:14px}.tabs button.active{background:#173b77;color:#fff;border-color:#173b77}.panel{margin-bottom:18px;padding:18px;background:#fff;border:1px solid #dfe6ef;border-radius:8px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cards div{padding:14px;border:1px solid #edf1f5;border-radius:8px}.cards span{display:block;color:#69758a;font-size:11px}.cards strong{display:block;margin-top:6px;color:#142139;font-size:18px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}.line-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,.8fr)) auto;gap:8px;align-items:center;margin-bottom:8px}.actions{justify-content:flex-end;flex-wrap:wrap;margin:12px 0}input,select,textarea,button{min-height:38px;padding:8px 10px;color:#344159;background:#fff;border:1px solid #d8e0eb;border-radius:8px;font-size:12px}textarea{min-height:38px}button{font-weight:750;cursor:pointer}.alert{padding:10px 12px;margin-bottom:12px;border-radius:8px;background:#fff4f4;color:#b42318;border:1px solid #ffd5d5;font-size:12px}.table-wrapper{overflow-x:auto}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:11px 10px;border-bottom:1px solid #edf1f5;text-align:left;white-space:nowrap;font-size:12px}th{color:#69758a;background:#f8fafc;font-size:10px;text-transform:uppercase}@media(max-width:1000px){.cards,.form-grid,.line-grid{grid-template-columns:1fr}.page-heading{align-items:stretch;flex-direction:column}}
 /* Long dropdown texts must not stretch the page on a phone. */
 .form-grid>*{min-width:0}.form-grid select,.form-grid input,.form-grid textarea{max-width:100%;min-width:0}

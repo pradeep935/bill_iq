@@ -378,13 +378,23 @@ class SalesService
                     'selling_rate' => (float) ($item->orderItem?->unit_price ?: $item->product->selling_price ?: $item->product->sale_price),
                     'gst_rate' => (float) $item->product->gst_rate, 'cess_rate' => (float) $item->product->cess_rate,
                     'tax_inclusive' => (bool) $item->product->tax_inclusive,
-                ])->all(),
+                ] + $this->challanPack($item))->all(),
                 'payments' => [],
             ]);
             $documents->attach($voucher, DeliveryChallan::class, $challan->id);
 
             return $this->fresh($voucher);
         });
+    }
+
+    /** Goods sent in packs are billed at the pack's price now. A pack no longer on the product is billed by its quantity. */
+    private function challanPack($item): array
+    {
+        $sent = $item->package_snapshot;
+        $pack = empty($sent['factor']) ? null : \App\Support\SalePacks::fixed($item->product->sale_packs, (float) $sent['factor'], (string) $sent['label'])
+            ?? \App\Support\SalePacks::fixed($item->product->sale_packs, (float) $sent['factor'], '');
+
+        return $pack ? ['mrp' => $pack['mrp'] ?? null, 'pack_snapshot' => ['factor' => $pack['quantity'], 'count' => (int) $sent['count'], 'price' => $pack['pack_price'], 'label' => $sent['label']]] : [];
     }
 
     public function duplicate(SalesVoucher $voucher): SalesVoucher

@@ -22,7 +22,7 @@ export const documentHtml = (title, number_, record = {}, business = '') => {
     const columns = ['#', 'Item', 'Quantity', ...(kind.extra || []).map(([label]) => label), ...(kind.rate ? ['Rate', 'Amount'] : [])];
     const rows = items.map((item, index) => [
         index + 1,
-        item.product?.name || item.product_name || '',
+        (item.product?.name || item.product_name || '') + (item.package_snapshot?.count ? ` (${item.package_snapshot.label} × ${item.package_snapshot.count})` : ''),
         number(item[kind.qty] ?? item.quantity),
         ...(kind.extra || []).map(([, key]) => number(item[key])),
         ...(kind.rate ? [money(item[kind.rate]), money(item[kind.amount])] : []),

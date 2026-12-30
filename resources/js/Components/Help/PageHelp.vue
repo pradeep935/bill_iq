@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { guideTopics, helpFor, pageHelp, startGuide } from './pageHelp';
 import { howTo } from './howTo';
+import axios from 'axios';
 
 const props = defineProps({
     page: { type: String, required: true },
@@ -37,6 +38,29 @@ const groups = computed(() => {
         .map(([name, list]) => [name, word ? list.filter((row) => row.join(' ').toLowerCase().includes(word)) : list])
         .filter(([, list]) => list.length);
 });
+// ---- Video of this guide: the links live in public/help-videos.json (no build needed to change them) ----
+const links = ref(null);
+const loadLinks = async () => {
+    if (links.value) return;
+    links.value = {};
+    try { links.value = (await axios.get('/help-videos.json', { params: { t: Math.floor(Date.now() / 600000) } })).data?.videos || {}; } catch { links.value = {}; }
+};
+const guideKey = computed(() => {
+    if (topic.value === 'all') return null;
+    if (topic.value) return topic.value;
+    return pageHelp[`${props.page}|${props.title}`] ? `${props.page}|${props.title}` : props.page;
+});
+const youtubeId = (url) => {
+    const match = String(url || '').trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/);
+    return match ? match[1] : '';
+};
+const videoId = computed(() => youtubeId(links.value?.[guideKey.value]));
+const playing = ref(false);
+// A video can also belong to one step-by-step example (key how:<id>), shown inside it.
+const exampleVideoId = (item) => youtubeId(links.value?.[`how:${item.id}`]);
+const playingExample = ref('');
+watch([guideKey, open], () => { playing.value = false; });
+watch(open, (value) => { if (value) loadLinks(); });
 const body = ref(null);
 const jump = (index) => body.value?.querySelectorAll('.ph-group')[index]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 watch(topic, () => { find.value = ''; if (body.value) body.value.scrollTop = 0; });
@@ -63,6 +87,12 @@ defineExpose({ show });
                         <button type="button" @click="open = false">Close</button>
                     </div>
                 </div>
+
+                <section v-if="videoId && topic !== 'all'" class="ph-video">
+                    <div v-if="playing" class="ph-frame"><iframe :src="`https://www.youtube-nocookie.com/embed/${videoId}?rel=0&autoplay=1`" title="Guide video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+                    <button v-else type="button" class="ph-play" @click="playing = true"><span aria-hidden="true">▶</span><strong>Watch the video</strong><small>See this guide being done on the screen</small></button>
+                    <a :href="`https://www.youtube.com/watch?v=${videoId}`" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+                </section>
 
                 <template v-if="topic === 'all'">
                     <input v-model="search" class="ph-search" type="search" placeholder="Search help, e.g. return, GST, password" aria-label="Search help" />
@@ -101,6 +131,10 @@ defineExpose({ show });
                         <component :is="example ? 'div' : 'details'" v-for="item in examples" :key="item.id" class="ph-example">
                             <summary v-if="!example">{{ item.title }}</summary>
                             <p v-if="item.intro" class="ph-intro">{{ item.intro }}</p>
+                            <div v-if="!example && exampleVideoId(item)" class="ph-video">
+                                <div v-if="playingExample === item.id" class="ph-frame"><iframe :src="`https://www.youtube-nocookie.com/embed/${exampleVideoId(item)}?rel=0&autoplay=1`" title="Guide video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+                                <button v-else type="button" class="ph-play" @click="playingExample = item.id"><span aria-hidden="true">▶</span><strong>Watch the video</strong><small>See this being done on the screen</small></button>
+                            </div>
                             <div v-if="item.table" class="ph-table">
                                 <table>
                                     <thead><tr><th v-for="cell in item.table.head" :key="cell">{{ cell }}</th></tr></thead>
@@ -150,6 +184,10 @@ defineExpose({ show });
 </template>
 
 <style scoped>
+.ph-video{display:grid;gap:8px;margin:14px 0 4px}.ph-video a{justify-self:end;color:#2457d6;font-size:12px;font-weight:700}
+.ph-play{display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:14px;align-items:center;padding:16px 18px;color:#fff;text-align:left;background:linear-gradient(135deg,#173b77,#2457d6);border:0;border-radius:12px;cursor:pointer}
+.ph-play span{grid-row:span 2;display:grid;place-items:center;width:48px;height:48px;color:#2457d6;background:#fff;border-radius:50%;font-size:18px;padding-left:3px}.ph-play strong{font-size:16px}.ph-play small{color:#dbe6ff;font-size:12px}
+.ph-frame{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#000;border-radius:12px}.ph-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .ph-bar{margin-bottom:14px}
 .ph-toggle{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:8px 12px;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;cursor:pointer;text-align:left;font-size:13px}
 .ph-toggle em{margin-left:auto;color:#2457d6;font-size:12px;font-style:normal;font-weight:800}

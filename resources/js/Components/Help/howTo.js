@@ -160,6 +160,8 @@ export const howTo = [
             'Click “Save Changes”. The bill number stays the same; stock and accounts are corrected.',
         ],
         notes: [
+            'After editing, the old bill is kept under Sales Invoices > Reversed as “Old version”, with -R1 added to its number (-R2 after a second edit). It is only a record and is not counted in totals.',
+            'The bill date stays as filled in the Edit form, so check the date before saving.',
             'Use Reverse only when the sale or purchase did not happen at all (admin).',
             'If a return exists for the bill, cancel or reverse the return first.',
             'With a receipt or payment on the bill, only an admin can edit it, the party cannot be changed, and the total cannot go below the money already recorded.',

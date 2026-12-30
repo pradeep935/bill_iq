@@ -37,6 +37,7 @@ class StockSummaryController extends Controller
         abort_unless(AppController::canOpen('stock-summary'), 403);
 
         $paginator = $this->stock->summary($request->all());
+        $packs = \App\Support\PackPurchase::forBusiness(AppController::businessId());
 
         return response()->json([
             'items' => $paginator->getCollection()->map(fn ($item) => [
@@ -80,6 +81,8 @@ class StockSummaryController extends Controller
                 'reserved_quantity' => (float) $item->reserved_quantity,
                 'quantity_available' => (float) $item->quantity_available,
                 'unit' => $item->unit ?: 'PCS',
+                // Bought as 1 PKT = 100 PCS: the screen shows the stock in packets too.
+                'pack' => isset($packs[$item->product_id]) ? ['code' => $packs[$item->product_id]['code'], 'size' => $packs[$item->product_id]['size']] : null,
                 'average_cost' => round((float) $item->average_cost, 2),
                 'stock_value' => round((float) $item->stock_value, 2),
                 'damaged_value' => round((float) ($item->damaged_value ?? 0), 2),

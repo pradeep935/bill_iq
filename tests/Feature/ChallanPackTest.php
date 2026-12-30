@@ -87,6 +87,69 @@ class ChallanPackTest extends TestCase
         $this->assertSame('Jar of 500GM, wrapped', DB::table('sales_items')->where('sales_voucher_id', $sale)->value('remarks'));
     }
 
+    public function test_a_sent_challan_can_be_changed_and_only_the_difference_moves(): void
+    {
+        $id = $this->send(['dispatch_quantity' => 3, 'pack' => ['quantity' => 0.5, 'label' => '500GM', 'count' => 3]])->assertCreated()->json('delivery_challan.id');
+        $this->assertSame(8.5, $this->stock());
+        // A draft status sent for a challan that has gone out does not undo it.
+        $this->edit($id, [['dispatch_quantity' => 1, 'pack' => ['quantity' => 0.5, 'label' => '500GM(REFILL)', 'count' => 1]], ['dispatch_quantity' => 2.25]], 'draft')->assertOk()->assertJsonPath('delivery_challan.status', 'dispatched');
+        $this->assertSame(7.25, $this->stock());
+        $this->assertSame(1, DB::table('delivery_challans')->count());
+        $this->assertSame(448.0, $this->averageCost());
+
+        // More than there is: nothing changes.
+        $this->assertFalse($this->edit($id, [['dispatch_quantity' => 11]])->isSuccessful());
+        $this->assertSame([7.25, 2], [$this->stock(), DB::table('delivery_challan_items')->count()]);
+        // The challan's own goods count as available: all 10 may go.
+        $this->edit($id, [['dispatch_quantity' => 10]])->assertOk();
+        $this->assertSame(0.0, $this->stock());
+
+        $this->postJson("/app/sales/delivery-challans/$id/invoice")->assertSuccessful();
+        $this->edit($id, [['dispatch_quantity' => 1]])->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertSame(0.0, $this->stock());
+    }
+
+    public function test_a_draft_challan_is_changed_without_touching_stock_and_can_then_be_sent(): void
+    {
+        $id = $this->send(['dispatch_quantity' => 1], 'draft')->assertCreated()->json('delivery_challan.id');
+        $this->edit($id, [['dispatch_quantity' => 2]], 'draft')->assertOk();
+        $this->assertSame(10.0, $this->stock());
+        $this->edit($id, [['dispatch_quantity' => 2]])->assertOk();
+        $this->assertSame(8.0, $this->stock());
+        $other = DB::table('companies')->insertGetId(['name' => 'Other', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('delivery_challans')->where('id', $id)->update(['business_id' => $other]);
+        $this->edit($id, [['dispatch_quantity' => 1]])->assertNotFound();
+    }
+
+    public function test_billing_a_challan_keeps_the_average_cost_so_profit_is_right(): void
+    {
+        $id = $this->send(['dispatch_quantity' => 5, 'unit_cost' => 0])->assertCreated()->json('delivery_challan.id');
+        $sale = $this->postJson("/app/sales/delivery-challans/$id/invoice")->assertSuccessful()->json('sale.id');
+        app(\App\Services\SalesService::class)->post(\App\Models\SalesVoucher::query()->findOrFail($sale));
+        $this->assertSame([5.0, 448.0], [$this->stock(), $this->averageCost()]);
+    }
+
+    public function test_challans_are_found_by_number_customer_and_item(): void
+    {
+        $this->send(['dispatch_quantity' => 1])->assertCreated();
+        foreach (['DC-' . date('Y') . '-00001' => 1, 'asha' => 1, 'Honey' => 1, 'DC-' . date('Y') . '-00009' => 0] as $q => $count) {
+            $rows = $this->getJson('/app/sales/delivery-challans/list?q=' . $q)->assertOk()->assertJsonCount($count, 'delivery_challans');
+        }
+        $this->assertSame(now()->toDateString(), $this->getJson('/app/sales/delivery-challans/list')->json('delivery_challans.0.challan_date'));
+        $this->getJson('/app/search?q=DC-' . date('Y'))->assertOk()->assertJsonFragment(['label' => 'Delivery Challans']);
+    }
+
+    private function edit(int $id, array $items, string $status = 'dispatched')
+    {
+        return $this->putJson("/app/sales/delivery-challans/$id", ['branch_id' => $this->branch, 'warehouse_id' => $this->warehouse, 'customer_id' => $this->customer, 'challan_date' => now()->toDateString(),
+            'status' => $status, 'items' => array_map(fn ($item) => ['product_id' => $this->honey->id] + $item, $items)]);
+    }
+
+    private function averageCost(): float
+    {
+        return app(\App\Services\StockService::class)->getAverageCost(['business_id' => $this->honey->business_id, 'product_id' => $this->honey->id]);
+    }
+
     private function send(array $item, string $status = 'dispatched')
     {
         return $this->postJson('/app/sales/delivery-challans', ['branch_id' => $this->branch, 'warehouse_id' => $this->warehouse, 'customer_id' => $this->customer, 'challan_date' => now()->toDateString(),

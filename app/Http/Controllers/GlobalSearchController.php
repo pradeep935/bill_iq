@@ -26,6 +26,15 @@ class GlobalSearchController extends Controller
                 'href' => '/app/sales/invoices?search=' . urlencode($r->invoice_number),
             ])->all()];
         }
+        if (AppController::canOpen('sales')) {
+            $rows = DB::table('delivery_challans')->leftJoin('customers', 'customers.id', '=', 'delivery_challans.customer_id')->where('delivery_challans.business_id', $businessId)
+                ->where('delivery_challans.challan_number', 'like', $like)->orderByDesc('delivery_challans.id')->limit(5)
+                ->get(['delivery_challans.challan_number', 'delivery_challans.challan_date', 'customers.customer_name']);
+            $groups[] = ['label' => 'Delivery Challans', 'items' => $rows->map(fn ($r) => [
+                'title' => $r->challan_number, 'sub' => trim(($r->customer_name ?: '') . ' · ' . date('d/m/Y', strtotime($r->challan_date))),
+                'href' => '/app/sales/orders?tab=challans&search=' . urlencode($r->challan_number),
+            ])->all()];
+        }
         if (AppController::canOpen('customers')) {
             $rows = DB::table('customers')->where('business_id', $businessId)->whereNull('deleted_at')
                 ->where(fn ($w) => $w->where('customer_name', 'like', $like)->orWhere('mobile', 'like', $like)->orWhere('gstin', 'like', $like))

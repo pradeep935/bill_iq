@@ -4,9 +4,9 @@ import PartyPicker from '../../Components/Common/PartyPicker.vue';
 import NewEntry from '../../Components/Common/NewEntry.vue';
 import { usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import { challanPackPayload, fixedPacksOf, packKey, packName } from '../../Support/challanPacks.js';
+import { challanItemForm, challanPackPayload, fixedPacksOf, packKey, packName } from '../../Support/challanPacks.js';
 import { printDocument } from '../../Support/printDocument.js';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
 import OrderApi from './OrderApi';
 import SearchSelect from '../../Components/Common/SearchSelect.vue';
@@ -50,7 +50,9 @@ const icons = {
 const ico = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.sale}</svg>`;
 const toneOf = (status) => ({ draft: 'wait', pending: 'wait', approved: 'info', processing: 'info', sent: 'info', confirmed: 'info', dispatched: 'ok', delivered: 'ok', received: 'ok', completed: 'ok', reserved: 'ok', cancelled: 'bad', rejected: 'bad', open: 'wait' }[String(status || '').toLowerCase()] || '');
 const words = (status) => { const text = String(status || '—').replace(/_/g, ' '); return text.charAt(0).toUpperCase() + text.slice(1); };
-const niceDate = (value) => { const [y, m, d] = String(value || '').slice(0, 10).split('-'); return y && m && d ? `${d}/${m}/${y}` : '—'; };
+// A date sent with a time is in UTC; read plainly it would show the day before.
+const localDay = (value) => { const text = String(value || ''); if (!text.includes('T')) return text.slice(0, 10); const at = new Date(text); return Number.isNaN(at.getTime()) ? '' : `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`; };
+const niceDate = (value) => { const [y, m, d] = localDay(value).split('-'); return y && m && d ? `${d}/${m}/${y}` : '—'; };
 // The entry form opens itself when the page loads with action=create.
 const startNew = (target) => { window.location.href = `${window.location.pathname}?tab=${target}&action=create`; };
 const visibleTabs = computed(() => scope.value === 'purchase' ? tabs.filter((t) => !['sales-orders', 'challans'].includes(t)) : tabs.filter((t) => !['requisitions', 'purchase-orders', 'grn'].includes(t)));
@@ -119,6 +121,7 @@ const loadLists = async () => {
     requisitions.value = pr.purchase_requisitions || [];
     purchaseOrders.value = po.purchase_orders || [];
     receipts.value = grn.goods_receipts || [];
+    if (scope.value !== 'purchase') await loadChallans(challanPage.value.current_page);
 };
 
 const load = async () => {
@@ -158,11 +161,43 @@ const challanUnit = (item) => challanProduct(item)?.unit || '';
 const syncChallanBranch = () => { challan.branch_id = refs.value.warehouses.find((w) => Number(w.id) === Number(challan.warehouse_id))?.branch_id || ''; };
 const saveChallan = (status) => run(async () => {
     challanNote.value = '';
-    await OrderApi.saveDeliveryChallan({ ...challan, status, items: challan.items.map((i) => challanPackPayload(i, challanProduct(i))) });
+    const edited = editing.value;
+    await OrderApi.saveDeliveryChallan({ ...challan, status, items: challan.items.map((i) => challanPackPayload(i, challanProduct(i))) }, edited?.id);
     // Clear the form so the same goods are not sent twice by mistake.
-    Object.assign(challan, { customer_id: '', remarks: '', vehicle_number: '', transporter_name: '', tracking_number: '', items: [emptyChallanItem()] });
-    challanNote.value = status === 'draft' ? 'Draft saved.' : 'Saved. Stock has been reduced.';
+    clearChallan();
+    challanNote.value = edited?.sent ? `${edited.number} changed. Stock has been corrected.` : (status === 'draft' ? 'Draft saved.' : 'Saved. Stock has been reduced.');
 });
+// The challan open for changes; null while a new one is typed.
+const editing = ref(null);
+const clearChallan = () => {
+    editing.value = null;
+    Object.assign(challan, { challan_date: today, customer_id: '', sales_order_id: '', dispatch_reference: '', shipping_cost: 0, remarks: '', vehicle_number: '', transporter_name: '', tracking_number: '', items: [emptyChallanItem()] });
+};
+const isSent = (row) => ['dispatched', 'delivered'].includes(row.status);
+const canEditChallan = (row) => row.status !== 'cancelled' && !row.billed_voucher_id && !(isSent(row) && (row.sales_order_id || (row.items || []).some((i) => i.serial_id)));
+const editChallan = (row) => {
+    challanNote.value = '';
+    clearErrors();
+    Object.assign(challan, Object.fromEntries(['branch_id', 'warehouse_id', 'customer_id', 'sales_order_id', 'vehicle_number', 'transporter_name', 'dispatch_reference', 'tracking_number', 'remarks'].map((key) => [key, row[key] ?? ''])),
+        { shipping_cost: Number(row.shipping_cost || 0), challan_date: localDay(row.challan_date), items: (row.items || []).map((i) => challanItemForm(i, challanProduct(i))) });
+    editing.value = { id: row.id, number: row.challan_number, sent: isSent(row) };
+};
+const challanItems = (row) => (row.items || []).map((i) => `${i.product?.name || 'Item'} ${i.package_snapshot?.count ? `(${i.package_snapshot.label} × ${i.package_snapshot.count})` : `× ${Number(i.dispatch_quantity)} ${i.product?.unit || ''}`}`.trim());
+
+// The Challans list has its own search and pages; the dashboard keeps counting the latest ones.
+const challanSearch = ref(new URLSearchParams(window.location.search).get('search') || '');
+const challanRows = ref([]);
+const challanPage = ref({ current_page: 1, last_page: 1, total: 0 });
+let challanCall = 0;
+const loadChallans = async (page = 1) => {
+    const call = ++challanCall;
+    const data = await OrderApi.deliveryChallans({ page, ...(challanSearch.value.trim() ? { q: challanSearch.value.trim() } : {}) }).catch(() => null);
+    if (call !== challanCall || !data) return;
+    challanRows.value = data.delivery_challans || [];
+    challanPage.value = data.pagination || challanPage.value;
+};
+let challanTimer = null;
+watch(challanSearch, () => { clearTimeout(challanTimer); challanTimer = setTimeout(() => loadChallans(), 350); });
 const dispatchChallan = (row) => run(() => OrderApi.dispatchChallan(row.id));
 const saveRequisition = (status) => run(() => OrderApi.saveRequisition({ ...requisition, status, items: requisition.items.map((i) => ({ ...i, approved_quantity: i.approved_quantity || i.quantity })) }));
 const savePurchaseOrder = (status) => run(() => OrderApi.savePurchaseOrder({ ...purchaseOrder, status, items: purchaseOrder.items.map((i) => ({ ...i })) }));
@@ -253,7 +288,7 @@ onMounted(load);
             </section>
 
             <section v-if="tab === 'challans'" class="panel">
-                <NewEntry label="New Delivery Challan"><p class="dc-help">Send goods out <strong>without a bill</strong> (sample, gift, self use). Choose the party and items, then click <strong>Save &amp; Reduce Stock</strong>.</p>
+                <NewEntry :label="editing ? `Edit ${editing.number}` : 'New Delivery Challan'" :editing="editing?.id" @close="editing && clearChallan()"><p v-if="editing?.sent" class="dc-help">These goods have already gone out. When you save, the <strong>old quantity comes back to stock</strong> and the new quantity goes out.</p><p v-else class="dc-help">Send goods out <strong>without a bill</strong> (sample, gift, self use). Choose the party and items, then click <strong>Save &amp; Reduce Stock</strong>.</p>
                 <div class="dc-top">
                     <div class="dc-field"><span>1. Party / Customer <b class="req">*</b></span><SearchSelect v-model="challan.customer_id" class="dc-search" label="Customer" :options="refs.customers" option-value-key="id" option-label-key="customer_name" select-placeholder="Type party name" /></div>
                     <label class="dc-field"><span>Date <b class="req">*</b></span><input v-model="challan.challan_date" type="date" /></label>
@@ -271,8 +306,10 @@ onMounted(load);
                 <button type="button" class="dc-add" @click="addRow(challan.items, emptyChallanItem())">+ Add another item</button>
                 <details class="dc-more"><summary>Transport details (not required)</summary><div class="form-grid"><label class="bq-field"><span>Vehicle number</span><input v-model="challan.vehicle_number" placeholder="Vehicle number" /></label><label class="bq-field"><span>Transporter</span><input v-model="challan.transporter_name" placeholder="Transporter" /></label><label class="bq-field"><span>Tracking number</span><input v-model="challan.tracking_number" placeholder="Tracking number" /></label></div></details>
                 <div v-if="challanNote" class="dc-note">{{ challanNote }}</div>
-                <div class="actions"><button :disabled="saving" @click="saveChallan('draft')">Save Draft</button><button class="dc-primary" :disabled="saving" @click="saveChallan('dispatched')">{{ saving ? 'Saving...' : 'Save & Reduce Stock' }}</button></div></NewEntry>
-                <div class="table-wrapper"><table class="ord-table"><thead><tr><th>No.</th><th>Customer</th><th>Warehouse</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody><tr v-if="!loading && !challans.length"><td colspan="6" class="ord-empty">No delivery challans yet. Click “+ New Delivery Challan” to send goods without a bill.</td></tr><tr v-for="d in challans" :key="d.id"><td><b>{{ d.challan_number }}</b></td><td>{{ d.customer?.customer_name }}</td><td>{{ d.warehouse?.name }}</td><td>{{ niceDate(d.challan_date) }}</td><td><span class="ord-badge" :class="toneOf(d.status)">{{ d.status === 'draft' ? 'Draft · stock not reduced' : words(d.status) }}</span></td><td class="ord-act"><button v-if="d.status === 'draft'" class="ord-main" @click="dispatchChallan(d)">Reduce Stock</button><button @click="printDoc('Delivery Challan', d.challan_number, d)">Preview / Print</button><button v-if="['dispatched','delivered'].includes(d.status) && !d.billed_voucher_id" class="ord-main" @click="billChallan(d)">Create Bill</button><span v-else-if="d.billed_voucher_id" class="bill-done">Billed</span></td></tr></tbody></table></div>
+                <div class="actions"><button v-if="!editing?.sent" :disabled="saving" @click="saveChallan('draft')">Save Draft</button><button class="dc-primary" :disabled="saving" @click="saveChallan('dispatched')">{{ saving ? 'Saving...' : (editing?.sent ? 'Save Changes' : 'Save & Reduce Stock') }}</button></div></NewEntry>
+                <input v-model="challanSearch" class="dc-find" type="search" aria-label="Search challans" placeholder="Search challan no., customer, mobile or item" />
+                <div class="table-wrapper"><table class="ord-table"><thead><tr><th>No.</th><th>Customer</th><th>Items</th><th v-if="refs.warehouses.length > 1">Warehouse</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody><tr v-if="!loading && !challanRows.length"><td colspan="7" class="ord-empty">{{ challanSearch ? 'No challan matches this search.' : 'No delivery challans yet. Click “+ New Delivery Challan” to send goods without a bill.' }}</td></tr><tr v-for="d in challanRows" :key="d.id"><td><b>{{ d.challan_number }}</b></td><td>{{ d.customer?.customer_name }}</td><td><div v-for="(text, n) in challanItems(d)" :key="n">{{ text }}</div></td><td v-if="refs.warehouses.length > 1">{{ d.warehouse?.name }}</td><td>{{ niceDate(d.challan_date) }}</td><td><span class="ord-badge" :class="toneOf(d.status)">{{ d.status === 'draft' ? 'Draft · stock not reduced' : words(d.status) }}</span></td><td class="ord-act"><button v-if="d.status === 'draft'" class="ord-main" @click="dispatchChallan(d)">Reduce Stock</button><button v-if="canEditChallan(d)" @click="editChallan(d)">Edit</button><button @click="printDoc('Delivery Challan', d.challan_number, d)">Preview / Print</button><button v-if="['dispatched','delivered'].includes(d.status) && !d.billed_voucher_id" class="ord-main" @click="billChallan(d)">Create Bill</button><span v-else-if="d.billed_voucher_id" class="bill-done">Billed</span></td></tr></tbody></table></div>
+                <div v-if="challanPage.last_page > 1" class="dc-pages"><button type="button" :disabled="challanPage.current_page <= 1" @click="loadChallans(challanPage.current_page - 1)">Previous</button><span>Page {{ challanPage.current_page }} of {{ challanPage.last_page }}</span><button type="button" :disabled="challanPage.current_page >= challanPage.last_page" @click="loadChallans(challanPage.current_page + 1)">Next</button></div>
             </section>
 
             <section v-if="tab === 'requisitions'" class="panel">
@@ -328,6 +365,7 @@ onMounted(load);
 
 .orders-page .tabs{gap:8px;margin-bottom:16px}.orders-page .tabs button{min-height:40px;padding:8px 18px;font-size:14px;font-weight:800}
 .orders-page .panel{padding:20px;border-radius:12px}
+.dc-find{width:100%;max-width:440px;min-height:40px;margin:4px 0 12px;padding:8px 12px;border:1px solid #d8e0eb;border-radius:8px}.dc-pages{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
 .ord-table{width:100%;border-collapse:collapse;font-size:14px}.ord-table th{padding:10px 12px;color:#64748b;background:#f6f8fb;font-size:11px;text-align:left;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}.ord-table td{padding:12px;border-top:1px solid #edf1f7;vertical-align:middle}.ord-table .num{text-align:right}.ord-table tbody tr:hover td{background:#fafcff}
 .ord-empty{padding:34px 12px!important;color:#64748b;text-align:center;font-size:14px}
 .ord-badge{display:inline-block;padding:4px 11px;border-radius:999px;color:#475569;background:#eef2f7;font-size:12px;font-weight:800;white-space:nowrap}.ord-badge.ok{color:#0f6a41;background:#e5f7ed}.ord-badge.wait{color:#9a5b00;background:#fff3dc}.ord-badge.info{color:#1d4ed8;background:#e8f0ff}.ord-badge.bad{color:#b02a34;background:#fdecee}

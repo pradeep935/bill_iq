@@ -268,7 +268,8 @@ class OrderManagementService
             'challan_number',
             'status',
             'challan_date',
-            'customer_id'
+            'customer_id',
+            'customer'
         )->latest('id')->paginate((int) ($filters['per_page'] ?? 20));
     }
 
@@ -278,13 +279,27 @@ class OrderManagementService
             $businessId = AppController::businessId();
             $this->customer($data['customer_id']); $this->warehouse($data['warehouse_id'], $data['branch_id'] ?? null);
             $items = $this->challanPacks($data['items']); unset($data['items']);
-            $challan = $id ? DeliveryChallan::query()->where('business_id', $businessId)->findOrFail($id) : new DeliveryChallan(['business_id' => $businessId, 'challan_number' => $this->nextNumber('DC', DeliveryChallan::class, 'challan_number'), 'created_by' => Auth::id()]);
-            if (in_array($challan->status, ['dispatched', 'delivered', 'cancelled'], true)) throw ValidationException::withMessages(['status' => 'Posted challan cannot be edited.']);
+            $challan = $id ? DeliveryChallan::query()->where('business_id', $businessId)->lockForUpdate()->findOrFail($id) : new DeliveryChallan(['business_id' => $businessId, 'challan_number' => $this->nextNumber('DC', DeliveryChallan::class, 'challan_number'), 'created_by' => Auth::id()]);
+            $sent = in_array($challan->status, ['dispatched', 'delivered'], true);
+            if ($challan->status === 'cancelled') throw ValidationException::withMessages(['status' => 'A cancelled challan cannot be edited.']);
+            if ($challan->billed_voucher_id) throw ValidationException::withMessages(['status' => 'A bill is already made from this challan. Edit the bill instead.']);
+            if ($sent) {
+                if ($challan->sales_order_id || $challan->items()->whereNotNull('serial_id')->exists()) throw ValidationException::withMessages(['status' => 'A sent challan made from a sales order or with serial numbers cannot be edited.']);
+                // The goods as they were come back at the old date and warehouse; the changed goods go out below.
+                app(StockDocumentService::class)->takeBack($challan, 'Challan edited');
+                $data['status'] = $challan->status;
+            }
+            $before = $sent ? $challan->items()->with('product:id,name')->get()->map(fn ($item) => ($item->product->name ?? 'Item') . ' ' . (float) $item->dispatch_quantity)->implode(', ') : null;
             $challan->fill($data)->save();
             $challan->items()->delete();
             $challan->items()->createMany($items);
-            if (in_array($data['status'], ['dispatched', 'delivered'], true)) $this->dispatchChallan($challan->id, $data['status']);
-            return $challan->fresh(['items.product', 'customer', 'warehouse']);
+            if (in_array($data['status'], ['dispatched', 'delivered'], true)) $this->dispatchChallan($challan->id, $data['status'], $sent);
+            $challan = $challan->fresh(['items.product', 'customer', 'warehouse']);
+            if ($sent) {
+                AuditLogger::record(['module_name' => 'delivery_challan', 'record_id' => $challan->id, 'action_type' => 'Challan Edited', 'changes' => [['field_name' => 'items', 'old_value' => $before,
+                    'new_value' => $challan->items->map(fn ($item) => ($item->product->name ?? 'Item') . ' ' . (float) $item->dispatch_quantity)->implode(', ')]]]);
+            }
+            return $challan;
         });
     }
 
@@ -310,11 +325,12 @@ class OrderManagementService
         return $items;
     }
 
-    public function dispatchChallan(int $id, string $status = 'dispatched'): DeliveryChallan
+    /** @param bool $again An edited challan whose old stock entry was just taken back. */
+    public function dispatchChallan(int $id, string $status = 'dispatched', bool $again = false): DeliveryChallan
     {
-        return DB::transaction(function () use ($id, $status) {
+        return DB::transaction(function () use ($id, $status, $again) {
             $challan = DeliveryChallan::query()->where('business_id', AppController::businessId())->with(['items', 'order.items'])->findOrFail($id);
-            if ($this->stockPosted(DeliveryChallan::class, $challan->id)) return $challan;
+            if (!$again && $this->stockPosted(DeliveryChallan::class, $challan->id)) return $challan;
             app(StockDocumentService::class)->confirmDocumentNotBilled($challan);
             foreach ($challan->items as $item) {
                 if ($item->sales_order_item_id) {
@@ -659,15 +675,16 @@ class OrderManagementService
     private function history(string $type, int $id, ?string $old, string $new, ?string $remarks = null): void { OrderStatusHistory::query()->create(['business_id' => AppController::businessId(), 'document_type' => $type, 'document_id' => $id, 'old_status' => $old, 'new_status' => $new, 'remarks' => $remarks, 'created_by' => Auth::id()]); }
     private function notification(string $type, int $id, string $event, array $payload): void { OrderNotification::query()->create(['business_id' => AppController::businessId(), 'document_type' => $type, 'document_id' => $id, 'event_name' => $event, 'channel' => 'in_app', 'payload_json' => $payload]); }
 
-    private function applyDocumentFilters(Builder $query, array $filters, string $numberColumn, string $statusColumn, string $dateColumn, ?string $partyColumn = null): Builder
+    private function applyDocumentFilters(Builder $query, array $filters, string $numberColumn, string $statusColumn, string $dateColumn, ?string $partyColumn = null, ?string $partyRelation = null): Builder
     {
         $filters['q'] = $filters['q'] ?? $filters['search'] ?? null;
 
         return $query
-            ->when($filters['q'] ?? null, function (Builder $builder, string $q) use ($numberColumn) {
-                $builder->where(function (Builder $search) use ($numberColumn, $q) {
+            ->when($filters['q'] ?? null, function (Builder $builder, string $q) use ($numberColumn, $partyRelation) {
+                $builder->where(function (Builder $search) use ($numberColumn, $partyRelation, $q) {
                     $search->where($numberColumn, 'like', '%' . $q . '%')
-                        ->orWhereHas('items.product', fn (Builder $product) => $product->where('name', 'like', '%' . $q . '%')->orWhere('sku', 'like', '%' . $q . '%'));
+                        ->orWhereHas('items.product', fn (Builder $product) => $product->where('name', 'like', '%' . $q . '%')->orWhere('sku', 'like', '%' . $q . '%'))
+                        ->when($partyRelation, fn (Builder $party) => $party->orWhereHas($partyRelation, fn (Builder $row) => $row->where('customer_name', 'like', '%' . $q . '%')->orWhere('mobile', 'like', '%' . $q . '%')));
                 });
             })
             ->when($filters['status'] ?? null, fn (Builder $builder, string $status) => $builder->where($statusColumn, $status))

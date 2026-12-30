@@ -1,4 +1,5 @@
 <script setup>
+import { packStock } from '../../Support/packStock.js';
 import AppLoadingState from '../../Components/Common/AppLoadingState.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import Layout from '../Layout.vue';
@@ -491,6 +492,10 @@ onMounted(async () => {
                         </div>
                     </template>
 
+                    <template v-for="key in ['quantity_on_hand', 'quantity_available']" :key="key" #[`cell-${key}`]="{ row }">
+                        {{ formatQty(row[key]) }}<small v-if="packStock(row[key], row.pack, row.unit)" class="pack-stock">{{ packStock(row[key], row.pack, row.unit) }}</small>
+                    </template>
+
                     <template #cell-stock_value="{ row }">
                         <strong>₹{{ formatMoney(row.stock_value) }}</strong>
                     </template>
@@ -827,4 +832,5 @@ onMounted(async () => {
 @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .listing-toolbar { flex-direction: column; } }
 @media (max-width: 720px) { .summary-grid, .detail-cards, .detail-grid { grid-template-columns: 1fr; } .filter-group > * { width: 100%; } .mini-row, .stock-breakdown-row { align-items: flex-start; flex-direction: column; } .metric-chip-row { justify-content: flex-start; } }
 .file-tools { align-items: center; border-top: 1px solid #edf1f5; color: #758197; display: flex; flex-wrap: wrap; font-size: 12px; gap: 8px; justify-content: flex-end; margin-top: 14px; padding-top: 12px; }
+.pack-stock{display:block;color:#5f6d82;font-size:11px;font-weight:700;white-space:nowrap}
 </style>

@@ -113,11 +113,25 @@ class StockDocumentService
         $class = $this->documentClass($bill);
 
         foreach ($this->linked($class, $bill) as $document) {
-            foreach ($this->held($class, $document) as $row) {
-                $net = round((float) $row->net, 3);
-                $entry = $this->entry($document, (array) $row, abs($net), ($class === GoodsReceipt::class ? 'goods_receipt' : 'delivery_challan') . '_reversal', $class, 'Billed on ' . ($bill->invoice_number ?? $bill->voucher_number));
-                $net > 0 ? $this->stock->decreaseStock($entry + ['allow_shortfall' => true]) : $this->stock->increaseStock($entry);
+            $this->takeBack($document, 'Billed on ' . ($bill->invoice_number ?? $bill->voucher_number));
+        }
+    }
+
+    /** Undoes the stock the document holds now. */
+    public function takeBack(Model $document, string $remarks): void
+    {
+        $class = get_class($document);
+        foreach ($this->held($class, $document) as $row) {
+            $row = (array) $row;
+            $net = round((float) $row['net'], 3);
+            // Goods sent on a challan come back at the stock's own cost. A challan carries no cost of its own, and
+            // taking them in at 0 would pull the average cost down and make later bills show too much profit.
+            if ($class === DeliveryChallan::class && $net < 0) {
+                $row['unit_cost'] = $this->stock->getAverageCost(['business_id' => $document->business_id, 'branch_id' => $document->branch_id, 'warehouse_id' => $document->warehouse_id,
+                    'product_id' => $row['product_id'], 'product_variant_id' => $row['product_variant_id'], 'batch_id' => $row['batch_id']]);
             }
+            $entry = $this->entry($document, $row, abs($net), ($class === GoodsReceipt::class ? 'goods_receipt' : 'delivery_challan') . '_reversal', $class, $remarks);
+            $net > 0 ? $this->stock->decreaseStock($entry + ['allow_shortfall' => true]) : $this->stock->increaseStock($entry);
         }
     }
 

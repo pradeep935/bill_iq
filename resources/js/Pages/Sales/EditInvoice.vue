@@ -2,6 +2,7 @@
 import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import PartyPicker from '../../Components/Common/PartyPicker.vue';
 import CameraScanner from '../../Components/Common/CameraScanner.vue';
+import { useScanAnywhere } from '../../Support/scanAnywhere.js';
 import { computed, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import { usePage } from '@inertiajs/vue3';
@@ -139,6 +140,8 @@ const scan = async (code) => {
         results.value = [];
     }
 };
+const scanInput = ref(null);
+useScanAnywhere(scan, () => scanInput.value);
 
 const addPayment = () => {
     const methods = props.references.payment_methods || [];
@@ -223,7 +226,7 @@ const save = async (status) => {
 
             <div class="ei-search">
                 <div class="ei-search-row">
-                    <input v-model="search" type="search" placeholder="Add item: type product name, SKU or barcode" aria-label="Add item" autocomplete="off" @input="searchProducts" @keydown.enter.prevent="scan" />
+                    <input ref="scanInput" v-model="search" type="search" placeholder="Add item: type product name, SKU or barcode" aria-label="Add item" autocomplete="off" @input="searchProducts" @keydown.enter.prevent="scan" />
                     <button type="button" class="secondary" @click="cameraOpen = true">Scan with camera</button>
                 </div>
                 <div v-if="results.length" class="ei-results">

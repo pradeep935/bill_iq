@@ -2,6 +2,7 @@
 import { closeSuggestions } from '../../Support/closeSuggestions.js';
 import { gstTypes, gstTypeForGstin } from '../../Components/Form/gstTypes.js';
 import CameraScanner from '../../Components/Common/CameraScanner.vue';
+import { useScanAnywhere } from '../../Support/scanAnywhere.js';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import axios from 'axios';
 import SalesApi from './SalesApi';
@@ -151,6 +152,7 @@ const scanProduct = async (code) => {
         searched.value = false;
     }
 };
+useScanAnywhere(scanProduct, () => productInput.value);
 const setPack = (item, quantity) => {
     item.quantity = quantity;
     item.rate_auto = true;

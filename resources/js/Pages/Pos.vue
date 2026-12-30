@@ -3,6 +3,7 @@ import { closeSuggestions } from '../Support/closeSuggestions.js';
 import PartyPicker from '../Components/Common/PartyPicker.vue';
 import { showStockHelp } from '../Support/stockHelp.js';
 import CameraScanner from '../Components/Common/CameraScanner.vue';
+import { focusScanBox, useScanAnywhere } from '../Support/scanAnywhere.js';
 import { gstTypes, gstTypeForGstin } from '../Components/Form/gstTypes.js';
 import { allowsFraction, applyBillRate, applyPackRate, fixedPackOf, fixedPacksOfSize, hasAmbiguousPackSize, isFixedPack, packName, packFields, selectFixedPack, syncFixedPack } from '../Support/packRates.js';
 import { lineSaving, saleLine, saleSaving, saleSums } from '../Support/saleTotals.js';
@@ -731,6 +732,13 @@ const searchProducts = async () => {
     }
 };
 
+// Waits for a pause in the typing: a scanned barcode must not start a search for each of its digits.
+let searchTimer = null;
+const searchTyped = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(searchProducts, 200);
+};
+
 const addProduct = async (product, fromScan = false) => {
     if (localMode.value && (!localCatalog.value || localStatus.value.locked || product.generation !== localCatalog.value.generation || unsupportedOfflineInventory(product, product.batch_id))) {
         showToast(`${product.name} requires online inventory validation or a current offline catalog.`, 'error');
@@ -880,6 +888,17 @@ const scan = async (code) => {
         search.value = '';
         productResults.value = [];
     }
+};
+
+// The scanner works wherever the cursor is: after choosing a customer, changing a quantity or taking a payment.
+useScanAnywhere((code) => {
+    if (saving.value) return showToast('The bill is being saved. Scan again after that.', 'error');
+    if (packChoice.value) return showToast('Choose the pack on the screen first.', 'error');
+    return scan(code);
+}, () => scanInput.value);
+const addFromList = (product) => {
+    focusScanBox(scanInput.value);
+    return addProduct(product);
 };
 
 const roundQty = (value) => Math.round(value * 1000) / 1000;
@@ -1363,6 +1382,7 @@ watch(customerMobileLookup, () => {
 
 onMounted(async () => {
     window.addEventListener('keydown', handleShortcut);
+    focusScanBox(scanInput.value);
     if (localDb) {
         window.addEventListener('online', connectivityChanged);
         window.addEventListener('offline', connectivityChanged);
@@ -1569,10 +1589,10 @@ onUnmounted(() => {
 
 	                    <FilterCard class="pos-product-entry">
 	                        <label class="bill-field pos-product-search">
-	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" aria-label="Search products or enter barcode" placeholder="Search products or barcode" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchProducts" />
+	                            <input ref="scanInput" v-model="search" class="pos-scan-input" type="search" aria-label="Search products or enter barcode" placeholder="Search products or barcode" @focus="scannerFocused = true" @blur="scannerFocused = false" @keyup.enter="scan" @input="searchTyped" />
                             <button type="button" class="pos-camera-button" aria-label="Scan barcode with camera" @click.prevent="cameraOpen = true">Scan<span class="pos-camera-long-label"> with camera</span></button>
                             <div v-if="productResults.length" class="pos-autocomplete">
-                                <button v-for="product in productResults" :key="`${product.id}:${product.product_variant_id || 0}`" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
+                                <button v-for="product in productResults" :key="`${product.id}:${product.product_variant_id || 0}`" type="button" :title="`Add ${product.name}`" @click="addFromList(product)">
                                     <span class="pos-product-thumb">
                                         <img v-if="product.image_url" :src="product.image_url" :alt="product.name" />
                                         <b v-else>{{ product.name.slice(0, 2).toUpperCase() }}</b>
@@ -1594,7 +1614,7 @@ onUnmounted(() => {
                             </div>
                         </div>
                         <div v-if="!localMode" class="pos-recent-products">
-                            <button v-for="product in recentProducts" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addProduct(product)">
+                            <button v-for="product in recentProducts" :key="product.id" type="button" :title="`Add ${product.name}`" @click="addFromList(product)">
                                 <span class="pos-product-thumb">
                                     <img v-if="product.image_url" :src="product.image_url" :alt="product.name" />
                                     <b v-else>{{ product.name.slice(0, 2).toUpperCase() }}</b>

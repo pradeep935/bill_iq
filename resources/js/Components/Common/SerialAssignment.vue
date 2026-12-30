@@ -28,7 +28,7 @@ const add = rows => {
 watch(() => JSON.stringify(props.scope), (scope, previous) => { candidates.value = []; request++; if (!props.readonly && previous && props.modelValue.length) { emit('update:modelValue', []); fail('Product or location changed. Serial assignments were cleared; select serials again.'); } if (open.value && !props.readonly) load(); });
 </script>
 <template>
-    <div class="serial-assignment">
+    <div class="serial-assignment" data-own-scan>
         <button type="button" :class="{ matched: valid, missing: !valid }" @click="manage">Serials {{ modelValue.length }}/{{ quantity }} · {{ readonly ? 'View' : 'Manage Serials' }}</button>
         <span v-if="remaining > 0" class="serial-error">{{ remaining }} more serial numbers required</span>
         <span v-else-if="remaining < 0" class="serial-error">Remove {{ -remaining }} excess serial numbers</span>

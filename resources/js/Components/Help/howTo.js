@@ -24,8 +24,9 @@ export const howTo = [
         intro: 'Example: 10 packets arrive today and the supplier sends the bill after three days.',
         steps: [
             'Note the present stock of the product in Inventory > Current Stock.',
+            'Goods can be received only against a confirmed purchase order. If there is none, open the Purchase Orders tab on the same page, make and confirm one first.',
             'Open Purchase > Stock Inward / GRN and click “+ Receive Goods / GRN” at the top.',
-            'Choose the purchase order if there is one, or the supplier and warehouse. Enter the received quantity (10) and click “Confirm / Receive Goods”.',
+            'Choose the confirmed purchase order: the supplier, branch and warehouse fill in by themselves. Enter the received quantity (10) and click “Confirm / Receive Goods”.',
             'Check the stock: it has gone up by 10.',
             'When the bill comes, click “Create Purchase Bill” on that receipt.',
             'The purchase form opens already filled. Enter the supplier bill number, check the rates and GST, then click “Confirm & Post”.',

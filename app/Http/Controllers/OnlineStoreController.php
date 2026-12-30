@@ -194,15 +194,19 @@ class OnlineStoreController extends Controller
     {
         $this->guard();
         $data = $request->validate(['action' => ['required', Rule::in(['accept', 'bill', 'dispatched', 'delivered', 'cancel'])], 'reason' => ['nullable', 'string', 'max:255']]);
-        match ($data['action']) {
+        $order = match ($data['action']) {
             'accept' => $orders->accept($id),
             'bill' => $orders->bill($id),
             'cancel' => $orders->cancel($id, $data['reason'] ?? null),
             default => $orders->advance($id, $data['action']),
         };
+        // The bill is made on credit, so a delivered order stays Unpaid until the money is recorded on the bill.
+        $due = $data['action'] === 'delivered' && $order->sales_voucher_id
+            ? (float) \App\Models\SalesVoucher::query()->whereKey($order->sales_voucher_id)->value('balance_amount') : 0;
+        $deliveredNote = $due > 0.004 ? ' If the customer has paid, press “Receive” on the bill so it shows Paid.' : '';
 
         return response()->json(['message' => ['accept' => 'Order accepted. Its stock is kept aside.', 'bill' => 'Bill made and stock reduced.', 'dispatched' => 'Marked as sent.',
-            'delivered' => 'Marked as delivered.', 'cancel' => 'Order cancelled.'][$data['action']]]);
+            'delivered' => 'Marked as delivered.' . $deliveredNote, 'cancel' => 'Order cancelled.'][$data['action']]]);
     }
 
     /** Super Admin: give the store to a company, take it back, or change what it includes. Nothing is deleted. */

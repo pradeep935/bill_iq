@@ -1054,7 +1054,7 @@ body:has(.bill-app) header:not(.bill-topbar):not(.crud-drawer-header):not(.produ
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .bill-top-actions .bill-nav-icon,

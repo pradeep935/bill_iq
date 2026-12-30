@@ -6,6 +6,10 @@ import { closeStockHelp } from './stockHelp.js';
 const LONGEST_GAP = 80;
 const AVERAGE_GAP = 40;
 const SHORTEST_CODE = 4;
+// When no field is being typed in (or the cursor is in the screen's own scan box) a person is not typing, so a slower
+// scanner, such as a Bluetooth one, is still taken as a scan.
+const LOOSE_GAP = 250;
+const LOOSE_AVERAGE = 150;
 
 /** Feed it key presses; it returns the code when an Enter ends a scan. `at` is the time of the key in ms. */
 export const createScanReader = () => {
@@ -16,12 +20,12 @@ export const createScanReader = () => {
 
     return {
         /** True while the next key would begin a new burst. */
-        isIdle: (at) => !keys || at - last > LONGEST_GAP,
-        key(key, at) {
-            if (keys && at - last > LONGEST_GAP) reset();
+        isIdle: (at, loose = false) => !keys || at - last > (loose ? LOOSE_GAP : LONGEST_GAP),
+        key(key, at, loose = false) {
+            if (keys && at - last > (loose ? LOOSE_GAP : LONGEST_GAP)) reset();
             if (key === 'Enter') {
                 const code = keys;
-                const quick = code.length >= SHORTEST_CODE && (last - first) / (code.length - 1) <= AVERAGE_GAP;
+                const quick = code.length >= SHORTEST_CODE && (last - first) / (code.length - 1) <= (loose ? LOOSE_AVERAGE : AVERAGE_GAP);
                 reset();
                 return quick ? code.trim() : '';
             }
@@ -54,12 +58,13 @@ export const useScanAnywhere = (onCode, box) => {
         if (event.repeat) { reader.reset(); return; }
         const target = event.target;
         if (target instanceof HTMLElement && (target.isContentEditable || target.closest('[data-own-scan]') || target.matches('input[type="password"]'))) { reader.reset(); return; }
-        if (reader.isIdle(event.timeStamp)) {
+        const loose = !typesInto(target) || target === box();
+        if (reader.isIdle(event.timeStamp, loose)) {
             field = typesInto(target) ? target : null;
             before = field?.value ?? '';
             helpWasOpen = Boolean(document.querySelector('.stock-help'));
         }
-        const code = reader.key(event.key, event.timeStamp);
+        const code = reader.key(event.key, event.timeStamp, loose);
         if (!code) return;
 
         // The Enter of a scan must not press a button, send a form or choose a customer.

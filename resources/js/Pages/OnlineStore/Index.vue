@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import Layout from '../Layout.vue';
+import { FIELD_LABELS, SECTION_OF, openBlockers, paymentOn, validateStore } from './storeRules.js';
 
 const props = defineProps({
   page: { type: String, default: 'online-store' },
@@ -12,6 +13,7 @@ const props = defineProps({
   defaults: { type: Object, default: () => ({}) },
   store_base: { type: String, default: '' },
   upi_ready: { type: Boolean, default: false },
+  online_products: { type: Number, default: 0 },
   themes: { type: Object, default: () => ({}) },
   theme_colors: { type: Object, default: () => ({}) },
   product_limit: { type: Number, default: null },
@@ -25,13 +27,28 @@ const tab = ref(startTab());
 // The menu on the left shows which of the three screens is open.
 const menuPage = computed(() => (tab.value === 'products' ? 'online-store-products' : tab.value === 'settings' ? 'online-store-settings' : 'online-store'));
 const message = ref('');
-const failure = ref('');
 const money = (v) => '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const errorText = (e) => Object.values(e.response?.data?.errors || {})[0]?.[0] || e.response?.data?.message || 'Could not save. Check your internet and try again.';
 let fade;
-const later = () => { clearTimeout(fade); fade = setTimeout(() => { message.value = failure.value = ''; }, 6000); };
-const say = (text) => { failure.value = ''; message.value = text; later(); };
-const fail = (e) => { message.value = ''; failure.value = errorText(e); later(); };
+const later = () => { clearTimeout(fade); fade = setTimeout(() => { message.value = ''; }, 5000); };
+// A small note for something that went well. Anything the owner must read or decide opens a dialog instead.
+const say = (text) => { message.value = text; later(); };
+
+// Dialogs: one place for every warning, question and result, so nothing is a browser pop-up.
+const dlg = ref(null);
+const dialog = (d) => { dlg.value = { kind: 'info', buttons: [{ label: 'OK', primary: true }], ...d }; };
+const closeDlg = () => { dlg.value = null; };
+const press = (b) => { closeDlg(); b.run?.(); };
+const dismiss = () => { if (!dlg.value) return; if (dlg.value.kind === 'ask') press(dlg.value.buttons[0]); else closeDlg(); };
+const ask = (d) => new Promise((resolve) => {
+  dlg.value = { kind: 'ask', ...d, buttons: [{ label: d.no || 'Cancel', run: () => resolve(false) }, { label: d.yes || 'Yes', primary: true, danger: d.danger, run: () => resolve(true) }] };
+});
+const fail = (e) => dialog({ kind: 'err', title: 'Something went wrong', text: errorText(e) });
+const dialogIcon = { warn: '!', ok: '✓', ask: '?', err: '×', info: 'i' };
+const onKey = (event) => { if (event.key === 'Escape') dismiss(); };
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+watch(dlg, (d) => { if (d) nextTick(() => document.querySelector('.os-dlg .primary')?.focus()); });
 
 // Orders
 const orders = ref({ data: [] });
@@ -118,7 +135,24 @@ const blank = {
 };
 const form = reactive(Object.fromEntries(Object.entries(blank).map(([key, value]) => [key, props.store ? (props.store[key] ?? '') : value])));
 if (!props.themes[form.theme]) form.theme = blank.theme;
+// The promises are four boxes (heading and detail), saved as one line each, so nobody has to remember a format.
+const parsePromises = (text) => {
+  const rows = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 4).map((line) => {
+    const at = line.indexOf('|');
+    return at < 0 ? { t: line, d: '' } : { t: line.slice(0, at).trim(), d: line.slice(at + 1).trim() };
+  });
+  while (rows.length < 4) rows.push({ t: '', d: '' });
+  return rows;
+};
+const promises = reactive(parsePromises(form.highlights));
+const promiseHints = [{ t: 'Fresh stock', d: 'Packed after you order' }, { t: 'Home delivery', d: 'Safe and on time' }, { t: 'Easy returns', d: 'Within 7 days' }, { t: 'Need help?', d: 'Call or WhatsApp us' }];
+const tidy = (row, key) => { row[key] = String(row[key]).replace(/[|\r\n]+/g, ' '); };
+watch(promises, () => {
+  form.highlights = promises.filter((r) => r.t.trim() || r.d.trim()).map((r) => (r.d.trim() ? `${r.t.trim()} | ${r.d.trim()}` : r.t.trim())).join('\n');
+}, { deep: true });
 const errors = ref({});
+const clientErrors = ref({});
+const err = (key) => errors.value[key] || clientErrors.value[key] || '';
 const saving = ref(false);
 // Tells the owner whether what is on the screen is already saved.
 const saved = ref(JSON.stringify(form));
@@ -133,19 +167,114 @@ const pickTheme = (key) => {
 };
 const branchWarehouses = computed(() => props.warehouses.filter((w) => Number(w.branch_id) === Number(form.branch_id)));
 const branchChanged = () => { form.warehouse_id = branchWarehouses.value[0]?.id || ''; };
+const field = (key) => (['logo', 'banner', 'offer'].includes(key) ? 'image' : key);
+// Takes the owner to a field, opens its part of the settings and makes it flash so it is easy to find.
+const goField = (key) => {
+  tab.value = 'settings';
+  nextTick(() => {
+    const el = document.getElementById('f-' + key) || document.getElementById(SECTION_OF[key] || 'os-store');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => { el?.focus?.({ preventScroll: true }); el?.classList.add('os-flash'); setTimeout(() => el?.classList.remove('os-flash'), 2400); }, 350);
+  });
+};
+const showProblems = (bad, title = 'Please fix this first') => {
+  const keys = Object.keys(bad).map(field).filter((k, i, all) => all.indexOf(k) === i);
+  const text = (k) => bad[k] || bad.logo || bad.banner || bad.offer;
+  dialog({
+    kind: 'warn', title, text: keys.length > 1 ? `${keys.length} things need your attention. Press Fix to go to each one.` : 'One thing needs your attention.',
+    list: keys.map((k) => ({ key: k, label: FIELD_LABELS[k] || 'Problem', text: text(k) })),
+    buttons: [{ label: 'Show me', primary: true, run: () => goField(keys[0]) }],
+  });
+};
+const fixItem = (item) => { closeDlg(); goField(item.key); };
 const send = (url, data, done, after) => router.post(url, data, {
   preserveScroll: true, preserveState: true,
   onStart: () => { saving.value = true; errors.value = {}; },
-  onError: (e) => { errors.value = e; message.value = ''; failure.value = Object.values(e)[0]; later(); },
-  onSuccess: () => { say(done); saved.value = JSON.stringify(form); after?.(); }, onFinish: () => { saving.value = false; },
+  onError: (e) => { errors.value = { ...e, ...Object.fromEntries(Object.entries(e).map(([k, v]) => [field(k), v])) }; showProblems(e, 'Could not save'); },
+  onSuccess: () => { if (done) say(done); saved.value = JSON.stringify(form); after?.(); }, onFinish: () => { saving.value = false; },
 });
 // Pictures picked before the store exists wait here and are saved together with it.
 const waiting = reactive({ logo: null, banner: null, offer: null });
 const preview = reactive({ logo: '', banner: '', offer: '' });
-const save = () => {
+const ctx = () => ({ branches: props.branches, warehouses: props.warehouses });
+const clearPictures = (files) => Object.keys(files).forEach((k) => { waiting[k] = null; preview[k] = ''; });
+// Checks the form on the screen first, in plain words, and only then sends it.
+const save = async (opts = {}) => {
+  clientErrors.value = validateStore(form, ctx());
+  if (Object.keys(clientErrors.value).length) { showProblems(clientErrors.value); return; }
+  let goProducts = false;
+  if (form.is_published && !props.online_products && !opts.skipEmpty) {
+    const openAnyway = await ask({ kind: 'warn', title: 'No products are online yet', text: 'The store will open, but customers will see an empty shop. It is better to choose products first.', yes: 'Open anyway', no: 'Save closed, add products' });
+    if (!openAnyway) { form.is_published = false; goProducts = true; }
+  }
+  const first = !props.store;
+  const wasOpen = Boolean(props.store?.is_published);
   const files = Object.fromEntries(Object.entries(waiting).filter(([, f]) => f));
-  send('/app/online-store', { ...form, ...files }, 'Store saved.', () => Object.keys(files).forEach((k) => { waiting[k] = null; preview[k] = ''; }));
+  send('/app/online-store', { ...form, ...files }, null, () => {
+    clearPictures(files);
+    clientErrors.value = {};
+    afterSave({ first, wasOpen, goProducts });
+  });
 };
+// Tells the owner what just happened and what comes next, instead of leaving a quiet "saved".
+const afterSave = ({ first, wasOpen, goProducts }) => {
+  const link = props.store?.link;
+  if (form.is_published && !wasOpen) {
+    dialog({ kind: 'ok', title: 'Your store is open!', text: 'Customers can now order from this link. Share it on WhatsApp, Instagram and your shop board.', link,
+      buttons: [{ label: 'Copy link', run: copyLink }, { label: 'View store', primary: true, run: () => window.open(link, '_blank', 'noopener') }] });
+  } else if (goProducts) {
+    dialog({ kind: 'ok', title: 'Store saved', text: 'It is closed for now. Choose the products customers will see, then open the store.', buttons: [{ label: 'Choose products', primary: true, run: () => open('products') }] });
+  } else if (first) {
+    dialog({ kind: 'ok', title: 'Store saved', text: 'Your store is saved, but it is still closed. Customers cannot see it yet.', steps: ['Open Products and tick what you want to sell online.', 'Add logo and banner pictures (you can do it now).', 'Press Open store when the checklist is complete.'],
+      buttons: [{ label: 'Later' }, { label: 'Choose products', primary: true, run: () => open('products') }] });
+  } else if (!form.is_published && wasOpen) {
+    say('Store is closed. Customers cannot see it now.');
+  } else {
+    say('Changes saved.');
+  }
+};
+// One button to open or close the store, with a question first and a list of what is missing.
+const toggleOpen = async () => {
+  if (!props.store) return;
+  if (props.store.is_published) {
+    if (!(await ask({ kind: 'warn', title: 'Close your store?', text: 'Customers will not be able to see it or order. Orders you already have stay safe.', yes: 'Close store', danger: true }))) return;
+    form.is_published = false;
+    save({ skipEmpty: true });
+    return;
+  }
+  const blockers = openBlockers(form, ctx());
+  if (blockers.length) { tab.value = 'settings'; showProblems(Object.fromEntries(blockers.map((b) => [b.key, b.text])), 'Not ready to open yet'); return; }
+  const empty = !props.online_products;
+  const yes = await ask({ kind: 'ask', title: 'Open your store?', text: empty ? 'Customers will be able to order, but no products are online yet, so the shop will look empty.' : 'Customers will be able to see your products and place orders.', yes: 'Open store' });
+  if (!yes) return;
+  form.is_published = true;
+  save({ skipEmpty: true });
+};
+// Ticking "Store is open" before it is ready explains what is missing instead of failing later.
+watch(() => form.is_published, (on) => {
+  if (!on || props.store?.is_published) return;
+  const blockers = openBlockers(form, ctx());
+  if (blockers.length) {
+    form.is_published = false;
+    // The value went true and back to false in one step, so the box on the screen has to be un-ticked by hand.
+    nextTick(() => { const box = document.getElementById('f-is_published'); if (box) box.checked = false; });
+    showProblems(Object.fromEntries(blockers.map((b) => [b.key, b.text])), 'Not ready to open yet');
+  }
+});
+// What is still left before customers can see the store.
+const checklist = computed(() => {
+  const bad = validateStore({ ...form, is_published: true }, ctx());
+  return [
+    { ok: Boolean(props.store), text: 'Store details saved', fix: 'Fill the details and press Save store', key: 'name' },
+    { ok: !bad.branch_id && !bad.warehouse_id, text: 'Branch and warehouse chosen', fix: 'Choose them in Store details', key: bad.branch_id ? 'branch_id' : 'warehouse_id' },
+    { ok: paymentOn(form), text: 'A way to pay is on (Cash on delivery or UPI)', fix: 'Turn one on in Delivery and payment', key: 'cod_enabled' },
+    { ok: props.online_products > 0, text: 'At least one product is shown online', fix: 'Choose products', products: true },
+    { ok: Boolean((form.phone || form.whatsapp) && form.address), text: 'Phone and shop address, so customers can trust you', fix: 'Add them in Store details', key: form.address ? 'whatsapp' : 'address', optional: true },
+  ];
+});
+const readyToOpen = computed(() => checklist.value.filter((i) => !i.optional).every((i) => i.ok));
+const doneCount = computed(() => checklist.value.filter((i) => i.ok).length);
+const fixCheck = (item) => { if (item.products) { if (props.store) open('products'); else goField('name'); } else goField(item.key); };
 const upload = (kind, event) => {
   const image = event.target.files[0];
   event.target.value = '';
@@ -153,14 +282,24 @@ const upload = (kind, event) => {
   if (!props.store) { waiting[kind] = image; preview[kind] = URL.createObjectURL(image); return; }
   send('/app/online-store/image', { kind, image }, 'Picture saved.');
 };
-const removePicture = (kind) => { if (window.confirm('Remove this picture?')) send('/app/online-store/image', { kind }, 'Picture removed.'); };
+const removePicture = async (kind) => {
+  const name = { logo: 'logo', banner: 'banner', offer: 'offer picture' }[kind];
+  if (await ask({ kind: 'warn', title: `Remove the ${name}?`, text: 'The store will show without it. You can add a new picture any time.', yes: 'Remove', danger: true })) send('/app/online-store/image', { kind }, 'Picture removed.');
+};
 const dropWaiting = (kind) => { waiting[kind] = null; preview[kind] = ''; };
 const copyLink = async () => {
   try { await navigator.clipboard.writeText(props.store.link); say('Link copied.'); } catch { say(props.store.link); }
 };
 
-const open = (name) => {
-  message.value = failure.value = '';
+const open = async (name) => {
+  if (tab.value === 'settings' && name !== 'settings' && props.store && unsaved.value) {
+    const leave = await ask({ kind: 'warn', title: 'Leave without saving?', text: 'You changed some settings that are not saved yet.', yes: 'Leave without saving', no: 'Stay here', danger: true });
+    if (!leave) return;
+    Object.assign(form, JSON.parse(saved.value));
+    promises.splice(0, promises.length, ...parsePromises(form.highlights));
+    clientErrors.value = {};
+  }
+  message.value = '';
   tab.value = name;
   if (name === 'orders') loadOrders();
   if (name === 'products') loadProducts();
@@ -185,21 +324,27 @@ watch(() => props.initial_tab, () => { if (props.store) open(startTab()); });
           <small v-if="expires_on">Valid until {{ expires_on.split('-').reverse().join('/') }}</small>
           <span v-if="store?.domain_link" class="os-own">Own address: <a :href="store.domain_link" target="_blank" rel="noopener">{{ store.domain }}</a></span>
         </div>
-        <div v-if="store" class="os-state-go"><button type="button" @click="copyLink">Copy link</button><a :href="store.link" target="_blank" rel="noopener" class="os-view">View store</a></div>
+        <div v-if="store" class="os-state-go"><button type="button" :class="store.is_published ? 'os-close' : 'os-main'" :disabled="saving" @click="toggleOpen">{{ store.is_published ? 'Close store' : 'Open store' }}</button><button type="button" @click="copyLink">Copy link</button><a :href="store.link" target="_blank" rel="noopener" class="os-view">View store</a></div>
       </section>
 
-      <ol v-if="!store" class="os-steps" aria-label="How to start">
-        <li><b>1. Fill in the store details</b><span>Name, link, phone and address below, then press Save store.</span></li>
-        <li><b>2. Choose what to sell</b><span>After saving, open the Products screen and tick the items to show online.</span></li>
-        <li><b>3. Open the store</b><span>Tick "Store is open for customers", save, then share your store link.</span></li>
-      </ol>
+      <section v-if="!store?.is_published" class="os-ready" aria-label="Before you open the store">
+        <header><strong>Get your store ready</strong><span>{{ doneCount }} of {{ checklist.length }} done</span></header>
+        <div class="os-bar-track" aria-hidden="true"><i :style="{ width: (doneCount / checklist.length * 100) + '%' }"></i></div>
+        <ul>
+          <li v-for="item in checklist" :key="item.text" :class="{ ok: item.ok }">
+            <i aria-hidden="true">{{ item.ok ? '✓' : item.optional ? '–' : '' }}</i>
+            <span>{{ item.text }}<small v-if="item.optional && !item.ok"> (recommended)</small></span>
+            <button v-if="!item.ok" type="button" @click="fixCheck(item)">{{ item.fix }}</button>
+          </li>
+        </ul>
+        <p v-if="store && readyToOpen" class="os-ready-go">Everything needed is done. <button type="button" class="os-main" :disabled="saving" @click="toggleOpen">Open store</button></p>
+      </section>
 
       <nav class="os-tabs" aria-label="Online store">
         <button v-for="(label, name) in { orders: 'Orders', products: 'Products', settings: 'Store settings' }" :key="name" type="button" :class="{ on: tab === name }" :aria-pressed="tab === name" :disabled="!store && name !== 'settings'" @click="open(name)">{{ label }}<b v-if="name === 'orders' && counts.new">{{ counts.new }}</b></button>
       </nav>
       <div class="os-toasts" aria-live="polite">
         <p v-if="message" class="os-ok" role="status">{{ message }}<button type="button" aria-label="Close message" @click="message = ''">×</button></p>
-        <p v-if="failure" class="os-bad" role="alert">{{ failure }}<button type="button" aria-label="Close message" @click="failure = ''">×</button></p>
       </div>
 
       <section v-if="tab === 'orders'">
@@ -261,57 +406,76 @@ watch(() => props.initial_tab, () => { if (props.store) open(startTab()); });
       </section>
 
       <nav v-if="tab === 'settings'" class="os-jump" aria-label="Jump to a part of the settings"><button v-for="[id, label] in parts" :key="id" type="button" @click="jump(id)">{{ label }}</button></nav>
-      <form v-if="tab === 'settings'" class="os-form" @submit.prevent="save">
+      <form v-if="tab === 'settings'" class="os-form" novalidate @submit.prevent="save()">
         <fieldset id="os-store"><legend>Store details</legend>
           <p class="wide os-hint">Who you are and which stock the store sells from.</p>
-          <label class="wide os-check"><input v-model="form.is_published" type="checkbox"> Store is open for customers</label>
-          <label>Store name<input v-model="form.name" required maxlength="120"></label>
-          <label>Store link<span class="os-link"><small>{{ store_base }}</small><input v-model="form.slug" required maxlength="60"></span><em v-if="errors.slug">{{ errors.slug }}</em></label>
-          <label>Branch<select v-model="form.branch_id" required @change="branchChanged"><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select></label>
-          <label>Sell stock from<select v-model="form.warehouse_id" required><option v-for="w in branchWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select><em v-if="errors.warehouse_id">{{ errors.warehouse_id }}</em></label>
-          <label>Phone<input v-model="form.phone" maxlength="20"></label>
-          <label>WhatsApp number<input v-model="form.whatsapp" inputmode="numeric" maxlength="10"><em v-if="errors.whatsapp">{{ errors.whatsapp }}</em></label>
-          <label>Email<input v-model="form.email" type="email"></label>
-          <label>FSSAI number (food)<input v-model="form.fssai" inputmode="numeric" maxlength="14"><em v-if="errors.fssai">{{ errors.fssai }}</em></label>
-          <label class="wide">Shop address<input v-model="form.address" maxlength="500"></label>
+          <label class="wide os-check"><input id="f-is_published" v-model="form.is_published" type="checkbox"> Store is open for customers <small>Turn this on only when the checklist at the top is complete.</small></label>
+          <label :class="{ bad: err('name') }">Store name<input id="f-name" v-model="form.name" maxlength="120"><em v-if="err('name')">{{ err('name') }}</em></label>
+          <label :class="{ bad: err('slug') }">Store link<span class="os-link"><small>{{ store_base }}</small><input id="f-slug" v-model="form.slug" maxlength="60" placeholder="my-shop"></span><em v-if="err('slug')">{{ err('slug') }}</em><small v-else>Small letters, numbers and dashes. This is what customers open.</small></label>
+          <label :class="{ bad: err('branch_id') }">Branch<select id="f-branch_id" v-model="form.branch_id" @change="branchChanged"><option v-if="!branches.length" value="">No branch yet</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option></select><em v-if="err('branch_id')">{{ err('branch_id') }}</em></label>
+          <label :class="{ bad: err('warehouse_id') }">Sell stock from<select id="f-warehouse_id" v-model="form.warehouse_id"><option v-if="!branchWarehouses.length" value="">No warehouse yet</option><option v-for="w in branchWarehouses" :key="w.id" :value="w.id">{{ w.name }}</option></select><em v-if="err('warehouse_id')">{{ err('warehouse_id') }}</em><small v-else>Online orders reduce stock of this warehouse.</small></label>
+          <label>Phone<input id="f-phone" v-model="form.phone" maxlength="20"></label>
+          <label :class="{ bad: err('whatsapp') }">WhatsApp number<input id="f-whatsapp" v-model="form.whatsapp" inputmode="numeric" maxlength="10" placeholder="9876543210"><em v-if="err('whatsapp')">{{ err('whatsapp') }}</em></label>
+          <label :class="{ bad: err('email') }">Email<input id="f-email" v-model="form.email" type="email"><em v-if="err('email')">{{ err('email') }}</em></label>
+          <label :class="{ bad: err('fssai') }">FSSAI number (food)<input id="f-fssai" v-model="form.fssai" inputmode="numeric" maxlength="14"><em v-if="err('fssai')">{{ err('fssai') }}</em></label>
+          <label class="wide">Shop address<input id="f-address" v-model="form.address" maxlength="500"></label>
         </fieldset>
         <fieldset id="os-look"><legend>Look of the store</legend>
           <p class="wide os-hint">Pick a theme and colour. Pictures can be added after the store is saved once.</p>
           <div class="wide os-themes"><label v-for="(label, key) in themes" :key="key" :class="{ on: form.theme === key }"><input v-model="form.theme" type="radio" :value="key" @change="pickTheme(key)"><i :class="['os-look', key]" :style="{ '--c': theme_colors[key] }" aria-hidden="true"><b></b><b></b><b></b><b></b></i><strong>{{ label }}</strong><small>{{ themeNotes[key] }}</small></label></div>
-          <label>Main colour<span class="os-link"><input v-model="form.primary_color" type="color"><input v-model="form.primary_color" maxlength="7" aria-label="Colour code"></span><em v-if="errors.primary_color">{{ errors.primary_color }}</em></label>
+          <label :class="{ bad: err('primary_color') }">Main colour<span class="os-link"><input v-model="form.primary_color" type="color"><input id="f-primary_color" v-model="form.primary_color" maxlength="7" aria-label="Colour code"></span><em v-if="err('primary_color')">{{ err('primary_color') }}</em></label>
           <label>Heading on the first page<input v-model="form.headline" maxlength="120" placeholder="Fresh spices from Haridwar"></label>
           <label class="wide">Line below it<input v-model="form.tagline" maxlength="255"></label>
           <label>Offer heading <small>Empty shows your biggest real discount.</small><input v-model="form.offer_title" maxlength="60" placeholder="Diwali offer"></label>
           <label>Offer line<input v-model="form.offer_text" maxlength="120"></label>
-          <label class="wide">Your promises <small>Up to 4 lines, like: Easy returns | Within 7 days. Empty uses your delivery and payment settings.</small><textarea v-model="form.highlights" rows="4" maxlength="600"></textarea></label>
+          <div id="f-highlights" class="wide os-promises" :class="{ bad: err('highlights') }" tabindex="-1">
+            <span class="os-pl">Your promises <small>Four small boxes shown under the banner, like “Easy returns · Within 7 days”. Keep the heading short. Leave all empty to show your delivery and payment details instead.</small></span>
+            <div v-for="(row, i) in promises" :key="i" class="os-prow">
+              <input v-model="row.t" maxlength="30" :placeholder="promiseHints[i].t" :aria-label="`Promise ${i + 1} heading`" @input="tidy(row, 't')">
+              <input v-model="row.d" maxlength="60" :placeholder="promiseHints[i].d" :aria-label="`Promise ${i + 1} detail`" @input="tidy(row, 'd')">
+            </div>
+            <em v-if="err('highlights')">{{ err('highlights') }}</em>
+          </div>
           <div v-for="kind in ['logo', 'banner', 'offer']" :key="kind" class="os-pic"><span>{{ { logo: 'Logo', banner: 'Banner (wide picture, main subject on the right)', offer: 'Offer picture' }[kind] }}</span>
             <img v-if="preview[kind] || store?.[`${kind}_url`]" :src="preview[kind] || store[`${kind}_url`]" :alt="kind">
             <input type="file" accept="image/png,image/jpeg,image/webp" :disabled="saving" :aria-label="`Choose ${kind}`" @change="upload(kind, $event)">
             <small v-if="waiting[kind]">Chosen. It is saved with “Save store”. <a href="#" @click.prevent="dropWaiting(kind)">Undo</a></small>
             <small v-else>JPG, PNG or WebP, up to 3 MB<template v-if="store?.[`${kind}_url`]"> · <a href="#" @click.prevent="removePicture(kind)">Remove</a></template></small></div>
-          <em v-if="errors.image" class="wide">{{ errors.image }}</em>
+          <em v-if="err('image')" id="f-image" class="wide">{{ err('image') }}</em>
         </fieldset>
         <fieldset id="os-pay"><legend>Delivery and payment</legend>
           <p class="wide os-hint">What customers pay for delivery and how they can pay you.</p>
-          <label>Delivery charge (₹)<input v-model="form.delivery_charge" type="number" min="0" step="0.01" required></label>
-          <label>Free delivery from (₹, optional)<input v-model="form.free_delivery_above" type="number" min="0" step="0.01"></label>
-          <label>Minimum order (₹)<input v-model="form.minimum_order" type="number" min="0" step="0.01" required></label>
+          <label :class="{ bad: err('delivery_charge') }">Delivery charge (₹)<input id="f-delivery_charge" v-model="form.delivery_charge" type="number" min="0" step="0.01"><em v-if="err('delivery_charge')">{{ err('delivery_charge') }}</em></label>
+          <label :class="{ bad: err('free_delivery_above') }">Free delivery from (₹, optional)<input id="f-free_delivery_above" v-model="form.free_delivery_above" type="number" min="0" step="0.01"><em v-if="err('free_delivery_above')">{{ err('free_delivery_above') }}</em></label>
+          <label :class="{ bad: err('minimum_order') }">Minimum order (₹)<input id="f-minimum_order" v-model="form.minimum_order" type="number" min="0" step="0.01"><em v-if="err('minimum_order')">{{ err('minimum_order') }}</em></label>
           <label class="wide">Deliver only to these PIN codes <small>Leave empty to deliver everywhere.</small><textarea v-model="form.pincodes" rows="2" placeholder="249401, 249407"></textarea></label>
-          <label class="os-check"><input v-model="form.cod_enabled" type="checkbox"> Cash on delivery</label>
+          <label class="os-check"><input id="f-cod_enabled" v-model="form.cod_enabled" type="checkbox"> Cash on delivery</label>
           <label class="os-check"><input v-model="form.upi_enabled" type="checkbox" :disabled="!upi_ready && !form.upi_enabled"> UPI QR <small>{{ upi_ready ? 'You check each payment yourself.' : 'Add your UPI ID in Settings first.' }}</small></label>
-          <em v-if="errors.cod_enabled || errors.upi_enabled" class="wide">{{ errors.cod_enabled || errors.upi_enabled }}</em>
+          <em v-if="err('cod_enabled') || err('upi_enabled')" class="wide">{{ err('cod_enabled') || err('upi_enabled') }}</em>
         </fieldset>
         <fieldset id="os-google"><legend>Google and pages</legend>
           <p class="wide os-hint">Optional. Helps people find your store on Google and read your policies.</p>
           <label>Title on Google <small>{{ form.seo_title.length }}/70</small><input v-model="form.seo_title" maxlength="70" :placeholder="form.name"></label>
           <label>Description on Google <small>{{ form.seo_description.length }}/170</small><input v-model="form.seo_description" maxlength="170"></label>
-          <label>Google Analytics ID<input v-model="form.analytics_id" placeholder="G-XXXXXXXXXX"><em v-if="errors.analytics_id">{{ errors.analytics_id }}</em></label>
-          <label>Search Console code<input v-model="form.search_console"><em v-if="errors.search_console">{{ errors.search_console }}</em></label>
+          <label>Google Analytics ID<input v-model="form.analytics_id" placeholder="G-XXXXXXXXXX"><em v-if="err('analytics_id')">{{ err('analytics_id') }}</em></label>
+          <label>Search Console code<input v-model="form.search_console"><em v-if="err('search_console')">{{ err('search_console') }}</em></label>
           <label class="wide">About us<textarea v-model="form.about" rows="4" maxlength="5000"></textarea></label>
           <label class="wide">Delivery and return policy<textarea v-model="form.policy" rows="4" maxlength="5000"></textarea></label>
         </fieldset>
         <div class="os-save"><span :class="['os-dirty', { on: unsaved }]">{{ !store ? 'Not saved yet' : unsaved ? 'You have changes that are not saved' : 'All changes are saved' }}</span><button class="os-main" :disabled="saving || (!!store && !unsaved)">{{ saving ? 'Saving…' : store ? 'Save changes' : 'Save store' }}</button></div>
       </form>
+
+      <div v-if="dlg" class="os-dlg" @click.self="dismiss">
+        <div class="os-dlg-box" role="alertdialog" aria-modal="true" aria-labelledby="os-dlg-title">
+          <i :class="['os-dlg-ic', dlg.kind]" aria-hidden="true">{{ dialogIcon[dlg.kind] }}</i>
+          <h2 id="os-dlg-title">{{ dlg.title }}</h2>
+          <p v-if="dlg.text">{{ dlg.text }}</p>
+          <ul v-if="dlg.list" class="os-dlg-list"><li v-for="item in dlg.list" :key="item.key"><div><b>{{ item.label }}</b><span>{{ item.text }}</span></div><button type="button" @click="fixItem(item)">Fix</button></li></ul>
+          <ol v-if="dlg.steps" class="os-dlg-steps"><li v-for="step in dlg.steps" :key="step">{{ step }}</li></ol>
+          <code v-if="dlg.link" class="os-dlg-link">{{ dlg.link }}</code>
+          <div class="os-dlg-go"><button v-for="b in dlg.buttons" :key="b.label" type="button" :class="{ primary: b.primary, danger: b.danger }" @click="press(b)">{{ b.label }}</button></div>
+        </div>
+      </div>
     </div>
   </Layout>
 </template>
@@ -343,4 +507,29 @@ label{font-weight:700}.os-form label>input:not([type=checkbox]):not([type=radio]
 .os-themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.os-themes label{display:grid;gap:4px;padding:12px;border:1px solid #cfd8e5;border-radius:8px;cursor:pointer}.os-themes .on{border-color:#2457d6;box-shadow:inset 0 0 0 1px #2457d6}.os-look{--t:color-mix(in srgb,var(--c) 18%,#fff);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:84px;padding:5px;border-top:7px solid var(--c);border-radius:5px;background:#f6f7f9}.os-look b{border-radius:2px;background:#fff;box-shadow:0 0 0 1px #dfe4ec}.os-look b:first-child{grid-column:1/-1;height:32px;background:var(--t);box-shadow:none}.os-look.fresh b:nth-child(2),.os-look.classic b:first-child{background:var(--c)}.os-look.style{border-top-width:3px}.os-look.living b:not(:first-child){background:var(--t)}.os-look.beauty b:not(:first-child){border-radius:12px;background:var(--t)}
 .os-pic{display:grid;gap:6px;justify-items:start}.os-pic span{font-weight:700}.os-pic img{max-width:180px;max-height:90px;object-fit:contain}.os-pic input{max-width:100%}.os-save{position:sticky;bottom:0;z-index:20;display:flex;gap:14px;align-items:center;justify-content:flex-end;padding:12px 0;border-top:1px solid #d8e0eb;background:#f4f7fb}.os-form fieldset{scroll-margin-top:60px}
 @media(max-width:720px){.os-order-body,.os-seo,.os-form fieldset{grid-template-columns:minmax(0,1fr)}.os-state{grid-template-columns:1fr!important}.os-state-go{flex-wrap:wrap!important}.os-toasts{top:auto;right:12px;bottom:76px;left:12px;max-width:none}.os-flow{font-size:11px}}
+/* readiness checklist */
+.os-ready{padding:14px 16px;border:1px solid #dbe5f6;border-radius:10px;background:#f3f7ff}.os-ready header{display:flex;justify-content:space-between;gap:10px;color:#1a3c8b}.os-ready header span{color:#52607a;font-weight:700}
+.os-bar-track{height:6px;border-radius:4px;background:#dbe5f6;overflow:hidden}.os-bar-track i{display:block;height:100%;background:#2457d6;transition:width .3s}
+.os-ready ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}.os-ready li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.os-ready li>i{display:grid;place-items:center;flex:none;width:22px;height:22px;border:2px solid #b8c4da;border-radius:50%;background:#fff;color:#fff;font-style:normal;font-size:13px;font-weight:800}.os-ready li.ok>i{border-color:#17803a;background:#17803a}.os-ready li span{flex:1;min-width:180px}.os-ready li:not(.ok) button{min-height:32px;padding:4px 12px;font-size:12px}
+.os-ready-go{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0;color:#17602c;font-weight:700}
+.os-close{border-color:#e4b4af;color:#b42318}
+/* promises */
+.os-promises{display:grid;gap:8px}.os-pl{font-weight:700}.os-prow{display:grid;grid-template-columns:1fr 2fr;gap:8px}.os-prow input{width:100%;font-weight:400}@media(max-width:720px){.os-prow{grid-template-columns:1fr}}
+.os-promises.bad input{border-color:#b42318;background:#fff8f7}
+/* field problems */
+.os-form label.bad>input,.os-form label.bad>select,.os-form label.bad .os-link input{border-color:#b42318;background:#fff8f7}.os-form label.bad em{display:block;margin-top:4px}
+.os-flash{outline:3px solid #f59e0b!important;outline-offset:2px;border-radius:8px}
+/* dialogs */
+.os-dlg{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.5);backdrop-filter:blur(2px);animation:osfade .15s}
+.os-dlg-box{display:grid;gap:10px;justify-items:center;width:min(460px,100%);max-height:calc(100vh - 36px);overflow:auto;padding:24px 22px 18px;border-radius:16px;background:#fff;text-align:center;box-shadow:0 24px 64px rgba(15,23,42,.35);animation:ospop .18s}
+.os-dlg-box h2{margin:0;font-size:19px;color:#142139}.os-dlg-box p{margin:0;color:#52607a;font-size:14px;line-height:1.5}
+.os-dlg-ic{display:grid;place-items:center;width:52px;height:52px;border:3px solid currentColor;border-radius:50%;font-style:normal;font-size:26px;font-weight:800;line-height:1}
+.os-dlg-ic.warn{color:#d98a00}.os-dlg-ic.ok{color:#17803a}.os-dlg-ic.ask,.os-dlg-ic.info{color:#2457d6}.os-dlg-ic.err{color:#b42318}
+.os-dlg-list,.os-dlg-steps{width:100%;margin:0;padding:0;text-align:left;font-size:13px}.os-dlg-list{display:grid;gap:8px;list-style:none}
+.os-dlg-list li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #f1d9a8;border-radius:10px;background:#fffaf0}.os-dlg-list li div{display:grid;gap:2px}.os-dlg-list b{color:#142139}.os-dlg-list span{color:#6a4a00}.os-dlg-list button{flex:none;min-height:32px;padding:4px 14px}
+.os-dlg-steps{display:grid;gap:6px;padding-left:20px;color:#344159}
+.os-dlg-link{max-width:100%;padding:8px 12px;border-radius:8px;background:#eef2f8;color:#1a3c8b;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.os-dlg-go{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:100%;margin-top:6px}.os-dlg-go button{min-width:110px}.os-dlg-go .primary{background:#2457d6;border-color:#2457d6;color:#fff}.os-dlg-go .danger{background:#b42318;border-color:#b42318;color:#fff}
+@keyframes osfade{from{opacity:0}}@keyframes ospop{from{opacity:0;transform:scale(.94) translateY(8px)}}
+@media(max-width:720px){.os-dlg{align-items:end;padding:0}.os-dlg-box{width:100%;border-radius:18px 18px 0 0}.os-dlg-go button{flex:1}}
 </style>

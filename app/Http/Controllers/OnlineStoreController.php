@@ -35,6 +35,8 @@ class OnlineStoreController extends Controller
             'store' => $store ? $store->toArray() + ['link' => $store->link(), 'domain' => $store->domain() ?: null, 'domain_link' => $store->domain() ? $store->publicLink() : null, 'logo_url' => StorefrontService::imageUrl($store->logo_path), 'banner_url' => StorefrontService::imageUrl($store->banner_path), 'offer_url' => StorefrontService::imageUrl($store->offer_path)] : null,
             'defaults' => ['name' => $company->name ?? '', 'slug' => Str::limit(Str::slug($company->name ?? ''), 40, ''), 'phone' => $company->phone ?? '', 'email' => $company->email ?? ''],
             'store_base' => url('/store') . '/',
+            // How many products customers can see; an open store with none looks empty, so the screen warns about it.
+            'online_products' => $this->visible($businessId)->count(),
             'upi_ready' => !empty($company->upi_id),
             'themes' => collect(OnlineStore::THEMES)->only($feature->limits['themes'] ?? array_keys(OnlineStore::THEMES)),
             'theme_colors' => OnlineStore::THEME_COLORS,

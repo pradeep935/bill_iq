@@ -86,3 +86,4 @@ summary{list-style:none;cursor:pointer}summary::-webkit-details-marker{display:n
 .buy{position:sticky;bottom:0;z-index:5;margin-inline:-16px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(0,0,0,.06)}
 }
 .line-forms form:not(:has(input[type=number])) .link{padding-left:0}
+.empty{margin:0;padding:34px 20px;border:1px dashed var(--line,#d6dbe3);border-radius:14px;background:var(--tint);color:var(--soft);text-align:center;font-size:1rem}
